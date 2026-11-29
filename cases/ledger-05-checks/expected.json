@@ -1403,13 +1403,19 @@
         }
       ]
     },
-    "later-closing.json": {
+    "later-closing-unplanned.json": {
       "warnings": [
         {
           "code": "recorded_differs",
           "event": "series_a_closing_2",
-          "subject": "pa-2",
-          "text": "Investor Z's purchase is recorded as 500,000 shares. At $2.50, its $1,000,000 usually buys 400,000, rounded down. If the papers give a different price or amount, record those."
+          "subject": "pool",
+          "text": "The unissued pool after the Series A Preferred round is recorded as 1,500,000 shares. At $2.50, its 15% target, counting its later closing's $1,000,000, usually makes it 1,570,588, rounded down. On its first closing alone, the target makes it 1,500,000: the later closing is why. A round's pool target usually counts every closing. If the papers give a different target or total, record those."
+        },
+        {
+          "code": "recorded_differs",
+          "event": "series_a_closing_2",
+          "subject": "series_a",
+          "text": "The Series A Preferred round's price, $2.50, implies a $20,176,470.59 pre-money valuation, counting its later closing's $1,000,000, against the term sheet's $20,000,000. The term sheet's pre-money works out to $2.476923 a share. On its first closing alone, the price implies $20,000,000: the later closing is why. A term sheet's pre-money usually prices every closing. If the papers give a different price or pre-money, record those."
         }
       ],
       "cap_tables": [
@@ -1491,10 +1497,113 @@
               {
                 "holder": "investor_z",
                 "security": "series_a",
-                "shares": 500000
+                "shares": 400000
               }
             ],
             "unissued_pool": 1500000
+          }
+        }
+      ]
+    },
+    "later-closing.json": {
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "series_a_closing_2",
+          "subject": "pa-2",
+          "text": "Investor Z's purchase is recorded as 500,000 shares. At $2.476923, its $1,000,000 usually buys 403,726, rounded down. If the papers give a different price or amount, record those."
+        },
+        {
+          "code": "recorded_differs",
+          "event": "series_a_closing_2",
+          "subject": "series_a",
+          "text": "The Series A Preferred round's price, $2.476923, implies a $19,999,999.41 pre-money valuation, counting its later closing's $1,000,000, against the term sheet's $20,000,000. The term sheet's pre-money works out to $2.4769230769 a share, within the rounding of $2.476923. If the purchase agreement states its price more exactly, record that.",
+          "within_rounding": true
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "series_a_closing_2",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_x",
+                "name": "Investor X"
+              },
+              {
+                "id": "investor_z",
+                "name": "Investor Z"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.476923",
+                "conversion_price": "2.476923",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              },
+              {
+                "holder": "investor_x",
+                "security": "series_a",
+                "shares": 2018633
+              },
+              {
+                "holder": "investor_z",
+                "security": "series_a",
+                "shares": 500000
+              }
+            ],
+            "unissued_pool": 1574534
           }
         }
       ]

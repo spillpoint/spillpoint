@@ -358,6 +358,8 @@ Each is one branch and one PR, a review note, then a stop. **The SAFE view comes
   - every warning's words avoid "must", "invalid", "illegal" and "you should"
   - `api.test.ts` and `stable-names.test.ts` pin the new names, and the engine README gets a section
 - **11i, the recorded round and its check:** `recorded_round` and `later_closing`, and the check, on 11b's round at a stated price. Tests: every `ledger-04` and `ledger-05` result, exactly.
+  - **the round on its whole size,** its later closings' purchases in, its own comparisons on its last closing (L12, L14; Jordan, 11g review)
+  - **`conversion_preference_above_price`'s words** when a conversion's shares are wrong too: they say the shares "were issued at" the price by its terms, which a record at another count wasn't (Jordan, 11g review)
 - **11j, the file and the Ledger tab:**
   - version 8, opening every earlier version (section 4)
   - every event dated, and the new events under "Add an event"

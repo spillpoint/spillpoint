@@ -8,7 +8,8 @@ The ledger cases that use them are worked by hand (C21).
 After each event it gives the cap table, what the event moved, lot by lot (L22), and what's worth checking (L15).
 A recorded round's table is built from what's entered (L13), and the round is then worked out at its stated price by
 the round rules (R32) and compared with it (L14): `check_recorded_round`, a function of the table before the round and
-the recorded round alone. A later closing's purchases are checked the same way, at the round's price (L12).
+the recorded round alone, and its later closings. A later closing's purchases are checked the same way, at the round's price,
+and the round is worked out on its whole size, every closing in it (L12, 11g).
 
 A fixture case (C21) is a base ledger and a change, steps made in turn to it (`apply_change`); `run_fixture_case`
 works out each base and each fixture (11g).
@@ -151,9 +152,26 @@ def work_out(before, ev, price=None, pre_money=None):
 
 # ---------- the check (L14) ----------
 
-def check_recorded_round(before, ev, holders, recorded_pool_after):
+def _whole(ev, later):
+    """A recorded round on its whole size (L12, 11g): its own purchases and every later closing's, as a term sheet prices
+    a round. Its post-money and its pool's percentage count every closing, and the model charter's multiple-closings
+    clause readjusts an earlier series' conversion price at the last closing as if every closing came on the first."""
+    if not later:
+        return ev
+    return {**ev, "purchases": list(ev["purchases"]) + [b for lc in later for b in lc["purchases"]]}
+
+
+def check_recorded_round(before, ev, holders, recorded_pool_after, later_closings=()):
     """A recorded round against its terms at its stated price (L14). `before` is the table before the round, as the
-    ledger has it; `ev` the recorded round; `recorded_pool_after` the unissued pool the record leaves. Returns warnings.
+    ledger has it; `ev` the recorded round; `recorded_pool_after` the unissued pool the record leaves; `later_closings`
+    its later closings in the ledger (L12), in order. Returns warnings.
+
+    The round is worked out on its whole size, its later closings' purchases in (11g). Each comparison sits where the
+    ledger records what it compares: each purchase on the round's event (a later closing's on its own, `check_purchases`);
+    each conversion on the round's, where its lot is; and the round's own comparisons, the pool against its target,
+    each earlier series' conversion price and the pre-money, on its last closing, the round itself when it has none. With
+    a later closing in them, their words say so, and when the round on its first closing alone gives what's recorded,
+    they say the later closing is why.
 
     Each comparison works the round out at the stated price, and, where the two differ, at both ends of the band the
     price's rounding allows (`band`). Every count is monotone in the price, so the counts the band allows are those
@@ -187,17 +205,36 @@ def check_recorded_round(before, ev, holders, recorded_pool_after):
     price = parse(p_text)
     lo, hi, _ = band(p_text)
     half_text = half_unit_text(p_text)
-    at_p, t_p = work_out(before, ev, price)
-    at_lo, t_lo = work_out(before, ev, lo)
-    at_hi, t_hi = work_out(before, ev, hi)
+    later = list(later_closings)
+    whole = _whole(ev, later)
+    at_p, t_p = work_out(before, whole, price)
+    at_lo, t_lo = work_out(before, whole, lo)
+    at_hi, t_hi = work_out(before, whole, hi)
     series_id = ev["series"]["id"]
+    last = later[-1]["id"] if later else ev["id"]
     warnings = []
 
-    def warn(code, subject, text, within=False):
-        w = {"code": code, "event": ev["id"], "subject": subject, "text": text}
+    def warn(code, subject, text, within=False, on=None):
+        w = {"code": code, "event": on or ev["id"], "subject": subject, "text": text}
         if within:
             w["within_rounding"] = True
         warnings.append(w)
+
+    # The words of the round's own comparisons, with later closings in them (11g).
+    raised_later = sum((parse(b["amount"]) for lc in later for b in lc["purchases"]), Fraction(0))
+    later_text = (f"its later closing's {dollars(raised_later)}" if len(later) == 1 else f"its {len(later)} later closings' {dollars(raised_later)}")
+    why = "the later closing is why" if len(later) == 1 else "the later closings are why"
+    this_round = f"the {ev['series']['name']} round" if later else "this round"
+    counting = f"counting {later_text}, " if later else ""
+    first = {}
+
+    def on_first_closing():
+        """The round on its first closing alone, for saying a later closing is why (11g)."""
+        if not first:
+            first["p"] = work_out(before, ev, price)
+            first["lo"] = work_out(before, ev, lo)
+            first["hi"] = work_out(before, ev, hi)
+        return first
 
     # Each purchase's shares: its amount ÷ the price, rounded down (R3).
     warnings += check_purchases(ev, p_text, holders)
@@ -259,13 +296,19 @@ def check_recorded_round(before, ev, holders, recorded_pool_after):
         worked, w_lo, w_hi = t_p.unissued_pool, t_lo.unissued_pool, t_hi.unissued_pool
         if recorded_pool_after != worked:
             target_text = pct(parse(ev["pool_target_unissued_percent_post"]) / 100)
-            head = (f"The unissued pool after this round is recorded as {count(recorded_pool_after)} shares. At {as_written(p_text)}, its {target_text} target "
-                    f"usually makes it {count(worked)}, rounded down")
+            head = (f"The unissued pool after {this_round} is recorded as {count(recorded_pool_after)} shares. At {as_written(p_text)}, its {target_text} target"
+                    f"{', ' + counting if later else ' '}usually makes it {count(worked)}, rounded down")
             if w_hi <= recorded_pool_after <= w_lo:
                 warn("recorded_differs", "pool", head + f"; at some price within {half_text} of {as_written(p_text)} it's {count(recorded_pool_after)}. "
-                     "If the purchase agreement states its price more exactly, record that.", within=True)
+                     "If the purchase agreement states its price more exactly, record that.", within=True, on=last)
             else:
-                warn("recorded_differs", "pool", head + ". If the papers give a different target or total, record those.")
+                because = ""
+                if later:
+                    f1 = on_first_closing()
+                    alone = f1["p"][1].unissued_pool
+                    if f1["hi"][1].unissued_pool <= recorded_pool_after <= f1["lo"][1].unissued_pool:
+                        because = f". On its first closing alone, the target makes it {count(alone)}: {why}. A round's pool target usually counts every closing"
+                warn("recorded_differs", "pool", head + because + ". If the papers give a different target or total, record those.", on=last)
 
     # Each earlier series' conversion price, under its own anti-dilution (R7 to R10, R25).
     adjusted = {a["series"]: a for a in at_p.get("anti_dilution", [])}
@@ -282,42 +325,57 @@ def check_recorded_round(before, ev, holders, recorded_pool_after):
             continue
         if sec["anti_dilution"] == "none":
             warn("conversion_price_without_anti_dilution", sid,
-                 f"{sec['name']}'s conversion price is recorded as falling from {per_share(cp1)} to {per_share(rec)} in this round, but {sec['name']} has no "
-                 "anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it.")
+                 f"{sec['name']}'s conversion price is recorded as falling from {per_share(cp1)} to {per_share(rec)} in {this_round}, but {sec['name']} has no "
+                 "anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it.",
+                 on=last)
             continue
         rule = RULES[sec["anti_dilution"]]
         if rec_text is None:
             warn("recorded_differs", sid,
-                 f"{sec['name']}'s conversion price isn't recorded as changing in this round. At {as_written(p_text)}, its {rule} anti-dilution usually lowers it "
-                 f"from {per_share(cp1)} to {per_share(worked)}. If it changed, record the new price.")
+                 f"{sec['name']}'s conversion price isn't recorded as changing in {this_round}. At {as_written(p_text)}, {counting}its {rule} anti-dilution usually lowers it "
+                 f"from {per_share(cp1)} to {per_share(worked)}. If it changed, record the new price.", on=last)
             continue
         _, _, own_half = band(rec_text)
         low = parse(adj_lo[sid]["cp2"]) if sid in adj_lo else cp1
         high = parse(adj_hi[sid]["cp2"]) if sid in adj_hi else cp1
         if low - own_half <= rec <= high + own_half:
             warn("recorded_differs", sid,
-                 f"{sec['name']}'s conversion price is recorded as {as_written(rec_text)} after this round. At {as_written(p_text)}, its {rule} anti-dilution lowers it "
+                 f"{sec['name']}'s conversion price is recorded as {as_written(rec_text)} after {this_round}. At {as_written(p_text)}, {counting}its {rule} anti-dilution lowers it "
                  f"from {per_share(cp1)} to {precise(worked)}, within the rounding of {as_written(rec_text)}. If the papers state it more exactly, record that.",
-                 within=True)
+                 within=True, on=last)
         else:
+            because = ""
+            if later:
+                f1 = on_first_closing()
+                cp_at = lambda d: next((parse(a["cp2"]) for a in d.get("anti_dilution", []) if a["series"] == sid), cp1)
+                alone, a_lo, a_hi = cp_at(f1["p"][0]), cp_at(f1["lo"][0]), cp_at(f1["hi"][0])
+                if a_lo - own_half <= rec <= a_hi + own_half:
+                    because = f" On its first closing alone, it lowers it to {per_share(alone)}: {why}. An adjustment usually counts every closing of the round."
             warn("recorded_differs", sid,
-                 f"{sec['name']}'s conversion price is recorded as {as_written(rec_text)} after this round. At {as_written(p_text)}, its {rule} anti-dilution usually "
-                 f"lowers it from {per_share(cp1)} to {per_share(worked)}. If the papers give a different price, record it.")
+                 f"{sec['name']}'s conversion price is recorded as {as_written(rec_text)} after {this_round}. At {as_written(p_text)}, {counting}its {rule} anti-dilution usually "
+                 f"lowers it from {per_share(cp1)} to {per_share(worked)}.{because} If the papers give a different price, record it.", on=last)
 
     # The pre-money the price implies, against the term sheet's, when given (R32).
     if ev.get("pre_money") is not None:
         term = parse(ev["pre_money"])
         implied = parse(at_p["pre_money"])
         if implied != term:
-            solved, _ = work_out(before, ev, pre_money=term)
+            solved, _ = work_out(before, whole, pre_money=term)
             p_star = parse(solved["price_per_share"])
-            head = f"This round's price, {as_written(p_text)}, implies a {dollars(implied)} pre-money valuation, against the term sheet's {dollars(term)}."
+            whose = f"The {ev['series']['name']} round's" if later else "This round's"
+            head = f"{whose} price, {as_written(p_text)}, implies a {dollars(implied)} pre-money valuation, {counting}against the term sheet's {dollars(term)}."
             if lo <= p_star <= hi:
                 warn("recorded_differs", series_id, head + f" The term sheet's pre-money works out to {precise(p_star)} a share, within the rounding of "
-                     f"{as_written(p_text)}. If the purchase agreement states its price more exactly, record that.", within=True)
+                     f"{as_written(p_text)}. If the purchase agreement states its price more exactly, record that.", within=True, on=last)
             else:
-                warn("recorded_differs", series_id, head + f" The term sheet's pre-money works out to {per_share(p_star)} a share. "
-                     "If the papers give a different price or pre-money, record those.")
+                because = ""
+                if later:
+                    alone = parse(on_first_closing()["p"][0]["pre_money"])
+                    solved_alone, _ = work_out(before, ev, pre_money=term)
+                    if alone == term or lo <= parse(solved_alone["price_per_share"]) <= hi:
+                        because = f" On its first closing alone, the price implies {dollars(alone)}: {why}. A term sheet's pre-money usually prices every closing."
+                warn("recorded_differs", series_id, head + f" The term sheet's pre-money works out to {per_share(p_star)} a share.{because} "
+                     "If the papers give a different price or pre-money, record those.", on=last)
     return warnings
 
 
@@ -389,6 +447,16 @@ def build_ledger(inputs):
         ct.add_holder(hid, nm)
     lots = {}
     recorded = {}
+    # L12 (11g): each recorded round's later closings, in order, so its check works it out on its whole size, and the
+    # round's own comparisons wait for its last closing.
+    later_of, seen = {}, set()
+    for e in inputs["events"]:
+        if e["type"] == "recorded_round":
+            seen.add(e["id"])
+            later_of[e["id"]] = []
+        elif e["type"] == "later_closing" and e.get("round") in seen:
+            later_of[e["round"]].append(e)
+    waiting = {}
     reserved, used = Fraction(0), Fraction(0)
     over, named_no = {}, set()
     last_date = None
@@ -504,7 +572,11 @@ def build_ledger(inputs):
             listed = {x for tier in ev["seniority"] for x in tier}
             ct.seniority = [list(tier) + ([x for x in own_series if x not in listed] if s["id"] in tier else []) for tier in ev["seniority"]]
             ct.unissued_pool = int(max(reserved - used, 0))
-            warnings += check_recorded_round(before, ev, holders, ct.unissued_pool)
+            for w in check_recorded_round(before, ev, holders, ct.unissued_pool, later_of[ev["id"]]):
+                if w["event"] == ev["id"]:
+                    warnings.append(w)
+                else:
+                    waiting.setdefault(w["event"], []).append(w)
             recorded[ev["id"]] = ev
             for f in ct.safes:
                 warnings.append({"code": "not_converted_in_round", "event": ev["id"], "subject": f["id"],
@@ -518,6 +590,8 @@ def build_ledger(inputs):
             for k, b in enumerate(ev["purchases"]):
                 new_lot(b.get("lot") or _default_lot(ev, b["holder"], k), b["holder"], rnd["series"]["id"], int(parse(b["shares"])))
             warnings += check_purchases(ev, rnd["price_per_share"], holders)
+            # The round's own comparisons, when this is its last closing (L12, L14, 11g).
+            warnings += waiting.pop(ev["id"], [])
         ct.unissued_pool = int(max(reserved - used, 0))
         ct.validate()
 

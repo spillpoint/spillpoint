@@ -5,6 +5,11 @@
 - The band at "2.50", "2.5000" and "2.500000" on edge case 14a's $5,000,000 purchase, a count at each end within rounding
   and one past it not.
 - A later closing: checked at its round's stated price and band, and refused when its round isn't a recorded one (L12).
+- A round with later closings, checked on its whole size (L12, L14, 11g): edge case 14a's Series A as a $6,000,000 round in
+  two closings checks clean, where on its first closing alone it would warn twice; the round's own comparisons sit on
+  its last closing and say a later closing is in them; an unplanned later closing is named as why; edge case 16a's
+  Series B in two closings adjusts Series A on the whole; a pre-money SAFE's conversion counts the whole round's pool.
+  A round with no later closing checks as before, on its own event.
 - An adjusted conversion price steps wherever the whole new-share count does, and rises with the price; its steps are far
   inside half a unit in the sixth place, so checking the band's ends is enough (L14).
 - A fixture's steps (C21): one that changes nothing, or names what isn't there, is an error.
@@ -20,7 +25,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import spillpoint_ref.ledger as ledger  # noqa: E402
-from spillpoint_ref.ledger import apply_change, band, build_ledger, check_purchases, work_out  # noqa: E402
+from spillpoint_ref.ledger import apply_change, band, build_ledger, check_purchases, check_recorded_round, work_out  # noqa: E402
+from spillpoint_ref.model import CapTable, safe_from_json  # noqa: E402
 from spillpoint_ref.num import decimal, parse  # noqa: E402
 
 CASES = Path(__file__).resolve().parent.parent.parent / "cases"
@@ -54,9 +60,9 @@ def table_before(inputs, round_id):
     seen = {}
     real = ledger.check_recorded_round
 
-    def keep(before, ev, holders, pool):
+    def keep(before, ev, holders, pool, later=()):
         seen[ev["id"]] = before.copy()
-        return real(before, ev, holders, pool)
+        return real(before, ev, holders, pool, later)
 
     ledger.check_recorded_round = keep
     try:
@@ -111,31 +117,143 @@ class TheBandOnFiveMillion(unittest.TestCase):
         self.assertIn("such as $2.5000005, it buys 1,999,999", check_purchases(ev, "2.500000", {"x": "Investor X"})[0]["text"])
 
 
+Z = {"id": "investor_z", "name": "Investor Z", "kind": "organization"}
+
+
+def with_closings(base, closings, change=()):
+    """A base ledger, a fixture's change made to it, and later closings added after its last event."""
+    inputs = apply_change(BASES[base], list(change)) if change else json.loads(json.dumps(BASES[base]))
+    inputs["holders"].append(Z)
+    inputs["events"] += closings
+    return build_ledger(inputs)
+
+
+def closing(cid, shares, amount="1000000", holder="investor_z", lot="pa-2", round_id="series_a", date="2023-08-15"):
+    return {"id": cid, "date": date, "type": "later_closing", "round": round_id,
+            "purchases": [{"lot": lot, "holder": holder, "amount": amount, "shares": shares}]}
+
+
+# Edge case 14a's Series A as a $6,000,000 round, priced on its whole size: $20,000,000 pre-money, a 15% pool, $2.476923.
+SIX_MILLION = [{"op": "set", "path": "events.series_a.price_per_share", "value": "2.476923"},
+               {"op": "set", "path": "events.series_a.purchases[0].shares", "value": 2018633},
+               {"op": "set", "path": "events.series_a.plan_shares_reserved", "value": 2074534}]
+
+
+def about(tables, event):
+    return [(w["subject"], w.get("within_rounding")) for t in tables for w in t["warnings"] if w["event"] == event]
+
+
 class LaterClosing(unittest.TestCase):
-    def closing(self, round_id="series_a", price=None, shares=400000):
-        inputs = json.loads(json.dumps(BASES["edge-14a-pool-top-up.json"]))
-        if price:
-            next(e for e in inputs["events"] if e["id"] == "series_a")["price_per_share"] = price
-        inputs["holders"].append({"id": "investor_z", "name": "Investor Z", "kind": "organization"})
-        inputs["events"].append({"id": "closing_2", "date": "2023-08-15", "type": "later_closing", "round": round_id,
-                                 "purchases": [{"lot": "pa-2", "holder": "investor_z", "amount": "1000000", "shares": shares}]})
-        return build_ledger(inputs)[-1]
-
     def test_its_shares_are_the_rounds_series_and_change_no_pool(self):
-        t = self.closing()
-        self.assertEqual(t["warnings"], [])
-        self.assertEqual(t["movements"], [{"lot": "pa-2", "holder": "investor_z", "security": "series_a", "shares": 400000, "after": 400000}])
-        self.assertEqual((t["pool_change"], t["cap_table"]["unissued_pool"]), (0, 1500000))
+        t = with_closings("edge-14a-pool-top-up.json", [closing("closing_2", 403726)], SIX_MILLION)[-1]
+        self.assertEqual(t["movements"], [{"lot": "pa-2", "holder": "investor_z", "security": "series_a", "shares": 403726, "after": 403726}])
+        self.assertEqual((t["pool_change"], t["cap_table"]["unissued_pool"]), (0, 1574534))
 
-    def test_checked_at_its_rounds_price_and_band(self):
-        # "2.50" allows 399,201 to 400,801 for $1,000,000; "2.500000" allows only 400,000.
-        self.assertEqual([w.get("within_rounding") for w in self.closing(shares=400801)["warnings"]], [True])
-        self.assertEqual([w.get("within_rounding") for w in self.closing(shares=400802)["warnings"]], [None])
-        self.assertEqual([w.get("within_rounding") for w in self.closing(price="2.500000", shares=400001)["warnings"]], [None])
+    def test_each_purchase_is_checked_at_its_rounds_price_and_band(self):
+        # Edge case 14a's round at "2.50" allows 399,201 to 400,801 for $1,000,000; at "2.500000" only 400,000.
+        pa2 = lambda tables: [w.get("within_rounding") for t in tables for w in t["warnings"] if w["subject"] == "pa-2"]
+        self.assertEqual(pa2(with_closings("edge-14a-pool-top-up.json", [closing("closing_2", 400801)])), [True])
+        self.assertEqual(pa2(with_closings("edge-14a-pool-top-up.json", [closing("closing_2", 400802)])), [None])
+        at_six = [{"op": "set", "path": "events.series_a.price_per_share", "value": "2.500000"}]
+        self.assertEqual(pa2(with_closings("edge-14a-pool-top-up.json", [closing("closing_2", 400001)], at_six)), [None])
 
     def test_refused_when_its_round_isnt_a_recorded_one(self):
         with self.assertRaisesRegex(ValueError, r"grants isn't a recorded round \(L12\)"):
-            self.closing(round_id="grants")
+            with_closings("edge-14a-pool-top-up.json", [closing("closing_2", 400000, round_id="grants")])
+
+
+class OnItsWholeSize(unittest.TestCase):
+    def test_a_round_in_two_closings_checks_clean(self):
+        # Investor X's 2,018,633 at the first closing and Investor Z's 403,726 at the later one: nothing is wrong. Only the
+        # pre-money's six-place rounding is reported, within rounding, and on the later closing.
+        tables = with_closings("edge-14a-pool-top-up.json", [closing("closing_2", 403726)], SIX_MILLION)
+        self.assertEqual(about(tables, "series_a"), [])
+        self.assertEqual(about(tables, "closing_2"), [("series_a", True)])
+
+    def test_on_its_first_closing_alone_it_would_warn_twice(self):
+        # As L12 had it in 11g: worked out on the $5,000,000 alone, the 15% target makes the pool 1,503,288 and $2.476923
+        # implies a $19,823,528.82 pre-money, against the recorded 1,574,534 and the term sheet's $20,000,000.
+        inputs = apply_change(BASES["edge-14a-pool-top-up.json"], SIX_MILLION)
+        before, ev = table_before(inputs, "series_a")
+        details, after = work_out(before, ev, parse("2.476923"))
+        self.assertEqual((after.unissued_pool, decimal(parse(details["pre_money"]), 2)), (1503288, "19823528.82"))
+
+    def test_the_rounds_own_comparisons_sit_on_its_last_closing(self):
+        # Two later closings: the pool and the pre-money wait for the second, and their words count both.
+        split = [closing("closing_2", 201863, amount="500000"), closing("closing_3", 201863, amount="500000", lot="pa-3", date="2023-09-15")]
+        tables = with_closings("edge-14a-pool-top-up.json", split, SIX_MILLION)
+        self.assertEqual((about(tables, "series_a"), about(tables, "closing_2")), ([], []))
+        found = [w for t in tables for w in t["warnings"] if w["event"] == "closing_3"]
+        self.assertEqual([w["subject"] for w in found], ["series_a"])
+        self.assertIn("counting its 2 later closings' $1,000,000", found[0]["text"])
+
+    def test_an_unplanned_later_closing_is_named_as_why(self):
+        # Edge case 14a's round as priced on $5,000,000, with Investor Z's $1,000,000 added later at a correct 400,000.
+        tables = with_closings("edge-14a-pool-top-up.json", [closing("closing_2", 400000)])
+        found = {w["subject"]: w for t in tables for w in t["warnings"]}
+        self.assertEqual(sorted(found), ["pool", "series_a"])
+        self.assertTrue(all(w["event"] == "closing_2" and "within_rounding" not in w for w in found.values()))
+        self.assertIn("counting its later closing's $1,000,000, usually makes it 1,570,588", found["pool"]["text"])
+        self.assertIn("On its first closing alone, the target makes it 1,500,000: the later closing is why.", found["pool"]["text"])
+        self.assertIn("implies a $20,176,470.59 pre-money valuation, counting its later closing's $1,000,000", found["series_a"]["text"])
+        self.assertIn("On its first closing alone, the price implies $20,000,000: the later closing is why.", found["series_a"]["text"])
+
+    def test_an_earlier_series_is_adjusted_on_the_whole_round(self):
+        # Edge case 16a's Series B in two closings, Investor Y's $2,000,000 for 1,713,768 and $1,000,000 for 856,884: Series
+        # A's $2.190476 is within rounding of the whole round's adjustment, on the later closing. Recorded as the first
+        # closing alone adjusts it, it's outside, and the later closing is named as why.
+        split = [{"op": "set", "path": "events.series_b.purchases[0]", "value": {"lot": "pb-1", "holder": "investor_y", "amount": "2000000", "shares": 1713768}}]
+        later = [closing("series_b_closing_2", 856884, holder="investor_y", lot="pb-2", round_id="series_b", date="2025-05-15")]
+        tables = with_closings("edge-16a-broad-based.json", later, split)
+        cp = [w for t in tables for w in t["warnings"] if w["subject"] == "series_a"]
+        self.assertEqual([(w["event"], w.get("within_rounding")) for w in cp], [("series_b_closing_2", True)])
+        self.assertIn("At $1.167019, counting its later closing's $1,000,000, its broad-based", cp[0]["text"])
+        inputs = apply_change(BASES["edge-16a-broad-based.json"], split)
+        before, ev = table_before(inputs, "series_b")
+        alone = decimal(parse(work_out(before, ev, parse("1.167019"))[0]["anti_dilution"][0]["cp2"]), 6)
+        stated = split + [{"op": "set", "path": "events.series_b.conversion_prices.series_a", "value": alone}]
+        cp = [w for t in with_closings("edge-16a-broad-based.json", later, stated) for w in t["warnings"] if w["subject"] == "series_a"]
+        self.assertEqual([w.get("within_rounding") for w in cp], [None])
+        self.assertIn(f"On its first closing alone, it lowers it to ${alone}: the later closing is why.", cp[0]["text"])
+
+    def test_a_pre_money_safes_conversion_counts_the_whole_rounds_pool(self):
+        # A pre-money SAFE's Company Capitalization counts the pool's increase in the financing, which a 10% target sizes
+        # on every closing. Its conversion is compared on the round's own event, where its lot is.
+        holders = {"founder": "Founder", "fund": "Fund", "fund_z": "Fund Z", "angel": "Angel"}
+        ct = CapTable()
+        for h, n in holders.items():
+            ct.add_holder(h, n)
+        ct.event_no = 0
+        ct.add_security({"id": "common", "name": "Common Stock", "kind": "common"})
+        ct.issue("founder", "common", 10000000)
+        ct.safes.append(safe_from_json({"id": "safe_angel", "holder": "angel", "purchase_amount": "500000", "pre_money_cap": "8000000", "discount": "0"}))
+        ct.order["safe_angel"] = 0
+        series = {"id": "series_a", "name": "Series A Preferred", "kind": "preferred", "preference_multiple": "1", "participation": "non_participating",
+                  "cap_multiple": None, "anti_dilution": "none"}
+        ev = {"id": "series_a", "date": "2024-01-01", "type": "recorded_round", "series": series, "price_per_share": "1.00",
+              "purchases": [{"lot": "pa-1", "holder": "fund", "amount": "2000000", "shares": 2000000}],
+              "conversions": [{"safe": "safe_angel", "lot": "pa-2", "shares": 0, "series": "series_a"}],
+              "seniority": [["series_a"]], "pool_target_unissued_percent_post": "10"}
+        later = [{"id": "closing_2", "date": "2024-02-01", "type": "later_closing", "round": "series_a",
+                  "purchases": [{"lot": "pa-3", "holder": "fund_z", "amount": "1000000", "shares": 1000000}]}]
+        whole = work_out(ct, {**ev, "purchases": ev["purchases"] + later[0]["purchases"]}, parse("1"))
+        alone = work_out(ct, ev, parse("1"))
+        shares, pool = whole[0]["safe_conversions"][0]["shares"], whole[1].unissued_pool
+        self.assertGreater(shares, alone[0]["safe_conversions"][0]["shares"])
+        ev["conversions"][0]["shares"] = shares
+        found = check_recorded_round(ct, ev, holders, pool, later)
+        counts = lambda found: [(w["event"], w["subject"]) for w in found if w["subject"] == "pa-2" and "recorded as converting" in w["text"]]
+        self.assertEqual(counts(found), [])
+        ev["conversions"][0]["shares"] = alone[0]["safe_conversions"][0]["shares"]
+        found = check_recorded_round(ct, ev, holders, pool, later)
+        self.assertEqual(counts(found), [("series_a", "pa-2")])
+
+    def test_a_round_with_no_later_closing_checks_on_its_own_event(self):
+        short = [{"op": "set", "path": "events.series_a.plan_shares_reserved", "value": 1925000}]
+        tables = build_ledger(apply_change(BASES["edge-14a-pool-top-up.json"], short))
+        found = [w for t in tables for w in t["warnings"]]
+        self.assertEqual([(w["event"], w["subject"]) for w in found], [("series_a", "pool")])
+        self.assertTrue(found[0]["text"].startswith("The unissued pool after this round is recorded as 1,425,000 shares. At $2.50, its 15% target usually"))
 
 
 class AdjustedConversionPriceSteps(unittest.TestCase):
@@ -193,15 +311,34 @@ class FixtureSteps(unittest.TestCase):
 
 
 class Fixtures(unittest.TestCase):
+    # Each fixture's one thing wrong, and the warnings it gives: its own differences, beside any a six-place price's
+    # pre-money gives, within rounding (16a's base's, and the $6,000,000 round's at "2.476923").
+    OWN = {
+        "a-thousand-over-at-four-places.json": [("pa-1", False)],
+        "a-thousand-over-at-the-cent.json": [("pa-1", True)],
+        "conversion-price-at-full-ratchet.json": [("series_a", False)],
+        "conversion-price-to-the-cent.json": [("series_a", True)],
+        "later-closing.json": [("pa-2", False)],
+        "later-closing-unplanned.json": [("pool", False), ("series_a", False)],
+        "one-share-over-at-six-places.json": [("pa-1", False)],
+        "one-share-under-at-six-places.json": [("pa-1", True)],
+        "pool-short-of-its-target.json": [("pool", False)],
+        "safe-at-the-round-price.json": [("pa-2", False)],
+    }
+
     def test_each_says_which_side_of_the_band_it_is_on(self):
         expected = json.loads((FOLDER / "expected.json").read_text())["fixtures"]
-        for name, fx in ((p.name, json.loads(p.read_text())) for p in sorted((FOLDER / "fixtures").glob("*.json"))):
+        names = sorted(p.name for p in (FOLDER / "fixtures").glob("*.json"))
+        self.assertEqual(names, sorted(self.OWN))
+        for name in names:
+            fx = json.loads((FOLDER / "fixtures" / name).read_text())
             with self.subTest(name):
                 inside = "Inside the band" in fx["about"]
                 self.assertNotEqual(inside, "Outside the band" in fx["about"])
-                # The fixture's own difference, not the base's: the base's within-rounding pre-money stays in 16a's.
-                own = [w for w in expected[name]["warnings"] if not (w["subject"] == "series_b" and "pre-money" in w["text"])]
-                self.assertEqual([w.get("within_rounding", False) for w in own], [inside])
+                own = [(w["subject"], w.get("within_rounding", False)) for w in expected[name]["warnings"]
+                       if not (w.get("within_rounding") and "pre-money" in w["text"])]
+                self.assertEqual(own, self.OWN[name])
+                self.assertEqual({within for _, within in own}, {inside})
 
 
 if __name__ == "__main__":

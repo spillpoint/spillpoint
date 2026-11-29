@@ -1,8 +1,8 @@
 # Ledger case 05, the checks: derivation
 
-**What it is:** a recorded round's check (`docs/ASSUMPTIONS.md` L14) and a later closing's (L12), one thing wrong at a time. Three locked round cases are recorded as issued, each a base ledger here, and nine fixtures each change one of them.
+**What it is:** a recorded round's check (`docs/ASSUMPTIONS.md` L14) and a later closing's (L12), one thing wrong at a time. Three locked round cases are recorded as issued, each a base ledger here, and ten fixtures each change one of them.
 
-**Who works it out:** `expected.json` comes from the reference (`reference/generate.py`), through `check_recorded_round` and, for the later closing, the purchase check it shares with the round. For each base it gives every event's table, movements and warnings, as ledger-04 does; for each fixture, every warning the changed ledger gives and the table after each event a warning is on (C21).
+**Who works it out:** `expected.json` comes from the reference (`reference/generate.py`), through `check_recorded_round` and, for a later closing, the purchase check it shares with the round. A round with a later closing is checked on its whole size, every closing's purchases in (L12), with its own comparisons on its last closing (L14). For each base it gives every event's table, movements and warnings, as ledger-04 does; for each fixture, every warning the changed ledger gives and the table after each event a warning is on (C21).
 
 ## Where each fixture's base ledger comes from
 
@@ -19,7 +19,7 @@
 - **The company,** made up, since edge cases have no company record (C21, as ledger-04's is): Edge 14a, Inc., a Delaware corporation incorporated on Jan 10, 2022, its founding date, with a $0.00001 par value. Edge cases 15 and 16a are built on 14a's company, so all three share it.
 - **Authorized shares,** made up too, with room for what the fixtures add, so no fixture gives `over_authorized`:
   - **Common: 20,000,000.** The most counted against it in any fixture is 14,855,072.39, after the Series B in `conversion-price-at-full-ratchet`, with Series A converting at $1.167019: 6,000,000 common, 500,000 options, the 1,500,000 pool, 4,284,420.39 Series A as converted and 2,570,652 Series B.
-  - **Each series:** Series A 3,000,000, against at most 2,500,000 (the later closing's); Series A Preferred (from SAFEs) 400,000, against 300,000; Series B 3,000,000, against 2,570,652.
+  - **Each series:** Series A 3,000,000, against at most 2,518,633 (in `later-closing`); Series A Preferred (from SAFEs) 400,000, against 300,000; Series B 3,000,000, against 2,570,652.
 - **The holders,** each a person or an organization (L20): the founders and Employee C are persons, and the investors organizations.
 - **The plan:** the 2022 Equity Incentive Plan, its cancelled grants going back to the pool (`returns_to_pool: true`). Nothing is cancelled, but L4 asks it.
 - **The first three events,** as edge case 14a's:
@@ -104,7 +104,7 @@ L14's band is half a unit either way in the stated price's last written place, b
 
 Each count falls as the price rises, so the counts the band allows are those between its ends: $5,000,000 ÷ the high end, and ÷ the low end.
 
-## The nine fixtures
+## The ten fixtures
 
 Each `about` line says what's changed, which side of the band the difference is on, and why.
 
@@ -118,7 +118,8 @@ Each `about` line says what's changed, which side of the band the difference is 
 | `a-thousand-over-at-four-places` | 14a | the price "2.5000", Investor X's 2,001,000 | 2,000,000 | 1,999,960 to 2,000,040 | outside |
 | `conversion-price-at-full-ratchet` | 16a | Series A's conversion price $1.167019 | $2.1904762002 | within $0.0000005 of $2.1904759916 to $2.1904764087 | outside |
 | `conversion-price-to-the-cent` | 16a | Series A's conversion price $2.19 | $2.1904762002 | within half a cent of $2.1904759916 to $2.1904764087 | inside |
-| `later-closing` | 14a | Investor Z's later closing, $1,000,000 for 500,000 | 400,000, at the round's $2.50 | 399,201 to 400,801 | outside |
+| `later-closing` | 14a, as a $6,000,000 round in two closings | Investor Z's later closing, $1,000,000 for 500,000 | 403,726, at the round's $2.476923 | 403,726 | outside |
+| `later-closing-unplanned` | 14a | Investor Z's later closing, a correct $1,000,000 for 400,000, in a round priced on $5,000,000 | on all $6,000,000: a 1,570,588 pool, a $20,176,470.59 pre-money | pool 1,569,742 to 1,571,436; pre-money, a price of $2.495 to $2.505 | outside |
 
 Each warning's words are in `expected.json`. An inside one names a price in the band that gives the count recorded, and says to record the price more exactly if the purchase agreement states it. An outside one says to record a different price or amount if the papers give one.
 
@@ -184,19 +185,52 @@ Both fixtures change only Series A's recorded conversion price after the Series 
 
 **The pre-money's within-rounding difference** is the base's, and stays in both.
 
-### A later closing (edge case 14a)
+### A later closing, in a round priced on both its closings (edge case 14a)
 
-**The record:**
-- **Investor Z** is added as a holder, an organization.
-- **A later closing** of the Series A on Aug 15, 2023, `series_a_closing_2`, is inserted after the round: its $1,000,000 for 500,000 Series A (`pa-2`), as if at $2.00.
+**The round, as the fixture's own steps make it** (L12): edge case 14a's Series A as a $6,000,000 round, priced on its whole size, with the term sheet's $20,000,000 pre-money and 15% pool.
+- **Its price:** $26,000,000 post-money ÷ the post-money fully diluted shares. Solved, 161 ÷ 65 = $2.4769230769…, written "2.476923".
+- **The post-money fully diluted shares** at $2.476923 (R3, the new shares counted fractionally in the solve): (6,500,000 + $6,000,000 ÷ $2.476923) ÷ 85% = 10,496,894.50.
+- **Investor X,** at the first closing: $5,000,000 ÷ $2.476923 = 2,018,633.60, so 2,018,633.
+- **The pool:** 15% of 10,496,894.50 = 1,574,534.17, so 1,574,534 (R3), and the plan's new total 1,574,534 + 500,000 granted = 2,074,534.
+  - **Why not 2,074,533:** that's the pool on whole shares, 15% of (6,500,000 + 2,018,633 + 403,726) ÷ 85% = 1,574,533.94. R3 floors the target on the solved post-money, where the new shares count fractionally. At every price in the band it's 1,574,534, so 1,574,533 would be a difference beyond rounding.
+- **Investor Z** is added as a holder, an organization, and a later closing of the Series A on Aug 15, 2023, `series_a_closing_2`, is inserted after the round.
 
-**At the round's price (L12):** a later closing is more of the round's series at its price. $1,000,000 ÷ $2.50 = 400,000.
+**The one thing wrong:** Investor Z's $1,000,000 recorded as 500,000 Series A (`pa-2`), as if at $2.00.
 
-**The band:** the round's "2.50" stands for $2.495 to $2.505, where $1,000,000 buys 399,201 to 400,801. 500,000 is outside.
+**At the round's price:** a later closing is more of the round's series at its price. $1,000,000 ÷ $2.476923 = 403,726.72, so 403,726.
 
-**One warning:** `recorded_differs` on `pa-2`, on the later closing's event, in the round's purchase words.
+**The band:** "2.476923" stands for $2.4769225 to $2.4769235, where $1,000,000 buys 403,726.80 and 403,726.64, so 403,726 at both ends. 500,000 is outside.
 
-**The table after it:** Investor Z holds 500,000 Series A. The pool stays 1,500,000, since a later closing changes no pool (L12), and nothing else is compared.
+**The round on its whole size,** both closings in, on the later closing (L14):
+- **The pool:** 1,574,534, as recorded.
+- **The pre-money:** $2.476923 implies 10,496,894.50 × $2.476923 − $6,000,000 = $19,999,999.41, against the term sheet's $20,000,000. That pre-money solves to $2.4769230769, inside the band: a `recorded_differs` within rounding, the six-place price's, as 16a's base has.
+
+**On its first closing alone,** as L12 had it in 11g, the round would warn twice with nothing wrong:
+- **The pool:** 15% of (6,500,000 + $5,000,000 ÷ $2.476923) ÷ 85% = 1,503,288, against 1,574,534.
+- **The pre-money:** $19,823,528.82, against $20,000,000.
+
+**Its warnings,** both on the later closing's event: Investor Z's purchase, outside, in the round's purchase words, and the pre-money, within rounding. Nothing is on the round's own event.
+
+**The table after it:** Investor Z holds 500,000 Series A. The pool stays 1,574,534, since a later closing changes no pool.
+
+### A later closing the round wasn't priced on (edge case 14a)
+
+**The record:** edge case 14a's round as it is, priced on $5,000,000 at $2.50, and Investor Z's $1,000,000 added in a later closing on Aug 15, 2023, at a correct 400,000 shares: $1,000,000 ÷ $2.50.
+
+**Its purchase checks:** 400,000, as recorded.
+
+**The round on its whole size,** $6,000,000 at $2.50, on the later closing:
+- **The post-money fully diluted shares:** (6,500,000 + 2,400,000) ÷ 85% = 10,470,588.24.
+- **The pool:** 15% of that, 1,570,588, against the 1,500,000 recorded.
+  - **The band:** at $2.495 and $2.505 it's 1,571,436 and 1,569,742, so 1,500,000 is outside.
+- **The pre-money:** 10,470,588.24 × $2.50 − $6,000,000 = $20,176,470.59, against the term sheet's $20,000,000.
+  - **The band:** the term sheet's pre-money on $6,000,000 solves to $2.4769230769, below $2.495, so it's outside.
+
+**On its first closing alone,** the round gives what's recorded: a 1,500,000 pool and a $20,000,000 pre-money. So the later closing is why, and each warning's words say so: "On its first closing alone, the target makes it 1,500,000: the later closing is why", and "On its first closing alone, the price implies $20,000,000: the later closing is why".
+
+**Its warnings:** two `recorded_differs`, the pool and the pre-money, both outside the band and on the later closing's event. Their words name the round, "the Series A Preferred round", and say they count "its later closing's $1,000,000".
+
+**The table after it:** Investor Z holds 400,000 Series A, and the pool stays 1,500,000.
 
 ## What the check finds the same, in every fixture
 
