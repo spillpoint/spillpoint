@@ -1,0 +1,527 @@
+"""A company's ledger (ASSUMPTIONS L1-L22): its papers as dated events, and the cap table after each one.
+
+The reference for the ledger, from 11f. It reads the events a company records issuing, granting and pricing from:
+`issue`, `plan_increase`, `grant_options`, `safes`, `notes` and `recorded_round`. The events between rounds that move
+lots (exercises, cancellations, repricings, repurchases, transfers, splits) aren't read yet. The ledger cases that use
+them are worked by hand (C21).
+
+After each event it gives the cap table, what the event moved, lot by lot (L22), and what's worth checking (L15).
+A recorded round's table is built from what's entered (L13), and the round is then worked out at its stated price by
+the round rules (R32) and compared with it (L14): `check_recorded_round`, a function of the table before the round and
+the recorded round alone.
+"""
+
+import datetime
+import math
+from fractions import Fraction
+
+from .model import CapTable, note_from_json, safe_from_json, security_from_json
+from .num import decimal, exact, parse
+from .rounds import ev_priced_round, option_security_id
+from .num import strike_name
+
+READ = ("issue", "plan_increase", "grant_options", "safes", "notes", "recorded_round")
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+RULES = {"broad_based": "broad-based weighted average", "narrow_based": "narrow-based weighted average", "full_ratchet": "full ratchet"}
+
+
+# ---------- words ----------
+
+def count(n):
+    n = Fraction(n)
+    return f"{n.numerator:,}" if n.denominator == 1 else f"{float(n):,.2f}"
+
+
+def dollars(x):
+    """An amount: to the dollar when it's whole, else to the cent."""
+    x = Fraction(x)
+    return f"${x.numerator:,}" if x.denominator == 1 else f"${float(round(x, 2)):,.2f}"
+
+
+def per_share(x):
+    """A price as a founder reads it: to the cent when that's exact, else to six places (the page's sharePrice)."""
+    x = Fraction(x)
+    return f"${decimal(x, 2)}" if (x * 100).denominator == 1 else f"${decimal(x, 6)}"
+
+
+def precise(x):
+    """A worked-out price where its rounding is the point: as written when it ends within ten places, else to ten."""
+    x = Fraction(x)
+    s = exact(x)
+    return f"${s}" if "/" not in s and len(s.partition(".")[2]) <= 10 else f"${decimal(x, 10)}"
+
+
+def as_written(text):
+    """A price as the papers write it, to the cent at least: "1.2" is $1.20, "1.082112" is $1.082112."""
+    whole, _, places = str(text).partition(".")
+    return f"${whole}.{places.ljust(2, '0')}"
+
+
+def date_text(d):
+    y, m, day = d.split("-")
+    return f"{MONTHS[int(m) - 1]} {int(day)}, {y}"
+
+
+def pct(fraction):
+    x = Fraction(fraction) * 100
+    return (str(x.numerator) if x.denominator == 1 else decimal(x, 4).rstrip("0").rstrip(".")) + "%"
+
+
+# ---------- the band a stated price's rounding allows (L14) ----------
+
+def band(text):
+    """The prices a stated price can stand for: half a unit either way in its last written place, or half a cent when
+    it's written to fewer than two places ("1.2" for $1.20), both ends included (L14). The papers' own rounding rule
+    isn't known, half up or half even, so a price exactly half a unit away may be the one that was rounded."""
+    text = str(text)
+    places = len(text.partition(".")[2]) if "." in text else 0
+    half = Fraction(1, 2 * 10 ** max(places, 2))
+    p = parse(text)
+    return p - half, p + half, half
+
+
+def half_unit_text(text):
+    """The band's half width in words: "half a cent", or "$0.0000005" for a price written to six places."""
+    _, _, half = band(text)
+    if half == Fraction(1, 200):
+        return "half a cent"
+    places = len(str(text).partition(".")[2]) + 1
+    return f"${decimal(half, places)}"
+
+
+def such_as(amount, shares, lo, hi):
+    """A price in the band that gives these shares for this amount, written with the fewest places: the prices that do are
+    above amount ÷ (shares + 1) and up to amount ÷ shares."""
+    top, bottom = amount / shares, amount / (shares + 1)
+    for places in range(2, 13):
+        q = Fraction(math.floor(top * 10**places), 10**places)
+        if q > bottom and lo <= q <= hi:
+            return q
+    return None
+
+
+# ---------- a round worked out at a stated price, on the table before it ----------
+
+def _worked_event(ev, price, target):
+    """A recorded round as a priced round at a price (R32): its series, its purchases as investments, its pool target,
+    its toggles. It converts what the record converts; the caller leaves the others off the table it's given."""
+    series = {k: v for k, v in ev["series"].items() if k != "authorized_shares"}
+    out = {
+        "id": ev["id"],
+        "date": ev.get("date"),
+        "type": "priced_round",
+        "series": series,
+        "price_per_share": exact(price),
+        "investments": [{"holder": b["holder"], "amount": b["amount"]} for b in ev["purchases"]],
+        "convert_safes": True,
+        "convert_notes": any("note" in c for c in ev.get("conversions", [])),
+        "seniority": [[series["id"]]] + [list(t) for t in ev.get("_earlier", [])],
+    }
+    if target is not None:
+        out["pool_target_unissued_percent_post"] = exact(target * 100)
+    for toggle in ("anti_dilution_shares_in_post", "anti_dilution_include_unissued_pool_in_a", "anti_dilution_exempts_conversions",
+                   "anti_dilution_cp2_rounding", "pro_rata_base_includes_unissued_pool"):
+        if toggle in ev:
+            out[toggle] = ev[toggle]
+    return out
+
+
+def work_out(before, ev, price=None, pre_money=None):
+    """The recorded round worked out on the table before it, at a stated price or from a pre-money: (details, table after).
+    Only the SAFEs and notes the record converts are on the table it's worked out on; the others stay outstanding."""
+    converting = {c.get("safe") or c.get("note") for c in ev.get("conversions", [])}
+    ct = before.copy()
+    ct.safes = [f for f in ct.safes if f["id"] in converting]
+    ct.notes = [n for n in ct.notes if n["id"] in converting]
+    target = parse(ev["pool_target_unissued_percent_post"]) / 100 if ev.get("pool_target_unissued_percent_post") is not None else None
+    worked = _worked_event({**ev, "_earlier": before.seniority}, price if price is not None else Fraction(1), target)
+    if pre_money is not None:
+        worked = {k: v for k, v in worked.items() if k != "price_per_share"}
+        worked["pre_money"] = exact(pre_money)
+    details = ev_priced_round(ct, worked)
+    return details, ct
+
+
+# ---------- the check (L14) ----------
+
+def check_recorded_round(before, ev, holders, recorded_pool_after):
+    """A recorded round against its terms at its stated price (L14). `before` is the table before the round, as the
+    ledger has it; `ev` the recorded round; `recorded_pool_after` the unissued pool the record leaves. Returns warnings.
+
+    Each comparison works the round out at the stated price, and, where the two differ, at both ends of the band the
+    price's rounding allows (`band`). Every count is monotone in the price, so the counts the band allows are those
+    between the counts at its ends, and every one between is reached:
+    - a purchase: its amount ÷ the price, rounded down, falls as the price rises;
+    - a conversion at its discount: what converts ÷ (the price × (1 − discount)), likewise;
+    - a conversion at its cap: with only post-money SAFEs converting, its Company Capitalization doesn't depend on the
+      price, so neither do its shares; beside notes, pre-money SAFEs or SAFEs at a discount, their shares fall as the
+      price rises, and so the Company Capitalization, and its cap price rises; a pre-money SAFE's counts the pool's
+      increase, which falls too (below); a note's base doesn't move. It converts at the lower of its cap price and its
+      discount price, each one rising or still, so its price rises or stays and its shares fall or stay;
+    - the pool top-up: the target × the post-money fully diluted shares, every part of which falls or stays as the
+      price rises, the adjustment shares too, since CP2 = CP1 × (A + B) ÷ (A + C), with B the same at every price and C
+      falling;
+    - an adjusted conversion price, CP2, rises with the price, by the same formula.
+    Each count is the floor of a quantity continuous in the price (a lower of two continuous prices is continuous), so
+    the floor takes every whole value between its ends. A price written to some places is compared with the price
+    worked out, at its own rounding as well: within half a unit in its own last place of a price the band allows.
+    The pre-money the price implies is compared through the price the term sheet's pre-money solves to: within
+    rounding when that price is in the band.
+    """
+    name = lambda h: holders[h]
+    p_text = ev["price_per_share"]
+    price = parse(p_text)
+    lo, hi, _ = band(p_text)
+    half_text = half_unit_text(p_text)
+    at_p, t_p = work_out(before, ev, price)
+    at_lo, t_lo = work_out(before, ev, lo)
+    at_hi, t_hi = work_out(before, ev, hi)
+    series_id = ev["series"]["id"]
+    warnings = []
+
+    def warn(code, subject, text, within=False):
+        w = {"code": code, "event": ev["id"], "subject": subject, "text": text}
+        if within:
+            w["within_rounding"] = True
+        warnings.append(w)
+
+    # Each purchase's shares: its amount ÷ the price, rounded down (R3).
+    for b in ev["purchases"]:
+        amount, rec = parse(b["amount"]), int(b["shares"])
+        worked = math.floor(amount / price)
+        if rec == worked:
+            continue
+        head = f"{name(b['holder'])}'s purchase is recorded as {count(rec)} shares. At {as_written(p_text)}, its {dollars(amount)} usually buys {count(worked)}, rounded down"
+        if math.floor(amount / hi) <= rec <= math.floor(amount / lo):
+            q = such_as(amount, rec, lo, hi)
+            warn("recorded_differs", b["lot"], head + f"; at a price within {half_text} of {as_written(p_text)}, such as ${exact(q)}, it buys {count(rec)}. "
+                 "If the purchase agreement states its price more exactly, record that.", within=True)
+        else:
+            warn("recorded_differs", b["lot"], head + ". If the papers give a different price or amount, record those.")
+
+    # Each conversion's price and shares (R4, R23, R24), and the series it goes into.
+    worked_conv = {c["safe"]: c for c in at_p.get("safe_conversions", [])} | {c["note"]: c for c in at_p.get("note_conversions", [])}
+    lo_conv = {c["safe"]: c for c in at_lo.get("safe_conversions", [])} | {c["note"]: c for c in at_lo.get("note_conversions", [])}
+    hi_conv = {c["safe"]: c for c in at_hi.get("safe_conversions", [])} | {c["note"]: c for c in at_hi.get("note_conversions", [])}
+    instruments = {f["id"]: ("safe", f) for f in before.safes} | {n["id"]: ("note", n) for n in before.notes}
+    # The series of their own the round's conversions define, by id: a later conversion may name one by its id (R5).
+    own_defs = {c["series"]["id"]: c["series"] for c in ev.get("conversions", []) if isinstance(c["series"], dict)}
+    for c in ev.get("conversions", []):
+        iid = c.get("safe") or c.get("note")
+        kind, f = instruments[iid]
+        w, wlo, whi = worked_conv[iid], lo_conv[iid], hi_conv[iid]
+        cp, cp_lo, cp_hi = parse(w["conversion_price"]), parse(wlo["conversion_price"]), parse(whi["conversion_price"])
+        what = "SAFE" if kind == "safe" else "note"
+        converting = f["purchase_amount"] if kind == "safe" else parse(w["amount_converting"])
+        has_cap = (f.get("post_money_cap") or f.get("pre_money_cap")) is not None if kind == "safe" else f["valuation_cap"] is not None
+        how = (f"its {w['method']} price, {per_share(cp)}, the lower of its cap price and its discount price" if has_cap
+               else f"its discount price, {per_share(cp)}, with no cap")
+        rec = int(c["shares"])
+        if rec != w["shares"]:
+            head = (f"{name(f['holder'])}'s {what} is recorded as converting into {count(rec)} {_series_name(before, ev, c)}. "
+                    f"At {as_written(p_text)} it converts at {how}, and its {dollars(converting)} usually gives {count(w['shares'])}, rounded down")
+            if whi["shares"] <= rec <= wlo["shares"]:
+                warn("recorded_differs", c["lot"], head + f"; at some price within {half_text} of {as_written(p_text)} it gives {count(rec)}. "
+                     "If the purchase agreement states its price more exactly, record that.", within=True)
+            else:
+                warn("recorded_differs", c["lot"], head + ". If the papers give a different price or amount, record those.")
+        # The series it goes into: the round's own, at the round's price, or one of its own at the price given (R5).
+        definition = c["series"] if isinstance(c["series"], dict) else own_defs.get(c["series"])
+        own = definition is not None
+        issue_text = definition["original_issue_price"] if own else p_text
+        issue = parse(issue_text)
+        multiple = parse(ev["series"]["preference_multiple"])
+        _, _, own_half = band(issue_text)
+        if issue == cp:
+            continue
+        if cp_lo - own_half <= issue <= cp_hi + own_half:
+            if own:
+                warn("recorded_differs", c["lot"],
+                     f"{name(f['holder'])}'s {what} converts into {definition['name']}, recorded at {as_written(issue_text)} a share. "
+                     f"At {as_written(p_text)} it converts at {how.replace(per_share(cp), precise(cp))}, within the rounding of {as_written(issue_text)}. "
+                     "If the papers state that price more exactly, record it.", within=True)
+        elif issue > cp:
+            # L14 (11f): its shares carry a preference based on a price above the one they converted at.
+            warn("conversion_preference_above_price", c["lot"],
+                 f"{name(f['holder'])}'s {count(rec)} {_series_name(before, ev, c)}, from its {what}, were issued at {per_share(cp)} a share but carry "
+                 f"{_series_name(before, ev, c)}'s {per_share(issue * multiple)} preference. A SAFE's shares often go into a series of their own, with a preference "
+                 "at the price they converted at. If these did, record that series in the round.")
+        else:
+            warn("recorded_differs", c["lot"],
+                 f"{name(f['holder'])}'s {what} converts into {definition['name']}, recorded at {as_written(issue_text)} a share. "
+                 f"At {as_written(p_text)} it usually converts at {how}. If the papers give a different price, record it.")
+
+    # The pool against its target, when one is given (R16).
+    if ev.get("pool_target_unissued_percent_post") is not None:
+        worked, w_lo, w_hi = t_p.unissued_pool, t_lo.unissued_pool, t_hi.unissued_pool
+        if recorded_pool_after != worked:
+            target_text = pct(parse(ev["pool_target_unissued_percent_post"]) / 100)
+            head = (f"The unissued pool after this round is recorded as {count(recorded_pool_after)} shares. At {as_written(p_text)}, its {target_text} target "
+                    f"usually makes it {count(worked)}, rounded down")
+            if w_hi <= recorded_pool_after <= w_lo:
+                warn("recorded_differs", "pool", head + f"; at some price within {half_text} of {as_written(p_text)} it's {count(recorded_pool_after)}. "
+                     "If the purchase agreement states its price more exactly, record that.", within=True)
+            else:
+                warn("recorded_differs", "pool", head + ". If the papers give a different target or total, record those.")
+
+    # Each earlier series' conversion price, under its own anti-dilution (R7 to R10, R25).
+    adjusted = {a["series"]: a for a in at_p.get("anti_dilution", [])}
+    adj_lo = {a["series"]: a for a in at_lo.get("anti_dilution", [])}
+    adj_hi = {a["series"]: a for a in at_hi.get("anti_dilution", [])}
+    given = ev.get("conversion_prices", {})
+    for sid in before.preferred_ids():
+        sec = before.securities[sid]
+        cp1 = sec["conversion_price"]
+        rec_text = given.get(sid)
+        rec = parse(rec_text) if rec_text is not None else cp1
+        worked = parse(adjusted[sid]["cp2"]) if sid in adjusted else cp1
+        if rec == worked:
+            continue
+        if sec["anti_dilution"] == "none":
+            warn("conversion_price_without_anti_dilution", sid,
+                 f"{sec['name']}'s conversion price is recorded as falling from {per_share(cp1)} to {per_share(rec)} in this round, but {sec['name']} has no "
+                 "anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it.")
+            continue
+        rule = RULES[sec["anti_dilution"]]
+        if rec_text is None:
+            warn("recorded_differs", sid,
+                 f"{sec['name']}'s conversion price isn't recorded as changing in this round. At {as_written(p_text)}, its {rule} anti-dilution usually lowers it "
+                 f"from {per_share(cp1)} to {per_share(worked)}. If it changed, record the new price.")
+            continue
+        _, _, own_half = band(rec_text)
+        low = parse(adj_lo[sid]["cp2"]) if sid in adj_lo else cp1
+        high = parse(adj_hi[sid]["cp2"]) if sid in adj_hi else cp1
+        if low - own_half <= rec <= high + own_half:
+            warn("recorded_differs", sid,
+                 f"{sec['name']}'s conversion price is recorded as {as_written(rec_text)} after this round. At {as_written(p_text)}, its {rule} anti-dilution lowers it "
+                 f"from {per_share(cp1)} to {precise(worked)}, within the rounding of {as_written(rec_text)}. If the papers state it more exactly, record that.",
+                 within=True)
+        else:
+            warn("recorded_differs", sid,
+                 f"{sec['name']}'s conversion price is recorded as {as_written(rec_text)} after this round. At {as_written(p_text)}, its {rule} anti-dilution usually "
+                 f"lowers it from {per_share(cp1)} to {per_share(worked)}. If the papers give a different price, record it.")
+
+    # The pre-money the price implies, against the term sheet's, when given (R32).
+    if ev.get("pre_money") is not None:
+        term = parse(ev["pre_money"])
+        implied = parse(at_p["pre_money"])
+        if implied != term:
+            solved, _ = work_out(before, ev, pre_money=term)
+            p_star = parse(solved["price_per_share"])
+            head = f"This round's price, {as_written(p_text)}, implies a {dollars(implied)} pre-money valuation, against the term sheet's {dollars(term)}."
+            if lo <= p_star <= hi:
+                warn("recorded_differs", series_id, head + f" The term sheet's pre-money works out to {precise(p_star)} a share, within the rounding of "
+                     f"{as_written(p_text)}. If the purchase agreement states its price more exactly, record that.", within=True)
+            else:
+                warn("recorded_differs", series_id, head + f" The term sheet's pre-money works out to {per_share(p_star)} a share. "
+                     "If the papers give a different price or pre-money, record those.")
+    return warnings
+
+
+def _series_name(before, ev, c):
+    s = c["series"]
+    if isinstance(s, dict):
+        return s["name"]
+    if s == ev["series"]["id"]:
+        return ev["series"]["name"]
+    own = {x["series"]["id"]: x["series"] for x in ev.get("conversions", []) if isinstance(x["series"], dict)}
+    return own[s]["name"] if s in own else before.securities[s]["name"]
+
+
+# ---------- the ledger ----------
+
+def table_json(ct):
+    """A ledger's table (L21, C21): the holders holding something, each class with its terms as an exit takes it, and the
+    SAFEs and notes outstanding, only when there are some."""
+    full = ct.to_json()
+    holding = {h for (h, _), n in ct.positions.items() if n > 0} | {f["holder"] for f in ct.safes} | {n["holder"] for n in ct.notes}
+    out = {
+        "holders": [h for h in full["holders"] if h["id"] in holding],
+        "securities": [{k: v for k, v in s.items() if k not in ("approx", "conversion_ratio")} for s in full["securities"]],
+        "seniority": full["seniority"],
+        "positions": full["positions"],
+        "unissued_pool": full["unissued_pool"],
+    }
+    if ct.safes:
+        out["unconverted_safes"] = full["unconverted_safes"]
+    if ct.notes:
+        out["unconverted_notes"] = full["unconverted_notes"]
+    return out
+
+
+def build_ledger(inputs):
+    """Each event's cap table, movements, pool change and warnings (C21), for the events the reference reads."""
+    holders = {h["id"]: h["name"] for h in inputs["holders"]}
+    company = inputs.get("company") or {}
+    plan = inputs.get("plan")
+    authorized = {a["class"]: parse(a["shares"]) for a in company.get("authorized", [])}
+    ct = CapTable()
+    for hid, nm in holders.items():
+        ct.add_holder(hid, nm)
+    lots = {}
+    reserved, used = Fraction(0), Fraction(0)
+    over, named_no = {}, set()
+    last_date = None
+    out = []
+
+    for i, ev in enumerate(inputs["events"]):
+        t = ev["type"]
+        if t not in READ:
+            raise ValueError(f"event {ev['id']}: the reference doesn't read {t} events yet")
+        ct.event_no = i
+        warnings, movements = [], []
+        pool_before = ct.unissued_pool
+        if ev.get("date") is None:
+            warnings.append({"code": "undated_event", "event": ev["id"], "subject": ev["id"],
+                             "text": "This event has no date, so the cap table as of a date can't place it. Its papers usually give one. If they do, record it."})
+        else:
+            if company.get("incorporated") and ev["date"] < company["incorporated"]:
+                raise ValueError(f"event {ev['id']}: {ev['date']} is before the company's incorporation on {company['incorporated']} (L1)")
+            if last_date and ev["date"] < last_date[1]:
+                raise ValueError(f"event {ev['id']}: {ev['date']} is before {last_date[1]}, the date of {last_date[0]} above it: a ledger's events are in date order (L2)")
+            last_date = (ev["id"], ev["date"])
+
+        def new_lot(lot, holder, security, shares, from_plan=False):
+            if lot in lots:
+                raise ValueError(f"event {ev['id']}: {lot} is already a lot in this ledger: lot ids are unique (L3)")
+            lots[lot] = {"holder": holder, "security": security, "shares": shares, "plan": from_plan}
+            ct.issue(holder, security, shares)
+            movements.append({"lot": lot, "holder": holder, "security": security, "shares": shares, "after": shares})
+
+        if t == "issue":
+            sec = ev["security"]
+            if sec["id"] not in ct.securities:
+                ct.add_security(security_from_json(sec))
+            for k, line in enumerate(ev["issues"]):
+                new_lot(line.get("lot") or _default_lot(ev, line["holder"], k), line["holder"], sec["id"], int(parse(line["shares"])), bool(line.get("under_plan")))
+                if line.get("under_plan"):
+                    used += parse(line["shares"])
+        elif t == "plan_increase":
+            if plan is None:
+                raise ValueError(f"event {ev['id']}: plan_increase needs the ledger's plan, and none is given (L4)")
+            total = parse(ev["shares_reserved"])
+            if total < reserved:
+                raise ValueError(f"event {ev['id']}: a plan's total going down isn't modeled (L4)")
+            reserved = total
+        elif t == "grant_options":
+            for k, g in enumerate(ev["grants"]):
+                strike = parse(g["strike"])
+                sid = option_security_id(strike)
+                if sid not in ct.securities:
+                    ct.add_security({"id": sid, "name": f"Options (${strike_name(strike)} strike)", "kind": "option", "strike": strike})
+                n = int(parse(g["shares"]))
+                left = max(reserved - used, Fraction(0))
+                used += n
+                new_lot(g.get("lot") or _default_lot(ev, g["holder"], k), g["holder"], sid, n, True)
+                if n > left:
+                    warnings.append({"code": "over_pool", "event": ev["id"], "subject": g.get("lot"),
+                                     "text": f"{holders[g['holder']]}'s grant of {count(n)} options is {count(n - left)} more than the plan had left, {count(left)}. "
+                                             "A plan increase approved before a grant usually covers it. If there was one, record it."})
+        elif t == "safes":
+            for f in ev["safes"]:
+                ct.safes.append(safe_from_json({k: v for k, v in f.items() if k != "mfn"}))
+                ct.order[f["id"]] = i
+                movements.append({"safe": f["id"], "holder": f["holder"], "amount": exact(parse(f["purchase_amount"])), "after": exact(parse(f["purchase_amount"]))})
+                if f.get("post_money_cap") is None and f.get("pre_money_cap") is None and parse(f.get("discount", "0")) == 0:
+                    warnings.append({"code": "safe_without_cap_or_discount", "event": ev["id"], "subject": f["id"],
+                                     "text": f"{holders[f['holder']]}'s SAFE has no cap and no discount, so it converts at a round's own price. A SAFE usually has one or both, "
+                                             "or a most-favored-nation clause. If it's an MFN SAFE, mark it."})
+        elif t == "notes":
+            for n in ev["notes"]:
+                ct.notes.append(note_from_json({k: v for k, v in n.items() if k != "maturity"}))
+                ct.order[n["id"]] = i
+                movements.append({"note": n["id"], "holder": n["holder"], "principal": exact(parse(n["principal"])), "after": exact(parse(n["principal"]))})
+        elif t == "recorded_round":
+            before = ct.copy()
+            if "pay_to_play" in ev:
+                raise ValueError(f"event {ev['id']}: pay-to-play in a recorded round isn't modeled (L13)")
+            s = ev["series"]
+            price_text = ev["price_per_share"]
+            if s.get("authorized_shares") is not None:
+                authorized[s["id"]] = parse(s["authorized_shares"])
+            ct.add_security(security_from_json({k: v for k, v in s.items() if k != "authorized_shares"} | {"original_issue_price": price_text, "conversion_price": price_text}))
+            for k, b in enumerate(ev["purchases"]):
+                new_lot(b.get("lot") or _default_lot(ev, b["holder"], k), b["holder"], s["id"], int(parse(b["shares"])))
+            own_series = []
+            for c in ev.get("conversions", []):
+                iid = c.get("safe") or c.get("note")
+                pool = ct.safes if "safe" in c else ct.notes
+                inst = next((x for x in pool if x["id"] == iid), None)
+                if inst is None:
+                    raise ValueError(f"event {ev['id']}: {iid} isn't outstanding in this ledger (L1)")
+                ser = c["series"]
+                if isinstance(ser, dict):
+                    if ser["id"] not in ct.securities:
+                        terms = {k: v for k, v in s.items() if k != "authorized_shares"}
+                        ct.add_security(security_from_json(terms | {"id": ser["id"], "name": ser["name"],
+                                                                     "original_issue_price": ser["original_issue_price"], "conversion_price": ser["original_issue_price"]}))
+                        own_series.append(ser["id"])
+                        if ser.get("authorized_shares") is not None:
+                            authorized[ser["id"]] = parse(ser["authorized_shares"])
+                    ser = ser["id"]
+                pool.remove(inst)
+                amount = inst["purchase_amount"] if "safe" in c else inst["principal"]
+                movements.append({("safe" if "safe" in c else "note"): iid, "holder": inst["holder"],
+                                  ("amount" if "safe" in c else "principal"): exact(-amount), "after": "0"})
+                new_lot(c.get("lot") or f"{ev['id']}:{iid}", inst["holder"], ser, int(parse(c["shares"])))
+            for sid, cp in ev.get("conversion_prices", {}).items():
+                ct.securities[sid]["conversion_price"] = parse(cp)
+            if ev.get("plan_shares_reserved") is not None:
+                if plan is None:
+                    raise ValueError(f"event {ev['id']}: plan_shares_reserved needs the ledger's plan, and none is given (L4)")
+                reserved = parse(ev["plan_shares_reserved"])
+            # R28: a series its SAFEs and notes convert into, left out of the seniority, ranks in the round's own tier.
+            listed = {x for tier in ev["seniority"] for x in tier}
+            ct.seniority = [list(tier) + ([x for x in own_series if x not in listed] if s["id"] in tier else []) for tier in ev["seniority"]]
+            ct.unissued_pool = int(max(reserved - used, 0))
+            warnings += check_recorded_round(before, ev, holders, ct.unissued_pool)
+            for f in ct.safes:
+                warnings.append({"code": "not_converted_in_round", "event": ev["id"], "subject": f["id"],
+                                 "text": f"{holders[f['holder']]}'s SAFE is still outstanding after this round. A priced round usually converts SAFEs. If it converted here, record its shares."})
+        ct.unissued_pool = int(max(reserved - used, 0))
+        ct.validate()
+
+        # Authorized shares (L16): no_authorized on the first event to issue a class without them; over_authorized once,
+        # on the event that first takes a class over, and again only after one that brings it back within.
+        for sid, sec in ct.securities.items():
+            if sec["kind"] in ("common", "preferred") and ct.shares_of(sid) > 0 and sid not in authorized and sid not in named_no:
+                named_no.add(sid)
+                warnings.append({"code": "no_authorized", "event": ev["id"], "subject": sid,
+                                 "text": f"{sec['name']} has no authorized shares recorded. The certificate of incorporation usually gives them, and the export to OCF needs them. "
+                                         "If it does, record the number."})
+        commons = [sid for sid, sec in ct.securities.items() if sec["kind"] == "common"]
+        if commons and commons[0] in authorized:
+            total = ct.fully_diluted()
+            is_over = total > authorized[commons[0]]
+            if is_over and not over.get(commons[0]):
+                warnings.append({"code": "over_authorized", "event": ev["id"], "subject": commons[0],
+                                 "text": f"{ct.securities[commons[0]]['name']}'s {count(total)} shares, counting options, the pool and preferred as converted, are more than its "
+                                         f"{count(authorized[commons[0]])} authorized. A charter usually authorizes enough common for every share that could become common. "
+                                         "If it authorizes more, record that number."})
+            over[commons[0]] = is_over
+        for sid in ct.preferred_ids():
+            if sid in authorized:
+                is_over = ct.shares_of(sid) > authorized[sid]
+                if is_over and not over.get(sid):
+                    warnings.append({"code": "over_authorized", "event": ev["id"], "subject": sid,
+                                     "text": f"{ct.securities[sid]['name']}'s {count(ct.shares_of(sid))} shares outstanding are more than its {count(authorized[sid])} authorized. "
+                                             "A charter usually authorizes enough of a series for every share issued. If it authorizes more, record that number."})
+                over[sid] = is_over
+
+        out.append({"after_event": ev["id"], "date": ev.get("date"), "movements": movements, "pool_change": ct.unissued_pool - pool_before,
+                    "warnings": warnings, "cap_table": table_json(ct)})
+    return out
+
+
+def _default_lot(ev, holder, k):
+    """L3: a lot with no id given is the event's and the holder's."""
+    return f"{ev['id']}:{holder}"
+
+
+def run_ledger_case(inputs):
+    out = {"case": inputs["case"], "generated_by": "reference/generate.py"}
+    for key in ("locked_case", "locked_after_event", "price_places"):
+        if key in inputs:
+            out[key] = inputs[key]
+    out["cap_tables"] = build_ledger(inputs)
+    return out

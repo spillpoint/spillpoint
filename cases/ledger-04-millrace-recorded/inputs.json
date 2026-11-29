@@ -1,0 +1,341 @@
+{
+  "case": "ledger-04-millrace-recorded",
+  "description": "Millrace Robotics recorded as issued (L13): its events as a ledger, each priced round a recorded_round at its price to six places, as a purchase agreement states it, with the counts its locked tables issued and each round's term-sheet pre-money and pool target, so every part of the check (L14) runs. Its last table is Millrace's, each price to six places.",
+  "locked_case": "millrace",
+  "price_places": 6,
+  "company": {
+    "legal_name": "Millrace Robotics, Inc.",
+    "state": "Delaware",
+    "incorporated": "2021-02-01",
+    "par_value": "0.00001",
+    "authorized": [
+      {
+        "class": "common",
+        "shares": 60000000
+      }
+    ]
+  },
+  "holders": [
+    {
+      "id": "ana",
+      "name": "Ana Ortiz",
+      "kind": "person"
+    },
+    {
+      "id": "dev",
+      "name": "Dev Patel",
+      "kind": "person"
+    },
+    {
+      "id": "lena",
+      "name": "Lena Fischer",
+      "kind": "person"
+    },
+    {
+      "id": "other_employees",
+      "name": "Other employees",
+      "kind": "person"
+    },
+    {
+      "id": "priya",
+      "name": "Priya Shah",
+      "kind": "person"
+    },
+    {
+      "id": "marcus",
+      "name": "Marcus Lee",
+      "kind": "person"
+    },
+    {
+      "id": "harbor_lane",
+      "name": "Harbor Lane Ventures Fund I",
+      "kind": "organization"
+    },
+    {
+      "id": "ridgeline",
+      "name": "Ridgeline Capital Fund III",
+      "kind": "organization"
+    },
+    {
+      "id": "cobalt",
+      "name": "Cobalt Family Office LLC",
+      "kind": "organization"
+    }
+  ],
+  "plan": {
+    "id": "plan",
+    "name": "2021 Equity Incentive Plan",
+    "returns_to_pool": true
+  },
+  "events": [
+    {
+      "id": "founding",
+      "date": "2021-02-01",
+      "type": "issue",
+      "security": {
+        "id": "common",
+        "name": "Common Stock",
+        "kind": "common"
+      },
+      "issues": [
+        {
+          "lot": "cs-1",
+          "holder": "ana",
+          "shares": 5500000
+        },
+        {
+          "lot": "cs-2",
+          "holder": "dev",
+          "shares": 4500000
+        }
+      ]
+    },
+    {
+      "id": "early_hire",
+      "date": "2021-06-01",
+      "type": "issue",
+      "security": {
+        "id": "common",
+        "name": "Common Stock",
+        "kind": "common"
+      },
+      "issues": [
+        {
+          "lot": "cs-3",
+          "holder": "lena",
+          "shares": 638297
+        }
+      ]
+    },
+    {
+      "id": "pre_seed_safes",
+      "date": "2021-09-15",
+      "type": "safes",
+      "safes": [
+        {
+          "id": "safe_priya",
+          "holder": "priya",
+          "purchase_amount": "300000",
+          "post_money_cap": "5000000",
+          "discount": "0"
+        },
+        {
+          "id": "safe_marcus",
+          "holder": "marcus",
+          "purchase_amount": "150000",
+          "post_money_cap": "5000000",
+          "discount": "0"
+        }
+      ]
+    },
+    {
+      "id": "option_pool",
+      "date": "2021-10-01",
+      "type": "plan_increase",
+      "shares_reserved": 1182033
+    },
+    {
+      "id": "grants_at_pool_creation",
+      "date": "2021-10-01",
+      "type": "grant_options",
+      "grants": [
+        {
+          "lot": "opt-1",
+          "holder": "lena",
+          "shares": 40000,
+          "strike": "0.05",
+          "expires": "2031-10-01"
+        },
+        {
+          "lot": "opt-2",
+          "holder": "other_employees",
+          "shares": 450000,
+          "strike": "0.05",
+          "expires": "2031-10-01"
+        }
+      ]
+    },
+    {
+      "id": "seed",
+      "date": "2022-06-30",
+      "type": "recorded_round",
+      "series": {
+        "id": "seed",
+        "name": "Seed Preferred",
+        "kind": "preferred",
+        "preference_multiple": "1.5",
+        "participation": "non_participating",
+        "cap_multiple": null,
+        "anti_dilution": "none",
+        "authorized_shares": 5393570
+      },
+      "price_per_share": "0.463515",
+      "purchases": [
+        {
+          "lot": "ps-1",
+          "holder": "harbor_lane",
+          "amount": "2500000",
+          "shares": 5393570
+        }
+      ],
+      "conversions": [
+        {
+          "safe": "safe_priya",
+          "lot": "ps-2",
+          "shares": 779362,
+          "series": {
+            "id": "seed_safes",
+            "name": "Seed Preferred (from SAFEs)",
+            "original_issue_price": "0.384930",
+            "authorized_shares": 1169043
+          }
+        },
+        {
+          "safe": "safe_marcus",
+          "lot": "ps-3",
+          "shares": 389681,
+          "series": "seed_safes"
+        }
+      ],
+      "seniority": [
+        [
+          "seed",
+          "seed_safes"
+        ]
+      ],
+      "plan_shares_reserved": 4373370,
+      "pre_money": "7500000",
+      "pool_target_unissued_percent_post": "18"
+    },
+    {
+      "id": "grants_seed_to_a",
+      "date": "2022-10-03",
+      "type": "grant_options",
+      "grants": [
+        {
+          "lot": "opt-3",
+          "holder": "other_employees",
+          "shares": 1100000,
+          "strike": "0.11",
+          "expires": "2032-10-03"
+        }
+      ]
+    },
+    {
+      "id": "series_a",
+      "date": "2023-09-30",
+      "type": "recorded_round",
+      "series": {
+        "id": "series_a",
+        "name": "Series A Preferred",
+        "kind": "preferred",
+        "preference_multiple": "1.25",
+        "participation": "participating_capped",
+        "cap_multiple": "2.75",
+        "anti_dilution": "broad_based",
+        "authorized_shares": 5781817
+      },
+      "price_per_share": "2.075472",
+      "purchases": [
+        {
+          "lot": "pa-1",
+          "holder": "ridgeline",
+          "amount": "9000000",
+          "shares": 4336363
+        },
+        {
+          "lot": "pa-2",
+          "holder": "harbor_lane",
+          "amount": "3000000",
+          "shares": 1445454
+        }
+      ],
+      "conversions": [],
+      "seniority": [
+        [
+          "series_a"
+        ],
+        [
+          "seed",
+          "seed_safes"
+        ]
+      ],
+      "plan_shares_reserved": 5926363,
+      "pre_money": "48000000",
+      "pool_target_unissued_percent_post": "15"
+    },
+    {
+      "id": "grants_a_to_b",
+      "date": "2024-01-02",
+      "type": "grant_options",
+      "grants": [
+        {
+          "lot": "opt-4",
+          "holder": "dev",
+          "shares": 250000,
+          "strike": "0.42",
+          "expires": "2034-01-02"
+        },
+        {
+          "lot": "opt-5",
+          "holder": "lena",
+          "shares": 300000,
+          "strike": "0.42",
+          "expires": "2034-01-02"
+        },
+        {
+          "lot": "opt-6",
+          "holder": "other_employees",
+          "shares": 2250000,
+          "strike": "0.42",
+          "expires": "2034-01-02"
+        }
+      ]
+    },
+    {
+      "id": "series_b",
+      "date": "2025-03-31",
+      "type": "recorded_round",
+      "series": {
+        "id": "series_b",
+        "name": "Series B Preferred",
+        "kind": "preferred",
+        "preference_multiple": "2",
+        "participation": "participating",
+        "cap_multiple": null,
+        "anti_dilution": "none",
+        "authorized_shares": 9241189
+      },
+      "price_per_share": "1.082112",
+      "purchases": [
+        {
+          "lot": "pb-1",
+          "holder": "cobalt",
+          "amount": "10000000",
+          "shares": 9241189
+        }
+      ],
+      "conversions": [],
+      "seniority": [
+        [
+          "series_b"
+        ],
+        [
+          "series_a"
+        ],
+        [
+          "seed",
+          "seed_safes"
+        ]
+      ],
+      "plan_shares_reserved": 9491136,
+      "conversion_prices": {
+        "series_a": "1.824752"
+      },
+      "pre_money": "36000000",
+      "pool_target_unissued_percent_post": "12",
+      "anti_dilution_shares_in_post": true,
+      "anti_dilution_include_unissued_pool_in_a": false
+    }
+  ]
+}
