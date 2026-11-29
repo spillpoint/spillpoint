@@ -360,7 +360,7 @@ Each is one branch and one PR, a review note, then a stop. **The SAFE view comes
 - **11i, the recorded round and its check:** `recorded_round` and `later_closing`, and the check, on 11b's round at a stated price. Tests: every `ledger-04` and `ledger-05` result, exactly.
   - **the round on its whole size,** its later closings' purchases in, its own comparisons on its last closing (L12, L14; Jordan, 11g review)
   - **a recorded pool within rounding counted either way,** and **the 90 days** for an earlier series' conversion price, with `later_closing_past_90_days` (L12, L14, L15; Jordan, 11g review)
-  - **`conversion_preference_above_price`'s words** when a conversion's shares are wrong too: they say the shares "were issued at" the price by its terms, which a record at another count wasn't (Jordan, 11g review)
+  - **`conversion_preference_above_price`'s words** when a conversion's shares are wrong too: they say the shares "were issued at" the price by its terms, which a record at another count wasn't (Jordan, 11g review). Settled in 11i0, a cases step of its own, since a locked case had those words: they name the price by its terms without saying the shares were issued at it (L15); 11i builds them.
 - **11j, the file and the Ledger tab:**
   - version 8, opening every earlier version (section 4)
   - every event dated, and the new events under "Add an event"
