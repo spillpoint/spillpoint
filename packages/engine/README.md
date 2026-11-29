@@ -945,7 +945,7 @@ What a ledger's warning, `warnings[i].code`, is about *(1.1.0)*. Each warning al
 - `undated_event`: an event has no date, so the cap table as of a date can't place it.
 - `over_pool`: a grant, or stock issued under the plan, is more than the plan had left. It's recorded, and the pool shows 0.
 - `over_authorized`: a class's shares, counting what could become them, are more than its authorized shares.
-- `no_authorized`: a class has no authorized shares recorded.
+- `no_authorized`: a class has no authorized shares recorded, in a ledger with a company record.
 - `safe_without_cap_or_discount`: a SAFE not marked MFN has no cap and no discount.
 - `mfn_later_terms`: an MFN SAFE is outstanding when a later SAFE comes with a higher discount, a lower post-money cap, or a cap where it has none.
 - `not_converted_in_round`: a SAFE or note is still outstanding after a priced round.

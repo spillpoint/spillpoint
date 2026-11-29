@@ -1,13 +1,62 @@
 # Review: 11h (the engine's ledger)
 
 Branch `11h-engine-ledger`, from main at `154baf5` (#154 merged).
-- **It has two commits of work, then this note's:**
+- **It has three commits of work, and this note:**
   - **The first,** docs only: 11g's third-commit decisions marked agreed, and the rule past the 90 days written into L14, for 11i.
   - **The second** is the engine's ledger, its tests, the README's section, L23, and the local fuzz.
-  - **After them,** only this note changes.
+  - **Three commits** change only this note.
+  - **The last,** after your 11h review:
+    - `no_authorized` only with a company record
+    - an amendment that would leave a SAFE with both caps, refused in words that say what to enter
+    - two more choices written into L23
+    - your answers for 11i
+
+    See "After your 11h review", below.
 - **The cases lock is on.** Nothing under `cases/` changes, and no locked case's answer changes.
 - **No change to `.github/workflows/` or `.claude/`.**
 - **Additions only.** `buildCapTables`, the cap table's shape, `prepare`, `solve`, `payout`, `findBreakpoints`, `paySchedule`, `readOcf` and `readOcx` don't change. `rounds.ts` gains only `export` on what the ledger shares with it, and two helpers lifted out of it unchanged: the option class's name and id, and the warrant class's id.
+
+## After your 11h review, the last commit
+
+1. **`no_authorized` only when the ledger has a `company` record** (your (b); L16 and L23, agreed, Jordan, 11h review).
+   - **A company built from rounds,** read as a ledger, gets none.
+   - **A ledger with a company record** and no authorized shares gets it once for common and once for each series, as before.
+   - **Tests:** one each way on Quillfern, and one over the 41 round cases read as ledgers, none of which gets one.
+2. **An `amend_safe` that would leave a SAFE with both caps** is a `LedgerRefusal`, on the amendment's event and the field it gives (R24, L11, L23). Until now it was an `InputError` with no event or field. The words:
+   - **A post-money cap given to a SAFE with a pre-money cap:** "safe-s1 has a pre-money cap of $4,000,000, and a SAFE has one cap or the other (R24). To replace it, give pre_money_cap: null in the same amendment (L11)." The field is `post_money_cap`.
+   - **The other way round:** "safe-s1 has a post-money cap of $10,000,000, and a SAFE has one cap or the other (R24). To replace it, give post_money_cap: null in the same amendment (L11)." The field is `pre_money_cap`.
+   - **Both caps given in one amendment,** which you didn't ask about but is the same mistake: "the amendment gives safe-s1 a post-money cap and a pre-money cap, and a SAFE has one cap or the other (R24). Give the one it takes, and the other as null (L11)." The field is null, since it's about the amendment as a whole.
+   - **Tests:** each of the three, and the amendment that gives the old cap as null, which replaces it.
+3. **Two choices written into L23,** with a test each:
+   - **A SAFE in the same `safes` event as an MFN SAFE** isn't a later SAFE, so it gives no `mfn_later_terms`.
+   - **A repricing to the strike the lot already has** moves nothing: no movement lines.
+4. **Unchanged:** every other table, warning and refusal. `ledger.test.ts` has 276 tests now, the 272 and these four. The fuzz's engine side, run again on the same 4,000 ledgers, gives the same counts in every kind. They always have a company record, and no `amend_safe` or `reprice`.
+
+**What CI runs** (`pnpm install && pnpm typecheck && pnpm build && pnpm test && pnpm test:reference`), on this commit:
+- 4,258 engine tests: the 4,254 before, and four new
+- 836 page tests
+- 2,115 fund tests, 13 skipped
+- 838 fund page tests
+- the reference's 121 unit tests, and 88 cases matching it
+- the fund reference's 125 unit tests, and its 41 cases
+- `git status --short cases/` empty
+
+### For 11i (Jordan, 11h review)
+
+- **A recorded round whose check can't be worked out** (open question 2, your (a)) builds from what's entered. It gets a warning of its own code, on the round and about its series, saying the check isn't worked out and why: R25's discounted conversion counted in a series' A, or no consistent solution.
+- **An undated recorded round that converts a note** gets the same warning, since the note's interest needs the round's date.
+- **The reference's gaps** (open question 3): 11i fixes all of them, yours and mine, and regenerating every case changes nothing. You said nine. As I list them here I count ten, with each of the three refusal wordings counted on its own, so here is every one, for 11i to fix:
+  1. `over_pool`'s subject, null for a grant with no lot id (L3, L15: the default lot id)
+  2. a holder's second line in one event with no lot id, named as the first and refused as a duplicate (L3: `:2`)
+  3. no `mfn_later_terms`, since it drops the MFN mark
+  4. no `not_converted_in_round` for a note (L13, L15)
+  5. a `TypeError` on an undated recorded round when a note was issued before it (which the warning above now covers)
+  6. a duplicate lot's words, which lack "from <event>" (ledger-02's words)
+  7. an unknown holder's words, "unknown holder nobody" (ledger-02's: "nobody isn't one of the ledger's holders (L1)")
+  8. a plan's total going down, whose words lack the two totals (ledger-02's words)
+  9. a recorded round's `plan_shares_reserved` below the plan's total, which it builds and L4 refuses
+  10. a `KeyError` in its check on a recorded purchase or conversion with no lot id
+- **11i's runner** drops `locked_case` and `price_places` from ledger-04's and ledger-05's inputs before `buildLedger` reads them. `buildLedger` reads only a ledger's own fields, and `case` and `description`.
 
 ## Your corrected split, as built
 
@@ -73,7 +122,7 @@ Branch `11h-engine-ledger`, from main at `154baf5` (#154 merged).
 
    So 11i should have only the check to build.
 2. **Default lot ids count a holder's lines with no id given** (L23). The first such line is `<event>:<holder>` even after a line with an id, and the second is `:2`. My first build counted every line, given an id or not. The fuzz showed that names a lone default line `:2`, so I changed it.
-3. **`no_authorized` without a company record.** Every company built from rounds, read as a ledger, gets it once for common and once for each series. L16 says so as written, but the plan's section 4 lists only `undated_event` and `worked_out_round` for a file with rounds. That matters for 11j's "Worth checking" list (open question 1).
+3. **`no_authorized` without a company record.** Answered, your (b): it's given only with a company record (above, "After your 11h review").
 
 ## The fuzz
 
@@ -184,7 +233,10 @@ Branch `11h-engine-ledger`, from main at `154baf5` (#154 merged).
 - **No `safe_without_cap_or_discount`** for a SAFE marked MFN.
 - **`over_pool` for stock issued `under_plan`** beyond what's left, in its own words. Without a plan, its words say "the pool".
 - **`not_converted_in_round`** for a worked-out round too, and for a note, in its own words.
-- **`no_authorized`** whether or not the ledger has a company record (look at first, 3).
+- **`no_authorized`** only when the ledger has a company record (agreed, Jordan, 11h review).
+- **An `amend_safe` that would leave a SAFE with both caps** is refused, in words that say what to enter (agreed, Jordan, 11h review).
+- **A SAFE in the same `safes` event as an MFN SAFE** gives no `mfn_later_terms`.
+- **A repricing to the strike the lot already has** moves nothing.
 - **`over_authorized`'s words** name only what common's count includes; a series has words of its own.
 - **`mfn_later_terms`** is one warning for each better later SAFE, listing each term.
 - **A grant past its expiry with no plan** leaves the table, its shares not back in the pool.
@@ -195,18 +247,23 @@ Branch `11h-engine-ledger`, from main at `154baf5` (#154 merged).
 - **A recorded round's check fields** are read and not used until 11i.
 - **A series of its own named by its id** on a second conversion (look at first, 1).
 
-## Open questions
+## Open questions, answered (Jordan, 11h review)
+
+Each answer is with its question, and what it means for 11i is under "For 11i", above.
+
 
 1. **`no_authorized` on a company built from rounds,** with no company record. Today a file with rounds would open on the Ledger tab (11j) with one `no_authorized` per class, beside its `undated_event`s and `worked_out_round`s.
    - **(a)** Keep it, as L16 reads. This is what's built.
    - **(b)** Give it only when the ledger has a `company` record. A file with rounds then lists only what the plan says it does.
 
-   I'd take (b): the export to OCF, which is why `no_authorized` exists, comes after the founder enters the company, and a file with rounds has no company to enter yet. It's a few lines and one test, in 11i or as a follow-up here.
+   I'd take (b): the export to OCF, which is why `no_authorized` exists, comes after the founder enters the company, and a file with rounds has no company to enter yet. **Answered: (b),** in the last commit.
 2. **A recorded round whose check can't be worked out** (47 ledgers in the fuzz). The reference refuses a recorded round when working it out at its stated price hits `discounted_conversion_in_anti_dilution_a` (R25, R32), or finds no consistent solution. In 11h the engine builds the table from what's entered, since the check is 11i's. In 11i, should that recorded round:
    - **(a)** still build, with no check, or a warning saying the check isn't worked out? I'd take this: the papers govern, and the table exists.
    - **(b)** be refused, as the reference does?
-3. **The reference's gaps** (below, in the fuzz). You said you'd fuzz the other events against your own replay. Do you want the reference's gaps fixed in 11i, which extends the reference for the check anyway, or left as they are?
+
+   **Answered: (a),** with a warning of its own code, in 11i.
+3. **The reference's gaps** (below, in the fuzz). You said you'd fuzz the other events against your own replay. Do you want the reference's gaps fixed in 11i, which extends the reference for the check anyway, or left as they are? **Answered: fixed, all of them,** in 11i.
 
 ## Next
 
-11i: the recorded round's check and `later_closing`'s check, with every ledger-01 to ledger-05 result compared exactly and the filter gone. I'm stopping here.
+11i: the recorded round's check and `later_closing`'s check, with every ledger-01 to ledger-05 result compared exactly and the filter gone; the check's new warning; the reference's ten gaps; and the runner dropping `locked_case` and `price_places`. I'm stopping here.

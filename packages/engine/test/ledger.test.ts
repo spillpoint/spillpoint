@@ -303,13 +303,63 @@ describe("what L23 settles", () => {
     ]);
   });
 
-  it("gives no_authorized without a company record, once for common and once for each series", () => {
-    const { company: _, ...noCompany } = applyLedgerChange(quillfern, [
+  // L16 (Jordan, 11h review): only a ledger with a company record has a certificate of incorporation entered to give them.
+  it("gives no_authorized only when the ledger has a company record: once for common and once for each series", () => {
+    const unauthorized = applyLedgerChange(quillfern, [
+      { op: "remove", path: "company.authorized" },
       { op: "remove", path: "events.seed.series.authorized_shares" },
       { op: "remove", path: "events.series_a.series.authorized_shares" },
     ]);
-    const codes = build(noCompany).flatMap((t) => t.warnings).filter((w) => w.code === "no_authorized").map((w) => [w.event, w.subject]);
-    expect(codes).toEqual([["founders", "common"], ["seed", "seed"], ["series_a", "series_a"]]);
+    const codes = (ledger: Json) => build(ledger).flatMap((t) => t.warnings).filter((w) => w.code === "no_authorized").map((w) => [w.event, w.subject]);
+    expect(codes(unauthorized)).toEqual([["founders", "common"], ["seed", "seed"], ["series_a", "series_a"]]);
+    const { company: _, ...noCompany } = unauthorized;
+    expect(codes(noCompany)).toEqual([]);
+  });
+
+  it("gives no no_authorized on any company built from rounds, read as a ledger, which has no company record", () => {
+    for (const name of ROUND_CASES) {
+      const { holders, events } = inputsOf(name);
+      expect(build({ holders, events }).flatMap((t) => t.warnings).filter((w) => w.code === "no_authorized"), name).toEqual([]);
+    }
+  });
+
+  // L11, R24, L23: an MFN holder taking a later SAFE's other kind of cap gives the old one as null in the same amendment.
+  it("refuses an amendment that leaves a SAFE with both caps, on its field, saying what to enter, each way round", () => {
+    const capped = (cap: Json) => [
+      { op: "set", path: "events.safe_s.safes[0]", value: { id: "safe-s1", holder: "angel_s", purchase_amount: "250000", discount: "0.2", ...cap } },
+    ];
+    const amend = (fields: Json) => ({ op: "insert_after", event: "safe_s", new: { id: "mfn_amendment", date: "2022-06-01", type: "amend_safe", safe: "safe-s1", ...fields } });
+    expect(refusal([...capped({ pre_money_cap: "4000000" }), amend({ post_money_cap: "8000000" })])).toEqual({
+      event: "mfn_amendment", field: "post_money_cap",
+      message: "safe-s1 has a pre-money cap of $4,000,000, and a SAFE has one cap or the other (R24). To replace it, give pre_money_cap: null in the same amendment (L11).",
+    });
+    expect(refusal([...capped({ post_money_cap: "10000000" }), amend({ pre_money_cap: "4000000" })])).toEqual({
+      event: "mfn_amendment", field: "pre_money_cap",
+      message: "safe-s1 has a post-money cap of $10,000,000, and a SAFE has one cap or the other (R24). To replace it, give post_money_cap: null in the same amendment (L11).",
+    });
+    expect(refusal([...capped({ post_money_cap: "10000000" }), amend({ post_money_cap: "8000000", pre_money_cap: "4000000" })])).toEqual({
+      event: "mfn_amendment", field: null,
+      message: "the amendment gives safe-s1 a post-money cap and a pre-money cap, and a SAFE has one cap or the other (R24). Give the one it takes, and the other as null (L11).",
+    });
+    // Giving the old cap as null in the same amendment replaces it.
+    const ledger = applyLedgerChange(quillfern, [...capped({ pre_money_cap: "4000000" }), amend({ post_money_cap: "8000000", pre_money_cap: null })]);
+    const after = build({ ...ledger, events: (ledger.events as Json[]).slice(0, 7) }).at(-1)!;
+    expect(after.capTable.unconvertedSafes!.map((f) => [f.postMoneyCap?.toNumber() ?? null, f.preMoneyCap?.toNumber() ?? null])).toEqual([[8000000, null]]);
+  });
+
+  it("gives no mfn_later_terms for a SAFE in the same safes event as the MFN SAFE: only a SAFE in a later event is later", () => {
+    const sameEvent = newWarnings([
+      { op: "set", path: "events.safe_s.safes[0].mfn", value: true },
+      { op: "set", path: "events.safe_s.safes[1]", value: { id: "safe-u1", holder: "fund_u", purchase_amount: "100000", post_money_cap: null, discount: "0.25" } },
+      { op: "set", path: "events.seed.conversions[1]", value: { safe: "safe-u1", lot: "ps-u0", shares: 111111, series: "seed" } },
+    ]);
+    expect(sameEvent.filter((w) => w[0] === "mfn_later_terms")).toEqual([]);
+  });
+
+  it("moves nothing on a repricing to the strike the lot already has", () => {
+    const t = build(applyLedgerChange(quillfern, [{ op: "set", path: "events.reprice_d2.strike", value: "0.4" }])).find((x) => x.event === "reprice_d2")!;
+    expect(t.movements).toEqual([]);
+    expect(t.capTable.positions.find((p) => p.holder === "employee_d" && p.security === "options_0.4")!.shares.toNumber()).toBe(300000);
   });
 
   it("moves a transferred SAFE as two lines, and a worked-out round's lots and pool as L23 says", () => {

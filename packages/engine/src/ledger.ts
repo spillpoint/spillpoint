@@ -155,6 +155,8 @@ interface Plan {
 
 interface Ledger {
   holders: (Holder & { kind: "person" | "organization" | null })[];
+  /** Whether the ledger has a company record (L1), which `no_authorized` needs (L16). */
+  hasCompany: boolean;
   incorporated: string | null;
   /** L16: authorized shares by class id, `common` for the company's common stock. */
   authorized: Map<string, Decimal>;
@@ -222,7 +224,7 @@ function readLedger(value: unknown, path: string): Ledger {
     plan = { id: text(p.id, `${at}.id`), name: text(p.name, `${at}.name`), returnsToPool: p.returns_to_pool };
   }
   const events = array(ledger.events, `${path}.events`).map((v, i) => object(v, `${path}.events[${i}]`));
-  return { holders, incorporated, authorized, plan, events };
+  return { holders, hasCompany: ledger.company != null, incorporated, authorized, plan, events };
 }
 
 // ---------- words ----------
@@ -883,6 +885,20 @@ class Builder {
       ...(f.cashOutRanksWith != null ? { cash_out_ranks_with: f.cashOutRanksWith } : {}),
     };
     for (const k of changes) current[k] = ev[k];
+    // R24: a SAFE has a post-money cap or a pre-money cap, never both. An MFN holder taking a later SAFE's other kind of
+    // cap (L11) gives the old one as null in the same amendment; one that doesn't is refused, saying so (L23).
+    if (current.post_money_cap != null && current.pre_money_cap != null) {
+      const gives = (k: string) => ev[k] != null;
+      if (gives("post_money_cap") && gives("pre_money_cap")) {
+        this.refuse(ctx, null, `the amendment gives ${f.id} a post-money cap and a pre-money cap, and a SAFE has one cap or the other (R24). Give the one it takes, and the other as null (L11).`);
+      }
+      const [given, kept, keptCap] = gives("post_money_cap")
+        ? (["post_money_cap", "pre_money_cap", f.preMoneyCap!] as const)
+        : (["pre_money_cap", "post_money_cap", f.postMoneyCap!] as const);
+      positive(ev[given], `${ctx.at}.${given}`);
+      const kind = kept === "pre_money_cap" ? "pre-money" : "post-money";
+      this.refuse(ctx, given, `${f.id} has a ${kind} cap of ${dollars(keptCap)}, and a SAFE has one cap or the other (R24). To replace it, give ${kept}: null in the same amendment (L11).`);
+    }
     this.company.safes[this.company.safes.indexOf(f)] = readSafe(current, ctx.at);
     return { kind: "amend_safe" };
   }
@@ -1147,7 +1163,9 @@ class Builder {
   }
 
   /**
-   * L16: `no_authorized` on the first event that issues a class with no authorized shares given; `over_authorized` on
+   * L16: `no_authorized` on the first event that issues a class with no authorized shares given, when the ledger has a
+   * company record: a company built from rounds, with none, has no certificate entered yet (Jordan, 11h review).
+   * `over_authorized` on
    * the event that first takes a class over, and again only after one that brings it back within. Common counts every
    * share that could become common: common outstanding, options, warrants, the pool, and preferred and warrants for
    * preferred as converted. A series counts its shares and the warrants for it.
@@ -1159,7 +1177,7 @@ class Builder {
       const authorized = this.authorizedFor(s);
       if (!this.seenClasses.has(s.id)) {
         this.seenClasses.add(s.id);
-        if (authorized === undefined) {
+        if (authorized === undefined && this.ledger.hasCompany) {
           this.warn(
             ctx, "no_authorized", s.id,
             `${s.name} has no authorized shares recorded. The certificate of incorporation usually gives them, and the export to OCF needs them. If it does, record the number.`,
