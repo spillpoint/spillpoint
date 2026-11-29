@@ -207,8 +207,8 @@ export function roundDownShares(count: Decimal): Decimal {
   return nearest.minus(count).abs().lt(WHOLE_TIE) ? nearest : count.floor();
 }
 
-/** The company as the events build it. */
-class Company {
+/** The company as the events build it. A ledger (L1) builds on the same one (`ledger.ts`). */
+export class Company {
   readonly holders: Holder[];
   readonly securities: Security[] = [];
   readonly positions: Position[] = [];
@@ -292,8 +292,8 @@ class Company {
 // ---------- reading ----------
 
 const INPUT_FIELDS = ["case", "description", "holders", "events", "exit"] as const;
-const COMMON_EVENT_FIELDS = ["id", "date", "type"];
-const EVENT_FIELDS: Record<string, readonly string[]> = {
+export const COMMON_EVENT_FIELDS = ["id", "date", "type"];
+export const EVENT_FIELDS: Record<string, readonly string[]> = {
   start: ["cap_table", "issue_order"],
   issue: ["security", "issues"],
   issue_percent: ["security", "holder", "percent"],
@@ -344,7 +344,7 @@ function noDividendsInRounds(value: unknown, path: string): void {
  * terms from the same date, each on its own issue price (its conversion
  * price), as their preference already is.
  */
-function roundSeries(ev: Json, path: string): Json {
+export function roundSeries(ev: Json, path: string): Json {
   const series = object(ev.series, `${path}.series`);
   if (series.cumulative_dividend == null) return series;
   const at = `${path}.series.cumulative_dividend`;
@@ -357,7 +357,7 @@ function roundSeries(ev: Json, path: string): Json {
   return { ...series, cumulative_dividend: { ...d, accrual_start: ev.date } };
 }
 
-function ensureSecurity(company: Company, value: unknown, path: string): Security {
+export function ensureSecurity(company: Company, value: unknown, path: string): Security {
   noDividendsInRounds(value, path);
   const s = readSecurity(value, path);
   const existing = company.security(s.id);
@@ -378,7 +378,7 @@ function ensureSecurity(company: Company, value: unknown, path: string): Securit
  * two series), so an input written before the round is built can't always
  * name them. Seniority that lists them works as before.
  */
-function readSeniority(company: Company, value: unknown, path: string, round?: { series: string; conversions: string[] }): string[][] {
+export function readSeniority(company: Company, value: unknown, path: string, round?: { series: string; conversions: string[] }): string[][] {
   const tiers = array(value, path).map((tier, i) => array(tier, `${path}[${i}]`).map((v, j) => text(v, `${path}[${i}][${j}]`)));
   const withNew = round ? tiers.find((tier) => tier.includes(round.series)) : undefined;
   if (round && withNew) withNew.push(...round.conversions.filter((id) => !tiers.flat().includes(id)));
@@ -403,7 +403,7 @@ function readSeniority(company: Company, value: unknown, path: string, round?: {
  * notes were issued in, which R25's "issued before the series" rule uses, is given beside it, earliest first. With none
  * given, its SAFEs and notes count as issued after its series, since they usually bridge to the next round.
  */
-function startEvent(company: Company, ev: Json, path: string): EventDetails {
+export function startEvent(company: Company, ev: Json, path: string): EventDetails {
   const at = `${path}.cap_table`;
   if (object(ev.cap_table, at).carve_out != null) {
     throw new InputError(`${at}.carve_out`, "a starting cap table may not carry a carve-out: that's a term of the sale, given on the exit (C6)");
@@ -441,7 +441,7 @@ function startEvent(company: Company, ev: Json, path: string): EventDetails {
   return { kind: "start" };
 }
 
-function issueEvent(company: Company, ev: Json, path: string): EventDetails {
+export function issueEvent(company: Company, ev: Json, path: string): EventDetails {
   const s = ensureSecurity(company, ev.security, `${path}.security`);
   array(ev.issues, `${path}.issues`).forEach((v, i) => {
     const p = object(v, `${path}.issues[${i}]`);
@@ -457,7 +457,7 @@ function issueEvent(company: Company, ev: Json, path: string): EventDetails {
  * counts issued stock as converted, not options, warrants (counted like
  * options, R29), the pool or SAFEs.
  */
-function issuePercentEvent(company: Company, ev: Json, path: string): EventDetails {
+export function issuePercentEvent(company: Company, ev: Json, path: string): EventDetails {
   const s = ensureSecurity(company, ev.security, `${path}.security`);
   const p = fraction(ev.percent, `${path}.percent`);
   const basis = company.securities
@@ -473,12 +473,22 @@ function issuePercentEvent(company: Company, ev: Json, path: string): EventDetai
  * issued stock as converted, issued options, and the pool. P ÷ (N + P) = p,
  * so P = p·N ÷ (1 − p), rounded down. SAFEs are left out.
  */
-function createPoolEvent(company: Company, ev: Json, path: string): EventDetails {
+export function createPoolEvent(company: Company, ev: Json, path: string): EventDetails {
   const p = fraction(ev.percent, `${path}.percent`);
   const basis = company.outstandingAsConverted();
   const size = roundDownShares(p.times(basis).div(ONE.minus(p)));
   company.unissuedPool = company.unissuedPool.plus(size);
   return { kind: "create_pool", poolCreated: size, basisShares: basis };
+}
+
+/** R14: one option class per strike, named for it ("Options ($0.10 strike)"), its id the strike as written (`options_0.1`). */
+export function optionSecurity(strike: Decimal): Json {
+  return { id: `options_${strike.toString()}`, name: `Options ($${strikeInName(strike)} strike)`, kind: "option", strike: strike.toString() };
+}
+
+/** C15: one warrant security per underlying and strike. */
+export function warrantSecurityId(underlying: string, strike: Decimal): string {
+  return `warrants_${underlying}_${strike.toString()}`;
 }
 
 /** R14: grants come out of the unissued pool, one option class per strike. */
@@ -489,8 +499,7 @@ function grantOptionsEvent(company: Company, ev: Json, path: string): EventDetai
     onlyKnownFields(g, ["holder", "shares", "strike"], at);
     const strike = notNegative(g.strike, `${at}.strike`);
     const shares = wholeShares(g.shares, `${at}.shares`);
-    const id = `options_${strike.toString()}`;
-    ensureSecurity(company, { id, name: `Options ($${strikeInName(strike)} strike)`, kind: "option", strike: strike.toString() }, at);
+    const { id } = ensureSecurity(company, optionSecurity(strike), at);
     if (shares.gt(company.unissuedPool)) {
       throw new InputError(`${at}.shares`, `a grant of ${count(shares)} options is more than the ${count(company.unissuedPool)} left in the unissued pool`);
     }
@@ -508,7 +517,7 @@ function grantOptionsEvent(company: Company, ev: Json, path: string): EventDetai
  * drawn from the option pool. Issuing them never triggers anti-dilution: NVCA's
  * Exempted Securities cover warrants issued to lenders and equipment lessors.
  */
-function issueWarrantsEvent(company: Company, ev: Json, path: string): EventDetails {
+export function issueWarrantsEvent(company: Company, ev: Json, path: string): EventDetails {
   array(ev.warrants, `${path}.warrants`).forEach((v, i) => {
     const at = `${path}.warrants[${i}]`;
     const w = object(v, at);
@@ -521,7 +530,7 @@ function issueWarrantsEvent(company: Company, ev: Json, path: string): EventDeta
       throw new InputError(`${at}.underlying`, `${underlying} is not common or a preferred series issued before these warrants`);
     }
     const what = series ? series.name : "Common Stock";
-    const id = `warrants_${underlying}_${strike.toString()}`;
+    const id = warrantSecurityId(underlying, strike);
     ensureSecurity(
       company,
       { id, name: `Warrants for ${what} ($${strikeInName(strike)} strike)`, kind: "warrant", strike: strike.toString(), underlying },
@@ -703,7 +712,7 @@ function applyPayToPlay(company: Company, payToPlay: PayToPlay, path: string): v
  * Either way anti-dilution sees the table after it: holders who convert get
  * no adjustment, and A counts what remains (R21).
  */
-function pricedRoundEvent(company: Company, ev: Json, path: string): EventDetails {
+export function pricedRoundEvent(company: Company, ev: Json, path: string): EventDetails {
   const investments = array(ev.investments, `${path}.investments`).map((v, i) => {
     const at = `${path}.investments[${i}]`;
     const inv = object(v, at);

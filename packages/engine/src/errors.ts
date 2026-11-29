@@ -51,6 +51,27 @@ export class ImportRefusal extends Error {
 }
 
 /**
+ * A ledger the engine won't build (L1, 2.0): one event leaves no cap table, as dates out of order, more exercised,
+ * cancelled, transferred or repurchased than there is, or a lot, SAFE, note or holder that doesn't exist. It names the
+ * event, by its id, and the field there (null when the refusal is about the event as a whole), and its message is the
+ * engine's words for it, ending with the rule (`ledger-02-refused`). What still leaves a cap table is never refused:
+ * it's a warning on the event instead (L15).
+ */
+export class LedgerRefusal extends Error {
+  override name = "LedgerRefusal";
+  readonly event: string;
+  readonly field: string | null;
+  readonly path: string;
+
+  constructor(event: string, field: string | null, path: string, message: string) {
+    super(message);
+    this.event = event;
+    this.field = field;
+    this.path = path;
+  }
+}
+
+/**
  * The input uses a term the engine doesn't model. It is refused, never
  * skipped: ignoring a warrant or a dividend would give a wrong answer that
  * looks right. The message says what isn't modeled, not when it might be:

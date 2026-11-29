@@ -178,3 +178,22 @@ export const REASON_CODES = [
   "other",
 ] as const;
 export type ReasonCode = (typeof REASON_CODES)[number];
+
+/**
+ * The codes a ledger's warnings carry (L15, 2.0): what's worth a look in what's entered, never a refusal and never
+ * legal advice. The four a recorded round's check gives (`recorded_differs`, `conversion_preference_above_price`,
+ * `conversion_price_without_anti_dilution`, `later_closing_past_90_days`; L12, L14) join in 11i.
+ */
+export const LEDGER_WARNING_CODES = [
+  "grant_past_expiry",
+  "mfn_later_terms",
+  "no_authorized",
+  "not_converted_in_round",
+  "note_past_maturity",
+  "over_authorized",
+  "over_pool",
+  "safe_without_cap_or_discount",
+  "undated_event",
+  "worked_out_round",
+] as const;
+export type LedgerWarningCode = (typeof LEDGER_WARNING_CODES)[number];
