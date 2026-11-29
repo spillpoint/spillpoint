@@ -1,0 +1,17 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "A note, note-n1, is recorded as repaid in June 2025; the ledger has no notes.",
+  "change": [
+    {
+      "op": "insert_after",
+      "event": "transfer_t_u",
+      "new": {
+        "id": "repay_n1",
+        "date": "2025-06-01",
+        "type": "end_convertible",
+        "note": "note-n1",
+        "reason": "repaid"
+      }
+    }
+  ]
+}

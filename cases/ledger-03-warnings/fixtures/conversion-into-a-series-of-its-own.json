@@ -1,0 +1,29 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Angel S's SAFE converts into a series of its own, Seed Preferred (from SAFEs), at $0.96, ranked with the Seed.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.seed.conversions[0].series",
+      "value": {
+        "id": "seed_safes",
+        "name": "Seed Preferred (from SAFEs)",
+        "original_issue_price": "0.96",
+        "authorized_shares": 300000
+      }
+    },
+    {
+      "op": "set",
+      "path": "events.series_a.seniority",
+      "value": [
+        [
+          "series_a"
+        ],
+        [
+          "seed",
+          "seed_safes"
+        ]
+      ]
+    }
+  ]
+}

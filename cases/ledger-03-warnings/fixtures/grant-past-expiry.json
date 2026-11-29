@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "D's $0.10 grant, opt-d1, expires on Jun 30, 2025; the cap table is as of Dec 31, 2025.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.first_grants.grants[1].expires",
+      "value": "2025-06-30"
+    }
+  ]
+}

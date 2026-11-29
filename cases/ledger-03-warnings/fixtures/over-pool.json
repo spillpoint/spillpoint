@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "D's $0.40 grant is 1,600,000 options, where the plan has 1,550,000 left.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.grant_d2.grants[0].shares",
+      "value": 1600000
+    }
+  ]
+}

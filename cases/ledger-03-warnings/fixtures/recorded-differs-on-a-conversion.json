@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Angel S's SAFE is recorded as converting into 262,000 Seed.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.seed.conversions[0].shares",
+      "value": 262000
+    }
+  ]
+}

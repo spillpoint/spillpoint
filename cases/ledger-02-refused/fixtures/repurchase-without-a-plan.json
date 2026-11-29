@@ -1,0 +1,43 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "No plan: a 10% option pool in its place; E exercises 50,000 on Dec 1, 2021, and they're repurchased two weeks later.",
+  "change": [
+    {
+      "op": "remove",
+      "path": "plan"
+    },
+    {
+      "op": "replace_event",
+      "event": "plan_adopted",
+      "new": {
+        "id": "option_pool",
+        "date": "2021-10-01",
+        "type": "create_pool",
+        "percent": "10"
+      }
+    },
+    {
+      "op": "insert_after",
+      "event": "first_grants",
+      "new": {
+        "id": "exercise_e0",
+        "date": "2021-12-01",
+        "type": "exercise",
+        "lot": "opt-e1",
+        "shares": 50000,
+        "new_lot": "cs-e0"
+      }
+    },
+    {
+      "op": "insert_after",
+      "event": "exercise_e0",
+      "new": {
+        "id": "repurchase_e0",
+        "date": "2021-12-15",
+        "type": "repurchase",
+        "lot": "cs-e0",
+        "shares": 50000
+      }
+    }
+  ]
+}

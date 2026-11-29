@@ -1,0 +1,10 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "No plan: the ledger's plan is taken out, its plan_increase left in.",
+  "change": [
+    {
+      "op": "remove",
+      "path": "plan"
+    }
+  ]
+}

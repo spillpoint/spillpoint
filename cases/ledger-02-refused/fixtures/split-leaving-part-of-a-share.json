@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Common splits 4 for 3 in place of 2 for 1.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.split.ratio",
+      "value": "4/3"
+    }
+  ]
+}

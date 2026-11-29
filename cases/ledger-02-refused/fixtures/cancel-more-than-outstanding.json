@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "200,000 of opt-e1 are cancelled, where it has 150,000.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.cancel_e1.shares",
+      "value": 200000
+    }
+  ]
+}

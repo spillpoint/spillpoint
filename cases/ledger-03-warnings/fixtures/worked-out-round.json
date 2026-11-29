@@ -1,0 +1,44 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "The Series A is worked out from its terms at $1.00 a share, a priced_round, not recorded as issued.",
+  "change": [
+    {
+      "op": "replace_event",
+      "event": "series_a",
+      "new": {
+        "id": "series_a",
+        "date": "2024-05-01",
+        "type": "priced_round",
+        "series": {
+          "id": "series_a",
+          "name": "Series A Preferred",
+          "kind": "preferred",
+          "preference_multiple": "1",
+          "participation": "participating_capped",
+          "cap_multiple": "2.5",
+          "anti_dilution": "none",
+          "authorized_shares": 5000000
+        },
+        "price_per_share": "1",
+        "investments": [
+          {
+            "holder": "fund_u",
+            "amount": "3000000"
+          },
+          {
+            "holder": "seed_fund_t",
+            "amount": "500000"
+          }
+        ],
+        "seniority": [
+          [
+            "series_a"
+          ],
+          [
+            "seed"
+          ]
+        ]
+      }
+    }
+  ]
+}

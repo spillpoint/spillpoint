@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "The founders' stock is dated Jan 14, 2021, the day before the company's incorporation.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.founders.date",
+      "value": "2021-01-14"
+    }
+  ]
+}

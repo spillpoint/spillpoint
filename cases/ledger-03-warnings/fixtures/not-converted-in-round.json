@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "The Seed records no conversion: Angel S's SAFE stays outstanding.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.seed.conversions",
+      "value": []
+    }
+  ]
+}

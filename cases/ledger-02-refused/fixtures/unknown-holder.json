@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Founder A's transfer goes to trust_w, who isn't one of the ledger's holders.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.transfer_a_v.to",
+      "value": "trust_w"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Angel S lends $100,000 on a convertible note on Jun 1, 2021, before the split.",
+  "change": [
+    {
+      "op": "insert_after",
+      "event": "employee_c_stock",
+      "new": {
+        "id": "note_n1",
+        "date": "2021-06-01",
+        "type": "notes",
+        "notes": [
+          {
+            "id": "note-n1",
+            "holder": "angel_s",
+            "principal": "100000",
+            "interest_rate": "0.06",
+            "interest_method": "simple",
+            "issue_date": "2021-06-01",
+            "valuation_cap": "4000000",
+            "cap_type": "pre_money",
+            "conversion_base": "with_pool",
+            "discount": "0.2",
+            "repayment_multiple": "1"
+          }
+        ]
+      }
+    }
+  ]
+}

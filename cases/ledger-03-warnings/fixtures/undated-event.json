@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "D's $0.40 grant has no date.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.grant_d2.date",
+      "value": null
+    }
+  ]
+}

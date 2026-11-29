@@ -1,0 +1,17 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Common splits again on Jan 1, 2022, with options outstanding and shares reserved under the plan.",
+  "change": [
+    {
+      "op": "insert_after",
+      "event": "first_grants",
+      "new": {
+        "id": "split_2",
+        "date": "2022-01-01",
+        "type": "split",
+        "security": "common",
+        "ratio": "2"
+      }
+    }
+  ]
+}

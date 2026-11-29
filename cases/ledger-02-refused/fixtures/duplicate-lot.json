@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "E's exercise puts its stock in a new lot called cs-a1, Founder A's lot's id.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.exercise_e1.new_lot",
+      "value": "cs-a1"
+    }
+  ]
+}

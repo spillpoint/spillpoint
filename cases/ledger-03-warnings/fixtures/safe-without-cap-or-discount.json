@@ -1,0 +1,16 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Angel S's SAFE has no discount, and converts in the Seed at $1.20 into 208,333 shares.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.safe_s.safes[0].discount",
+      "value": "0"
+    },
+    {
+      "op": "set",
+      "path": "events.seed.conversions[0].shares",
+      "value": 208333
+    }
+  ]
+}

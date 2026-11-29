@@ -1,0 +1,2867 @@
+{
+  "case": "ledger-03-warnings",
+  "worked_by": "hand (DERIVATION.md)",
+  "base": "ledger-01-quillfern",
+  "fixtures": {
+    "conversion-into-a-series-of-its-own.json": {
+      "warnings": [
+        {
+          "code": "conversion_price_without_anti_dilution",
+          "event": "series_a",
+          "subject": "seed",
+          "text": "Seed Preferred's conversion price is recorded as falling from $1.20 to $1.00 in this round, but Seed Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "seed",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1.2",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "seed_safes",
+                "name": "Seed Preferred (from SAFEs)",
+                "kind": "preferred",
+                "original_issue_price": "0.96",
+                "conversion_price": "0.96",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              }
+            ],
+            "seniority": [
+              [
+                "seed",
+                "seed_safes"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 6000000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 800000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.1",
+                "shares": 100000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_e",
+                "security": "options_0.1",
+                "shares": 150000
+              },
+              {
+                "holder": "angel_s",
+                "security": "seed_safes",
+                "shares": 260416
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2500000
+              }
+            ],
+            "unissued_pool": 1550000
+          }
+        },
+        {
+          "after_event": "series_a",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              },
+              {
+                "id": "fund_u",
+                "name": "Fund U"
+              },
+              {
+                "id": "trust_v",
+                "name": "Trust V"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "seed_safes",
+                "name": "Seed Preferred (from SAFEs)",
+                "kind": "preferred",
+                "original_issue_price": "0.96",
+                "conversion_price": "0.96",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1",
+                "conversion_price": "1",
+                "preference_multiple": "1",
+                "participation": "participating_capped",
+                "cap_multiple": "2.5",
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a"
+              ],
+              [
+                "seed",
+                "seed_safes"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 5500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 700000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.25",
+                "shares": 300000
+              },
+              {
+                "holder": "employee_e",
+                "security": "common",
+                "shares": 50000
+              },
+              {
+                "holder": "angel_s",
+                "security": "seed_safes",
+                "shares": 260416
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2500000
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "series_a",
+                "shares": 500000
+              },
+              {
+                "holder": "fund_u",
+                "security": "series_a",
+                "shares": 3000000
+              },
+              {
+                "holder": "trust_v",
+                "security": "common",
+                "shares": 500000
+              }
+            ],
+            "unissued_pool": 2350000
+          }
+        }
+      ]
+    },
+    "conversion-preference-above-price.json": {
+      "warnings": [
+        {
+          "code": "conversion_preference_above_price",
+          "event": "seed",
+          "subject": "ps-s1",
+          "text": "Angel S's 260,416 Seed Preferred, from its SAFE, were issued at $0.96 a share but carry Seed Preferred's $1.80 preference. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round."
+        },
+        {
+          "code": "conversion_price_without_anti_dilution",
+          "event": "series_a",
+          "subject": "seed",
+          "text": "Seed Preferred's conversion price is recorded as falling from $1.20 to $1.00 in this round, but Seed Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "seed",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1.2",
+                "preference_multiple": "1.5",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              }
+            ],
+            "seniority": [
+              [
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 6000000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 800000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.1",
+                "shares": 100000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_e",
+                "security": "options_0.1",
+                "shares": 150000
+              },
+              {
+                "holder": "angel_s",
+                "security": "seed",
+                "shares": 260416
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2500000
+              }
+            ],
+            "unissued_pool": 1550000
+          }
+        }
+      ]
+    },
+    "conversion-price-without-anti-dilution.json": {
+      "warnings": [
+        {
+          "code": "conversion_preference_above_price",
+          "event": "seed",
+          "subject": "ps-s1",
+          "text": "Angel S's 260,416 Seed Preferred, from its SAFE, were issued at $0.96 a share but carry Seed Preferred's $1.20 preference. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round."
+        },
+        {
+          "code": "conversion_price_without_anti_dilution",
+          "event": "series_a",
+          "subject": "seed",
+          "text": "Seed Preferred's conversion price is recorded as falling from $1.20 to $1.10 in this round, but Seed Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "series_a",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              },
+              {
+                "id": "fund_u",
+                "name": "Fund U"
+              },
+              {
+                "id": "trust_v",
+                "name": "Trust V"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1.1",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1",
+                "conversion_price": "1",
+                "preference_multiple": "1",
+                "participation": "participating_capped",
+                "cap_multiple": "2.5",
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a"
+              ],
+              [
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 5500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 700000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.25",
+                "shares": 300000
+              },
+              {
+                "holder": "employee_e",
+                "security": "common",
+                "shares": 50000
+              },
+              {
+                "holder": "angel_s",
+                "security": "seed",
+                "shares": 260416
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2500000
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "series_a",
+                "shares": 500000
+              },
+              {
+                "holder": "fund_u",
+                "security": "series_a",
+                "shares": 3000000
+              },
+              {
+                "holder": "trust_v",
+                "security": "common",
+                "shares": 500000
+              }
+            ],
+            "unissued_pool": 2350000
+          }
+        }
+      ]
+    },
+    "grant-past-expiry.json": {
+      "as_of": "2025-12-31",
+      "warnings": [
+        {
+          "code": "conversion_preference_above_price",
+          "event": "seed",
+          "subject": "ps-s1",
+          "text": "Angel S's 260,416 Seed Preferred, from its SAFE, were issued at $0.96 a share but carry Seed Preferred's $1.20 preference. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round."
+        },
+        {
+          "code": "conversion_price_without_anti_dilution",
+          "event": "series_a",
+          "subject": "seed",
+          "text": "Seed Preferred's conversion price is recorded as falling from $1.20 to $1.00 in this round, but Seed Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+        },
+        {
+          "code": "grant_past_expiry",
+          "event": "first_grants",
+          "subject": "opt-d1",
+          "text": "Employee D's grant opt-d1 expired on Jun 30, 2025, with 200,000 options outstanding, so it's out of the cap table from then. Options usually lapse when they expire unexercised. If they did, record the expiry; if the date is different, correct it."
+        }
+      ],
+      "cap_tables": [
+        {
+          "as_of": "2025-12-31",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              },
+              {
+                "id": "fund_u",
+                "name": "Fund U"
+              },
+              {
+                "id": "trust_v",
+                "name": "Trust V"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1",
+                "conversion_price": "1",
+                "preference_multiple": "1",
+                "participation": "participating_capped",
+                "cap_multiple": "2.5",
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a"
+              ],
+              [
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 5500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 700000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 400000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.25",
+                "shares": 300000
+              },
+              {
+                "holder": "employee_e",
+                "security": "common",
+                "shares": 50000
+              },
+              {
+                "holder": "angel_s",
+                "security": "seed",
+                "shares": 260416
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2200000
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "series_a",
+                "shares": 500000
+              },
+              {
+                "holder": "fund_u",
+                "security": "seed",
+                "shares": 300000
+              },
+              {
+                "holder": "fund_u",
+                "security": "series_a",
+                "shares": 3000000
+              },
+              {
+                "holder": "trust_v",
+                "security": "common",
+                "shares": 500000
+              }
+            ],
+            "unissued_pool": 2150000
+          }
+        }
+      ]
+    },
+    "mfn-later-terms.json": {
+      "warnings": [
+        {
+          "code": "mfn_later_terms",
+          "event": "safe_u",
+          "subject": "safe-s1",
+          "text": "Angel S's SAFE is marked MFN, and Fund U's later SAFE has a higher discount, 25% against its 20%. Under an MFN clause, the holder usually may take a later SAFE's better terms. If Angel S did, record the amendment."
+        },
+        {
+          "code": "conversion_preference_above_price",
+          "event": "seed",
+          "subject": "ps-s1",
+          "text": "Angel S's 260,416 Seed Preferred, from its SAFE, were issued at $0.96 a share but carry Seed Preferred's $1.20 preference. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round."
+        },
+        {
+          "code": "conversion_preference_above_price",
+          "event": "seed",
+          "subject": "ps-u0",
+          "text": "Fund U's 111,111 Seed Preferred, from its SAFE, were issued at $0.90 a share but carry Seed Preferred's $1.20 preference. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round."
+        },
+        {
+          "code": "conversion_price_without_anti_dilution",
+          "event": "series_a",
+          "subject": "seed",
+          "text": "Seed Preferred's conversion price is recorded as falling from $1.20 to $1.00 in this round, but Seed Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "safe_u",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "fund_u",
+                "name": "Fund U"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              }
+            ],
+            "seniority": [],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 6000000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 800000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.1",
+                "shares": 100000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_e",
+                "security": "options_0.1",
+                "shares": 150000
+              }
+            ],
+            "unissued_pool": 550000,
+            "unconverted_safes": [
+              {
+                "id": "safe-s1",
+                "holder": "angel_s",
+                "purchase_amount": "250000",
+                "post_money_cap": null,
+                "discount": "0.2"
+              },
+              {
+                "id": "safe-u1",
+                "holder": "fund_u",
+                "purchase_amount": "100000",
+                "post_money_cap": null,
+                "discount": "0.25"
+              }
+            ]
+          }
+        },
+        {
+          "after_event": "seed",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              },
+              {
+                "id": "fund_u",
+                "name": "Fund U"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1.2",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              }
+            ],
+            "seniority": [
+              [
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 6000000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 800000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.1",
+                "shares": 100000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_e",
+                "security": "options_0.1",
+                "shares": 150000
+              },
+              {
+                "holder": "angel_s",
+                "security": "seed",
+                "shares": 260416
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2500000
+              },
+              {
+                "holder": "fund_u",
+                "security": "seed",
+                "shares": 111111
+              }
+            ],
+            "unissued_pool": 1550000
+          }
+        }
+      ]
+    },
+    "no-authorized.json": {
+      "warnings": [
+        {
+          "code": "no_authorized",
+          "event": "founders",
+          "subject": "common",
+          "text": "Common Stock has no authorized shares recorded. The certificate of incorporation usually gives them, and the export to OCF needs them. If it does, record the number."
+        },
+        {
+          "code": "conversion_preference_above_price",
+          "event": "seed",
+          "subject": "ps-s1",
+          "text": "Angel S's 260,416 Seed Preferred, from its SAFE, were issued at $0.96 a share but carry Seed Preferred's $1.20 preference. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round."
+        },
+        {
+          "code": "conversion_price_without_anti_dilution",
+          "event": "series_a",
+          "subject": "seed",
+          "text": "Seed Preferred's conversion price is recorded as falling from $1.20 to $1.00 in this round, but Seed Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "founders",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              }
+            ],
+            "seniority": [],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 3000000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 2000000
+              }
+            ],
+            "unissued_pool": 0
+          }
+        }
+      ]
+    },
+    "not-converted-in-round.json": {
+      "warnings": [
+        {
+          "code": "not_converted_in_round",
+          "event": "seed",
+          "subject": "safe-s1",
+          "text": "Angel S's SAFE is still outstanding after this round. A priced round usually converts SAFEs. If it converted here, record its shares."
+        },
+        {
+          "code": "not_converted_in_round",
+          "event": "series_a",
+          "subject": "safe-s1",
+          "text": "Angel S's SAFE is still outstanding after this round. A priced round usually converts SAFEs. If it converted here, record its shares."
+        },
+        {
+          "code": "conversion_price_without_anti_dilution",
+          "event": "series_a",
+          "subject": "seed",
+          "text": "Seed Preferred's conversion price is recorded as falling from $1.20 to $1.00 in this round, but Seed Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "seed",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1.2",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              }
+            ],
+            "seniority": [
+              [
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 6000000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 800000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.1",
+                "shares": 100000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_e",
+                "security": "options_0.1",
+                "shares": 150000
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2500000
+              }
+            ],
+            "unissued_pool": 1550000,
+            "unconverted_safes": [
+              {
+                "id": "safe-s1",
+                "holder": "angel_s",
+                "purchase_amount": "250000",
+                "post_money_cap": null,
+                "discount": "0.2"
+              }
+            ]
+          }
+        },
+        {
+          "after_event": "series_a",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              },
+              {
+                "id": "fund_u",
+                "name": "Fund U"
+              },
+              {
+                "id": "trust_v",
+                "name": "Trust V"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1",
+                "conversion_price": "1",
+                "preference_multiple": "1",
+                "participation": "participating_capped",
+                "cap_multiple": "2.5",
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a"
+              ],
+              [
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 5500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 700000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.25",
+                "shares": 300000
+              },
+              {
+                "holder": "employee_e",
+                "security": "common",
+                "shares": 50000
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2500000
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "series_a",
+                "shares": 500000
+              },
+              {
+                "holder": "fund_u",
+                "security": "series_a",
+                "shares": 3000000
+              },
+              {
+                "holder": "trust_v",
+                "security": "common",
+                "shares": 500000
+              }
+            ],
+            "unissued_pool": 2350000,
+            "unconverted_safes": [
+              {
+                "id": "safe-s1",
+                "holder": "angel_s",
+                "purchase_amount": "250000",
+                "post_money_cap": null,
+                "discount": "0.2"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "note-past-maturity.json": {
+      "as_of": "2025-12-31",
+      "warnings": [
+        {
+          "code": "conversion_preference_above_price",
+          "event": "seed",
+          "subject": "ps-s1",
+          "text": "Angel S's 260,416 Seed Preferred, from its SAFE, were issued at $0.96 a share but carry Seed Preferred's $1.20 preference. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round."
+        },
+        {
+          "code": "conversion_price_without_anti_dilution",
+          "event": "series_a",
+          "subject": "seed",
+          "text": "Seed Preferred's conversion price is recorded as falling from $1.20 to $1.00 in this round, but Seed Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+        },
+        {
+          "code": "note_past_maturity",
+          "event": "note_s",
+          "subject": "note-s1",
+          "text": "Angel S's note note-s1 matured on Oct 1, 2025, and is still outstanding, with no conversion or repayment recorded. A note is usually converted, repaid or extended by its maturity. If it was, record that."
+        }
+      ],
+      "cap_tables": [
+        {
+          "as_of": "2025-12-31",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              },
+              {
+                "id": "fund_u",
+                "name": "Fund U"
+              },
+              {
+                "id": "trust_v",
+                "name": "Trust V"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1",
+                "conversion_price": "1",
+                "preference_multiple": "1",
+                "participation": "participating_capped",
+                "cap_multiple": "2.5",
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a"
+              ],
+              [
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 5500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 700000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 400000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.25",
+                "shares": 300000
+              },
+              {
+                "holder": "employee_e",
+                "security": "common",
+                "shares": 50000
+              },
+              {
+                "holder": "angel_s",
+                "security": "seed",
+                "shares": 260416
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2200000
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "series_a",
+                "shares": 500000
+              },
+              {
+                "holder": "fund_u",
+                "security": "seed",
+                "shares": 300000
+              },
+              {
+                "holder": "fund_u",
+                "security": "series_a",
+                "shares": 3000000
+              },
+              {
+                "holder": "trust_v",
+                "security": "common",
+                "shares": 500000
+              }
+            ],
+            "unissued_pool": 1950000,
+            "unconverted_notes": [
+              {
+                "id": "note-s1",
+                "holder": "angel_s",
+                "principal": "100000",
+                "interest_rate": "0.06",
+                "interest_method": "simple",
+                "issue_date": "2025-04-01",
+                "valuation_cap": "20000000",
+                "cap_type": "pre_money",
+                "conversion_base": "with_pool",
+                "discount": "0.2",
+                "repayment_multiple": "1"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "over-authorized.json": {
+      "warnings": [
+        {
+          "code": "conversion_preference_above_price",
+          "event": "seed",
+          "subject": "ps-s1",
+          "text": "Angel S's 260,416 Seed Preferred, from its SAFE, were issued at $0.96 a share but carry Seed Preferred's $1.20 preference. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round."
+        },
+        {
+          "code": "over_authorized",
+          "event": "seed",
+          "subject": "common",
+          "text": "Common Stock's 15,560,416 shares, counting options, the pool and preferred as converted, are more than its 15,000,000 authorized. A charter usually authorizes enough common for every share that could become common. If it authorizes more, record that number."
+        },
+        {
+          "code": "conversion_price_without_anti_dilution",
+          "event": "series_a",
+          "subject": "seed",
+          "text": "Seed Preferred's conversion price is recorded as falling from $1.20 to $1.00 in this round, but Seed Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "seed",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1.2",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              }
+            ],
+            "seniority": [
+              [
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 6000000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 800000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.1",
+                "shares": 100000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_e",
+                "security": "options_0.1",
+                "shares": 150000
+              },
+              {
+                "holder": "angel_s",
+                "security": "seed",
+                "shares": 260416
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2500000
+              }
+            ],
+            "unissued_pool": 1550000
+          }
+        }
+      ]
+    },
+    "over-pool.json": {
+      "warnings": [
+        {
+          "code": "conversion_preference_above_price",
+          "event": "seed",
+          "subject": "ps-s1",
+          "text": "Angel S's 260,416 Seed Preferred, from its SAFE, were issued at $0.96 a share but carry Seed Preferred's $1.20 preference. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round."
+        },
+        {
+          "code": "over_pool",
+          "event": "grant_d2",
+          "subject": "opt-d2",
+          "text": "Employee D's grant of 1,600,000 options is 50,000 more than the plan had left, 1,550,000. A plan increase approved before a grant usually covers it. If there was one, record it."
+        },
+        {
+          "code": "conversion_price_without_anti_dilution",
+          "event": "series_a",
+          "subject": "seed",
+          "text": "Seed Preferred's conversion price is recorded as falling from $1.20 to $1.00 in this round, but Seed Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "grant_d2",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1.2",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              },
+              {
+                "id": "options_0.4",
+                "name": "Options ($0.40 strike)",
+                "kind": "option",
+                "strike": "0.4"
+              }
+            ],
+            "seniority": [
+              [
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 6000000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 800000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.1",
+                "shares": 100000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.4",
+                "shares": 1600000
+              },
+              {
+                "holder": "employee_e",
+                "security": "options_0.1",
+                "shares": 150000
+              },
+              {
+                "holder": "angel_s",
+                "security": "seed",
+                "shares": 260416
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2500000
+              }
+            ],
+            "unissued_pool": 0
+          }
+        },
+        {
+          "after_event": "cancel_e1",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1.2",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              },
+              {
+                "id": "options_0.4",
+                "name": "Options ($0.40 strike)",
+                "kind": "option",
+                "strike": "0.4"
+              }
+            ],
+            "seniority": [
+              [
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 6000000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 800000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.1",
+                "shares": 100000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.4",
+                "shares": 1600000
+              },
+              {
+                "holder": "employee_e",
+                "security": "options_0.1",
+                "shares": 50000
+              },
+              {
+                "holder": "angel_s",
+                "security": "seed",
+                "shares": 260416
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2500000
+              }
+            ],
+            "unissued_pool": 50000
+          }
+        }
+      ]
+    },
+    "recorded-differs-on-a-conversion.json": {
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "seed",
+          "subject": "ps-s1",
+          "text": "Angel S's SAFE is recorded as converting into 262,000 Seed Preferred. At $1.20 it converts at its discount price, $0.96, with no cap, and its $250,000 usually gives 260,416, rounded down. If the papers give a different price or amount, record those."
+        },
+        {
+          "code": "conversion_preference_above_price",
+          "event": "seed",
+          "subject": "ps-s1",
+          "text": "Angel S's 262,000 Seed Preferred, from its SAFE, were issued at $0.96 a share but carry Seed Preferred's $1.20 preference. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round."
+        },
+        {
+          "code": "conversion_price_without_anti_dilution",
+          "event": "series_a",
+          "subject": "seed",
+          "text": "Seed Preferred's conversion price is recorded as falling from $1.20 to $1.00 in this round, but Seed Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "seed",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1.2",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              }
+            ],
+            "seniority": [
+              [
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 6000000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 800000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.1",
+                "shares": 100000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_e",
+                "security": "options_0.1",
+                "shares": 150000
+              },
+              {
+                "holder": "angel_s",
+                "security": "seed",
+                "shares": 262000
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2500000
+              }
+            ],
+            "unissued_pool": 1550000
+          }
+        }
+      ]
+    },
+    "recorded-differs-within-rounding.json": {
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "seed",
+          "subject": "ps-t1",
+          "within_rounding": true,
+          "text": "Seed Fund T's purchase is recorded as 2,500,100 shares. At $1.20, its $3,000,000 usually buys 2,500,000, rounded down; at a price within half a cent of $1.20, such as $1.199952, it buys 2,500,100. If the purchase agreement states its price more exactly, record that."
+        },
+        {
+          "code": "conversion_preference_above_price",
+          "event": "seed",
+          "subject": "ps-s1",
+          "text": "Angel S's 260,416 Seed Preferred, from its SAFE, were issued at $0.96 a share but carry Seed Preferred's $1.20 preference. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round."
+        },
+        {
+          "code": "conversion_price_without_anti_dilution",
+          "event": "series_a",
+          "subject": "seed",
+          "text": "Seed Preferred's conversion price is recorded as falling from $1.20 to $1.00 in this round, but Seed Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "seed",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1.2",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              }
+            ],
+            "seniority": [
+              [
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 6000000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 800000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.1",
+                "shares": 100000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_e",
+                "security": "options_0.1",
+                "shares": 150000
+              },
+              {
+                "holder": "angel_s",
+                "security": "seed",
+                "shares": 260416
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2500100
+              }
+            ],
+            "unissued_pool": 1550000
+          }
+        }
+      ]
+    },
+    "recorded-differs.json": {
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "seed",
+          "subject": "ps-t1",
+          "text": "Seed Fund T's purchase is recorded as 2,600,000 shares. At $1.20, its $3,000,000 usually buys 2,500,000, rounded down. If the papers give a different price or amount, record those."
+        },
+        {
+          "code": "conversion_preference_above_price",
+          "event": "seed",
+          "subject": "ps-s1",
+          "text": "Angel S's 260,416 Seed Preferred, from its SAFE, were issued at $0.96 a share but carry Seed Preferred's $1.20 preference. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round."
+        },
+        {
+          "code": "conversion_price_without_anti_dilution",
+          "event": "series_a",
+          "subject": "seed",
+          "text": "Seed Preferred's conversion price is recorded as falling from $1.20 to $1.00 in this round, but Seed Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "seed",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1.2",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              }
+            ],
+            "seniority": [
+              [
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 6000000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 800000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.1",
+                "shares": 100000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_e",
+                "security": "options_0.1",
+                "shares": 150000
+              },
+              {
+                "holder": "angel_s",
+                "security": "seed",
+                "shares": 260416
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2600000
+              }
+            ],
+            "unissued_pool": 1550000
+          }
+        }
+      ]
+    },
+    "safe-without-cap-or-discount.json": {
+      "warnings": [
+        {
+          "code": "safe_without_cap_or_discount",
+          "event": "safe_s",
+          "subject": "safe-s1",
+          "text": "Angel S's SAFE has no cap and no discount, so it converts at a round's own price. A SAFE usually has one or both, or a most-favored-nation clause. If it's an MFN SAFE, mark it."
+        },
+        {
+          "code": "conversion_price_without_anti_dilution",
+          "event": "series_a",
+          "subject": "seed",
+          "text": "Seed Preferred's conversion price is recorded as falling from $1.20 to $1.00 in this round, but Seed Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "safe_s",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              }
+            ],
+            "seniority": [],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 6000000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 800000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.1",
+                "shares": 100000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_e",
+                "security": "options_0.1",
+                "shares": 150000
+              }
+            ],
+            "unissued_pool": 550000,
+            "unconverted_safes": [
+              {
+                "id": "safe-s1",
+                "holder": "angel_s",
+                "purchase_amount": "250000",
+                "post_money_cap": null,
+                "discount": "0"
+              }
+            ]
+          }
+        },
+        {
+          "after_event": "seed",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1.2",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              }
+            ],
+            "seniority": [
+              [
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 6000000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 800000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.1",
+                "shares": 100000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_e",
+                "security": "options_0.1",
+                "shares": 150000
+              },
+              {
+                "holder": "angel_s",
+                "security": "seed",
+                "shares": 208333
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2500000
+              }
+            ],
+            "unissued_pool": 1550000
+          }
+        }
+      ]
+    },
+    "undated-event.json": {
+      "warnings": [
+        {
+          "code": "conversion_preference_above_price",
+          "event": "seed",
+          "subject": "ps-s1",
+          "text": "Angel S's 260,416 Seed Preferred, from its SAFE, were issued at $0.96 a share but carry Seed Preferred's $1.20 preference. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round."
+        },
+        {
+          "code": "undated_event",
+          "event": "grant_d2",
+          "subject": "grant_d2",
+          "text": "This event has no date, so the cap table as of a date can't place it. Its papers usually give one. If they do, record it."
+        },
+        {
+          "code": "conversion_price_without_anti_dilution",
+          "event": "series_a",
+          "subject": "seed",
+          "text": "Seed Preferred's conversion price is recorded as falling from $1.20 to $1.00 in this round, but Seed Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "grant_d2",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1.2",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              },
+              {
+                "id": "options_0.4",
+                "name": "Options ($0.40 strike)",
+                "kind": "option",
+                "strike": "0.4"
+              }
+            ],
+            "seniority": [
+              [
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 6000000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 800000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.1",
+                "shares": 100000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.4",
+                "shares": 300000
+              },
+              {
+                "holder": "employee_e",
+                "security": "options_0.1",
+                "shares": 150000
+              },
+              {
+                "holder": "angel_s",
+                "security": "seed",
+                "shares": 260416
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2500000
+              }
+            ],
+            "unissued_pool": 1250000
+          }
+        }
+      ]
+    },
+    "worked-out-round.json": {
+      "warnings": [
+        {
+          "code": "conversion_preference_above_price",
+          "event": "seed",
+          "subject": "ps-s1",
+          "text": "Angel S's 260,416 Seed Preferred, from its SAFE, were issued at $0.96 a share but carry Seed Preferred's $1.20 preference. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round."
+        },
+        {
+          "code": "worked_out_round",
+          "event": "series_a",
+          "subject": "series_a",
+          "text": "This round is worked out from its terms, so its shares are spillpoint's working, not the closing papers'. If it has closed, record it as issued, from its stock purchase agreement."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "series_a",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "employee_d",
+                "name": "Employee D"
+              },
+              {
+                "id": "employee_e",
+                "name": "Employee E"
+              },
+              {
+                "id": "angel_s",
+                "name": "Angel S"
+              },
+              {
+                "id": "seed_fund_t",
+                "name": "Seed Fund T"
+              },
+              {
+                "id": "fund_u",
+                "name": "Fund U"
+              },
+              {
+                "id": "trust_v",
+                "name": "Trust V"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.2",
+                "conversion_price": "1.2",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1",
+                "conversion_price": "1",
+                "preference_multiple": "1",
+                "participation": "participating_capped",
+                "cap_multiple": "2.5",
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.1",
+                "name": "Options ($0.10 strike)",
+                "kind": "option",
+                "strike": "0.1"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a"
+              ],
+              [
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 5500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 4000000
+              },
+              {
+                "holder": "employee_c",
+                "security": "common",
+                "shares": 700000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.1",
+                "shares": 200000
+              },
+              {
+                "holder": "employee_d",
+                "security": "options_0.25",
+                "shares": 300000
+              },
+              {
+                "holder": "employee_e",
+                "security": "common",
+                "shares": 50000
+              },
+              {
+                "holder": "angel_s",
+                "security": "seed",
+                "shares": 260416
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "seed",
+                "shares": 2500000
+              },
+              {
+                "holder": "seed_fund_t",
+                "security": "series_a",
+                "shares": 500000
+              },
+              {
+                "holder": "fund_u",
+                "security": "series_a",
+                "shares": 3000000
+              },
+              {
+                "holder": "trust_v",
+                "security": "common",
+                "shares": 500000
+              }
+            ],
+            "unissued_pool": 1350000
+          }
+        }
+      ]
+    }
+  }
+}

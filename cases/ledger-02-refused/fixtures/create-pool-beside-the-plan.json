@@ -1,0 +1,16 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "A 10% option pool is created on Oct 1, 2021, beside the plan's 1,000,000 reserved that day.",
+  "change": [
+    {
+      "op": "insert_after",
+      "event": "plan_adopted",
+      "new": {
+        "id": "option_pool",
+        "date": "2021-10-01",
+        "type": "create_pool",
+        "percent": "10"
+      }
+    }
+  ]
+}

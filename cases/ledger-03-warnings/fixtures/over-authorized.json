@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Common's authorized shares are 15,000,000, not 30,000,000.",
+  "change": [
+    {
+      "op": "set",
+      "path": "company.authorized[0].shares",
+      "value": 15000000
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Fund U gets warrants for 100,000 common on Jun 1, 2021, before the split.",
+  "change": [
+    {
+      "op": "insert_after",
+      "event": "employee_c_stock",
+      "new": {
+        "id": "warrants_u",
+        "date": "2021-06-01",
+        "type": "issue_warrants",
+        "warrants": [
+          {
+            "lot": "wa-u1",
+            "holder": "fund_u",
+            "shares": 100000,
+            "strike": "0.1",
+            "underlying": "common"
+          }
+        ]
+      }
+    }
+  ]
+}

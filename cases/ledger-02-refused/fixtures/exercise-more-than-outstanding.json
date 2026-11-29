@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "E exercises 60,000 of opt-e1, which has 50,000 left after its cancellation.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.exercise_e1.shares",
+      "value": 60000
+    }
+  ]
+}
