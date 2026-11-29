@@ -1,0 +1,17 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Common splits again on Oct 1, 2021, after the plan reserves its shares and before any grant.",
+  "change": [
+    {
+      "op": "insert_after",
+      "event": "plan_adopted",
+      "new": {
+        "id": "split_2",
+        "date": "2021-10-01",
+        "type": "split",
+        "security": "common",
+        "ratio": "2"
+      }
+    }
+  ]
+}

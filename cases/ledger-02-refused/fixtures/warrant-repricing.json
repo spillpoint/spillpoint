@@ -1,0 +1,35 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Fund U gets warrants for 100,000 common at $1.00 on Mar 1, 2022, repriced to $0.50 a month later.",
+  "change": [
+    {
+      "op": "insert_after",
+      "event": "safe_s",
+      "new": {
+        "id": "warrants_u",
+        "date": "2022-03-01",
+        "type": "issue_warrants",
+        "warrants": [
+          {
+            "lot": "wa-u1",
+            "holder": "fund_u",
+            "shares": 100000,
+            "strike": "1",
+            "underlying": "common"
+          }
+        ]
+      }
+    },
+    {
+      "op": "insert_after",
+      "event": "warrants_u",
+      "new": {
+        "id": "reprice_wa",
+        "date": "2022-04-01",
+        "type": "reprice",
+        "lot": "wa-u1",
+        "strike": "0.5"
+      }
+    }
+  ]
+}

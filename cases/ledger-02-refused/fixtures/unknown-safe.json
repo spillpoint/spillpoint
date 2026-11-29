@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "The Seed converts safe-s9, which no event creates.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.seed.conversions[0].safe",
+      "value": "safe-s9"
+    }
+  ]
+}

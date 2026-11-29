@@ -1,0 +1,16 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "On Jan 1, 2023 the plan's total is set to 1,500,000, below its 2,000,000.",
+  "change": [
+    {
+      "op": "insert_after",
+      "event": "grant_d2",
+      "new": {
+        "id": "plan_cut",
+        "date": "2023-01-01",
+        "type": "plan_increase",
+        "shares_reserved": 1500000
+      }
+    }
+  ]
+}

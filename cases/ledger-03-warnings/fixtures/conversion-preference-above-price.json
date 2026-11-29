@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "The Seed's preference is 1.5x.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.seed.series.preference_multiple",
+      "value": "1.5"
+    }
+  ]
+}

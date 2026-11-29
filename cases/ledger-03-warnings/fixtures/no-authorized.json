@@ -1,0 +1,10 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "The company record gives no authorized shares.",
+  "change": [
+    {
+      "op": "remove",
+      "path": "company.authorized"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Seed Preferred splits 2 for 1 on Jan 1, 2023.",
+  "change": [
+    {
+      "op": "insert_after",
+      "event": "grant_d2",
+      "new": {
+        "id": "split_seed",
+        "date": "2023-01-01",
+        "type": "split",
+        "security": "seed",
+        "ratio": "2"
+      }
+    }
+  ]
+}

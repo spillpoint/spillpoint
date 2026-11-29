@@ -1,0 +1,40 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "A Pre-Seed round is recorded on Jun 1, 2021, before the split: Seed Fund T buys 200,000 Pre-Seed Preferred at $0.50.",
+  "change": [
+    {
+      "op": "insert_after",
+      "event": "employee_c_stock",
+      "new": {
+        "id": "pre_seed",
+        "date": "2021-06-01",
+        "type": "recorded_round",
+        "series": {
+          "id": "pre_seed",
+          "name": "Pre-Seed Preferred",
+          "kind": "preferred",
+          "preference_multiple": "1",
+          "participation": "non_participating",
+          "cap_multiple": null,
+          "anti_dilution": "none",
+          "authorized_shares": 200000
+        },
+        "price_per_share": "0.5",
+        "purchases": [
+          {
+            "lot": "pp-t1",
+            "holder": "seed_fund_t",
+            "amount": "100000",
+            "shares": 200000
+          }
+        ],
+        "conversions": [],
+        "seniority": [
+          [
+            "pre_seed"
+          ]
+        ]
+      }
+    }
+  ]
+}

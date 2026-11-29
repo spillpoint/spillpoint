@@ -1,0 +1,16 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Angel S's SAFE is dated Jun 1, 2021, before the split, and moved there.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.safe_s.date",
+      "value": "2021-06-01"
+    },
+    {
+      "op": "move_after",
+      "event": "safe_s",
+      "after": "employee_c_stock"
+    }
+  ]
+}

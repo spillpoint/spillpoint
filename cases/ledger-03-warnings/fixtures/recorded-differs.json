@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Seed Fund T's Seed purchase is recorded as 2,600,000 shares.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.seed.purchases[0].shares",
+      "value": 2600000
+    }
+  ]
+}

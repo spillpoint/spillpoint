@@ -1,0 +1,31 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "No plan: a 10% option pool in its place, and 100,000 of E's options cancelled on Dec 1, 2021.",
+  "change": [
+    {
+      "op": "remove",
+      "path": "plan"
+    },
+    {
+      "op": "replace_event",
+      "event": "plan_adopted",
+      "new": {
+        "id": "option_pool",
+        "date": "2021-10-01",
+        "type": "create_pool",
+        "percent": "10"
+      }
+    },
+    {
+      "op": "insert_after",
+      "event": "first_grants",
+      "new": {
+        "id": "cancel_e0",
+        "date": "2021-12-01",
+        "type": "cancel",
+        "lot": "opt-e1",
+        "shares": 100000
+      }
+    }
+  ]
+}

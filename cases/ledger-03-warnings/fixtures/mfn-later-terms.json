@@ -1,0 +1,39 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Angel S's SAFE is marked MFN; Fund U buys a $100,000 SAFE with a 25% discount on May 1, 2022, which converts in the Seed into 111,111 shares.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.safe_s.safes[0].mfn",
+      "value": true
+    },
+    {
+      "op": "insert_after",
+      "event": "safe_s",
+      "new": {
+        "id": "safe_u",
+        "date": "2022-05-01",
+        "type": "safes",
+        "safes": [
+          {
+            "id": "safe-u1",
+            "holder": "fund_u",
+            "purchase_amount": "100000",
+            "post_money_cap": null,
+            "discount": "0.25"
+          }
+        ]
+      }
+    },
+    {
+      "op": "set",
+      "path": "events.seed.conversions[1]",
+      "value": {
+        "safe": "safe-u1",
+        "lot": "ps-u0",
+        "shares": 111111,
+        "series": "seed"
+      }
+    }
+  ]
+}

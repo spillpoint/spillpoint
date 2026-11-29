@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "cancel_e1 is dated Nov 1, 2022, before grant_d2's Nov 15, 2022 above it.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.cancel_e1.date",
+      "value": "2022-11-01"
+    }
+  ]
+}

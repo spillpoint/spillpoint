@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "The Seed's conversion price is recorded as $1.10 after the Series A, not $1.00.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.series_a.conversion_prices.seed",
+      "value": "1.1"
+    }
+  ]
+}

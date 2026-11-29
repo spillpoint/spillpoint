@@ -1,0 +1,31 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Angel S lends $100,000 on a note on Apr 1, 2025, maturing Oct 1, 2025; the cap table is as of Dec 31, 2025.",
+  "change": [
+    {
+      "op": "insert_after",
+      "event": "transfer_t_u",
+      "new": {
+        "id": "note_s",
+        "date": "2025-04-01",
+        "type": "notes",
+        "notes": [
+          {
+            "id": "note-s1",
+            "holder": "angel_s",
+            "principal": "100000",
+            "interest_rate": "0.06",
+            "interest_method": "simple",
+            "issue_date": "2025-04-01",
+            "valuation_cap": "20000000",
+            "cap_type": "pre_money",
+            "conversion_base": "with_pool",
+            "discount": "0.2",
+            "repayment_multiple": "1",
+            "maturity": "2025-10-01"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Angel S's SAFE is recorded as repaid in January 2023, after it converted in the Seed.",
+  "change": [
+    {
+      "op": "insert_after",
+      "event": "grant_d2",
+      "new": {
+        "id": "repay_s1",
+        "date": "2023-01-15",
+        "type": "end_convertible",
+        "safe": "safe-s1",
+        "reason": "repaid"
+      }
+    }
+  ]
+}

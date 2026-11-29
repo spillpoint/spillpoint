@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "900,000 of cs-c1 are repurchased, where it holds 800,000 after the split.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.repurchase_c1.shares",
+      "value": 900000
+    }
+  ]
+}

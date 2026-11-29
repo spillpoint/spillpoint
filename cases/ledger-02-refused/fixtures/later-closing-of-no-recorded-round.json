@@ -1,0 +1,24 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "A later closing on Sep 1, 2022 names first_grants as its round.",
+  "change": [
+    {
+      "op": "insert_after",
+      "event": "seed",
+      "new": {
+        "id": "seed_closing_2",
+        "date": "2022-09-01",
+        "type": "later_closing",
+        "round": "first_grants",
+        "purchases": [
+          {
+            "lot": "ps-u0",
+            "holder": "fund_u",
+            "amount": "120000",
+            "shares": 100000
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "Founder A's transfer is of 50,000 of Employee C's options, opt-c1, in place of 500,000 of cs-a1.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.transfer_a_v.lot",
+      "value": "opt-c1"
+    },
+    {
+      "op": "set",
+      "path": "events.transfer_a_v.shares",
+      "value": 50000
+    }
+  ]
+}

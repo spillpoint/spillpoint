@@ -1,0 +1,210 @@
+{
+  "case": "ledger-02-refused",
+  "worked_by": "hand (DERIVATION.md)",
+  "base": "ledger-01-quillfern",
+  "fixtures": {
+    "before-incorporation.json": {
+      "refused": {
+        "event": "founders",
+        "field": "date",
+        "message": "2021-01-14 is before the company's incorporation on 2021-01-15 (L1)"
+      }
+    },
+    "cancel-more-than-outstanding.json": {
+      "refused": {
+        "event": "cancel_e1",
+        "field": "shares",
+        "message": "cancels 200,000 of opt-e1, which has 150,000 outstanding (L6)"
+      }
+    },
+    "cancel-without-a-plan.json": {
+      "refused": {
+        "event": "cancel_e0",
+        "field": null,
+        "message": "the ledger has no plan, so whether opt-e1's cancelled options go back to the pool would be a guess (L4)"
+      }
+    },
+    "create-pool-beside-the-plan.json": {
+      "refused": {
+        "event": "option_pool",
+        "field": null,
+        "message": "the plan's shares are reserved by plan_adopted: with create_pool as well, which sets the pool would be a guess (L4)"
+      }
+    },
+    "dates-out-of-order.json": {
+      "refused": {
+        "event": "cancel_e1",
+        "field": "date",
+        "message": "2022-11-01 is before 2022-11-15, the date of grant_d2 above it: a ledger's events are in date order (L2)"
+      }
+    },
+    "duplicate-lot.json": {
+      "refused": {
+        "event": "exercise_e1",
+        "field": "new_lot",
+        "message": "cs-a1 is already a lot in this ledger, from founders: lot ids are unique (L3)"
+      }
+    },
+    "exercise-more-than-outstanding.json": {
+      "refused": {
+        "event": "exercise_e1",
+        "field": "shares",
+        "message": "exercises 60,000 of opt-e1, which has 50,000 outstanding (L5)"
+      }
+    },
+    "later-closing-of-no-recorded-round.json": {
+      "refused": {
+        "event": "seed_closing_2",
+        "field": "round",
+        "message": "first_grants isn't a recorded round (L12)"
+      }
+    },
+    "pay-to-play-in-a-recorded-round.json": {
+      "refused": {
+        "event": "series_a",
+        "field": "pay_to_play",
+        "message": "pay-to-play in a recorded round isn't modeled (L13)"
+      }
+    },
+    "plan-increase-without-a-plan.json": {
+      "refused": {
+        "event": "plan_adopted",
+        "field": null,
+        "message": "plan_increase needs the ledger's plan, and none is given (L4)"
+      }
+    },
+    "plan-total-going-down.json": {
+      "refused": {
+        "event": "plan_cut",
+        "field": "shares_reserved",
+        "message": "1,500,000 is below the plan's 2,000,000 reserved: a plan's total going down isn't modeled (L4)"
+      }
+    },
+    "repurchase-more-than-the-lot.json": {
+      "refused": {
+        "event": "repurchase_c1",
+        "field": "shares",
+        "message": "repurchases 900,000 of cs-c1, which holds 800,000 (L8)"
+      }
+    },
+    "repurchase-without-a-plan.json": {
+      "refused": {
+        "event": "repurchase_e0",
+        "field": null,
+        "message": "the ledger has no plan, so whether cs-e0's repurchased shares, plan stock, go back to the pool would be a guess (L4)"
+      }
+    },
+    "safe-no-longer-outstanding.json": {
+      "refused": {
+        "event": "repay_s1",
+        "field": "safe",
+        "message": "safe-s1 is no longer outstanding: it converted in seed (L1)"
+      }
+    },
+    "split-leaving-part-of-a-share.json": {
+      "refused": {
+        "event": "split",
+        "field": "ratio",
+        "message": "a 4/3 split would leave cs-b1 with 2,666,666 and 2/3 shares: a lot holds whole shares (L10)"
+      }
+    },
+    "split-of-preferred.json": {
+      "refused": {
+        "event": "split_seed",
+        "field": "security",
+        "message": "Seed Preferred is a preferred series: splitting one isn't modeled (L10)"
+      }
+    },
+    "split-with-a-note.json": {
+      "refused": {
+        "event": "split",
+        "field": null,
+        "message": "Common Stock can't be split with a convertible note outstanding: how it'd adjust in the split isn't modeled (L10)"
+      }
+    },
+    "split-with-a-safe.json": {
+      "refused": {
+        "event": "split",
+        "field": null,
+        "message": "Common Stock can't be split with a SAFE outstanding: how it'd adjust in the split isn't modeled (L10)"
+      }
+    },
+    "split-with-options.json": {
+      "refused": {
+        "event": "split_2",
+        "field": null,
+        "message": "Common Stock can't be split with options outstanding and shares reserved under the plan: how they'd adjust in the split isn't modeled (L10)"
+      }
+    },
+    "split-with-plan-reserve.json": {
+      "refused": {
+        "event": "split_2",
+        "field": null,
+        "message": "Common Stock can't be split with shares reserved under the plan: how they'd adjust in the split isn't modeled (L10)"
+      }
+    },
+    "split-with-preferred.json": {
+      "refused": {
+        "event": "split",
+        "field": null,
+        "message": "Common Stock can't be split with preferred stock outstanding: how it'd adjust in the split isn't modeled (L10)"
+      }
+    },
+    "split-with-warrants.json": {
+      "refused": {
+        "event": "split",
+        "field": null,
+        "message": "Common Stock can't be split with warrants outstanding: how they'd adjust in the split isn't modeled (L10)"
+      }
+    },
+    "transfer-more-than-the-lot.json": {
+      "refused": {
+        "event": "transfer_a_v",
+        "field": "shares",
+        "message": "transfers 6,500,000 of cs-a1, which holds 6,000,000 (L9)"
+      }
+    },
+    "transfer-of-options.json": {
+      "refused": {
+        "event": "transfer_a_v",
+        "field": "lot",
+        "message": "opt-c1 is a grant of options: transferring options isn't modeled (L9)"
+      }
+    },
+    "unknown-holder.json": {
+      "refused": {
+        "event": "transfer_a_v",
+        "field": "to",
+        "message": "trust_w isn't one of the ledger's holders (L1)"
+      }
+    },
+    "unknown-lot.json": {
+      "refused": {
+        "event": "exercise_c1",
+        "field": "lot",
+        "message": "opt-c9 isn't a lot in this ledger (L3)"
+      }
+    },
+    "unknown-note.json": {
+      "refused": {
+        "event": "repay_n1",
+        "field": "note",
+        "message": "note-n1 isn't a note in this ledger (L1)"
+      }
+    },
+    "unknown-safe.json": {
+      "refused": {
+        "event": "seed",
+        "field": "conversions[0].safe",
+        "message": "safe-s9 isn't a SAFE in this ledger (L1)"
+      }
+    },
+    "warrant-repricing.json": {
+      "refused": {
+        "event": "reprice_wa",
+        "field": "lot",
+        "message": "wa-u1 is a warrant: repricing a warrant isn't modeled (L7)"
+      }
+    }
+  }
+}

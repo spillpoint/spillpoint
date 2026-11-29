@@ -1,0 +1,11 @@
+{
+  "base": "ledger-01-quillfern",
+  "about": "C's exercise names opt-c9, which no event creates.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.exercise_c1.lot",
+      "value": "opt-c9"
+    }
+  ]
+}
