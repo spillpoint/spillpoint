@@ -398,10 +398,23 @@ def ev_priced_round(ct, ev):
         if not ev.get("date"):
             raise ValueError(f"round {ev['id']}: its series accrues cumulative dividends from the round's date, so the round needs a date")
         series = {**series, "cumulative_dividend": {**series["cumulative_dividend"], "accrual_start": ev["date"]}}
-    pre = parse(ev["pre_money"])
+    # R32 (1.1.0): a round gives its pre-money, or its price per share in place of it, as a stock purchase agreement
+    # states it. At a stated price there's nothing circular: every count follows from the price, and the post-money
+    # fully diluted shares are still solved as below, each branch's count affine in them. The price × them is the
+    # post-money valuation the price implies, and less the new money its pre-money, which the details then give.
+    stated = parse(ev["price_per_share"]) if ev.get("price_per_share") is not None else None
+    if stated is not None and ev.get("pre_money") is not None:
+        raise ValueError(f"round {ev['id']}: give the round's pre-money or its price per share, not both (R32)")
+    if stated is not None and stated <= 0:
+        raise ValueError(f"round {ev['id']}: price_per_share must be more than zero")
     invest = [(i["holder"], parse(i["amount"]), bool(i.get("pro_rata", False))) for i in ev["investments"]]
     money_in = sum(a for _, a, _ in invest)
-    post_val = pre + money_in
+    pre = None if stated is not None else parse(ev["pre_money"])
+    post_val = None if stated is not None else pre + money_in
+
+    def price_at(x):
+        """The round's price with x post-money fully diluted shares: stated, or the post-money valuation ÷ x."""
+        return stated if stated is not None else post_val / x
     target = parse(ev.get("pool_target_unissued_percent_post", "0")) / 100
     ad_in_post = ev.get("anti_dilution_shares_in_post", True)
     include_pool_in_a = ev.get("anti_dilution_include_unissued_pool_in_a", False)
@@ -467,7 +480,7 @@ def ev_priced_round(ct, ev):
         for b, (k, f, amount) in zip(branch, converting):
             if is_post(k, f):
                 continue
-            others += amount / (cap_price(k, f, x, top_up) if b == "cap" else (post_val / x) * (1 - f["discount"]))
+            others += amount / (cap_price(k, f, x, top_up) if b == "cap" else price_at(x) * (1 - f["discount"]))
         return (o + u0 + others) / (1 - own)
 
     def cap_price(kind, f, x, top_up, branch=None):
@@ -505,12 +518,12 @@ def ev_priced_round(ct, ev):
 
     def conv_price(i, x, top_up, branch):
         k, f, _ = converting[i]
-        return cap_price(k, f, x, top_up, branch) if branch[i] == "cap" else (post_val / x) * (1 - f["discount"])
+        return cap_price(k, f, x, top_up, branch) if branch[i] == "cap" else price_at(x) * (1 - f["discount"])
 
     def factor_at(sid, flags, x, top_up, branch):
         """CP1 ÷ CP2 for one series, given which pieces are priced below its conversion price (flags)."""
         rule = after.securities[sid]["anti_dilution"]
-        price = post_val / x
+        price = price_at(x)
         shares = [converting[i][2] / conv_price(i, x, top_up, branch) for i in range(len(converting))]
         counted = [i for i in range(len(converting)) if not in_a(sid, i) and flags[1 + i]]
         consideration = (money_in if flags[0] else 0) + sum((converting[i][2] for i in counted), Fraction(0))
@@ -535,7 +548,7 @@ def ev_priced_round(ct, ev):
 
             def share_count(x):
                 """Post-money FD shares implied by a guess x for post-money FD shares."""
-                price = post_val / x
+                price = price_at(x)
                 new = money_in / price
                 total = o + pool_at(x, top_up) + new
                 for b, (k, f, amount) in zip(safe_branch, converting):
@@ -551,7 +564,7 @@ def ev_priced_round(ct, ev):
                 return total
 
             def consistent(x):
-                price = post_val / x
+                price = price_at(x)
                 for b, (k, f, _) in zip(safe_branch, converting):
                     disc_price = price * (1 - f["discount"])
                     sp = cap_price(k, f, x, top_up, safe_branch)
@@ -578,6 +591,14 @@ def ev_priced_round(ct, ev):
             h0 = share_count(Fraction(1)) - 1
             h1 = share_count(Fraction(2)) - 2
             h2 = share_count(Fraction(3)) - 3
+            # At a stated price every count is affine, those shares included. But no case settles such a round at a
+            # stated price either, so it's refused the same, by the rules as they stand, as the engine refuses it (R32):
+            # a branch whose adjusted series counts a conversion at its discount in its A, with the adjustment shares in
+            # the price, refuses the round if it's consistent.
+            refused_at_stated = stated is not None and ad_in_post and any(
+                any(flags) and any(in_a(sid, i) and safe_branch[i] == "discount" for i in range(len(converting)))
+                for flags, sid in zip(ad_branch, ad_series)
+            )
             if h2 - h1 != h1 - h0:
                 if _consistent_root(lambda x: share_count(x) - x, consistent, o + u0):
                     not_exact = True
@@ -589,8 +610,11 @@ def ev_priced_round(ct, ev):
             if x <= 0:
                 continue
             assert share_count(x) == x
-            price = post_val / x
+            price = price_at(x)
             if consistent(x):
+                if refused_at_stated:
+                    not_exact = True
+                    continue
                 solutions.append((safe_branch, ad_branch, top_up, x, price))
 
     if not_exact:
@@ -602,6 +626,9 @@ def ev_priced_round(ct, ev):
     if len(solutions) != 1:
         raise ValueError(f"round {ev['id']}: expected one consistent solution, found {len(solutions)}")
     safe_branch, ad_branch, top_up, x, price = solutions[0]
+    if stated is not None:
+        post_val = stated * x
+        pre = post_val - money_in
 
     details = {
         "price_per_share": exact(price),
@@ -610,6 +637,8 @@ def ev_priced_round(ct, ev):
         "post_money_fully_diluted_solved": exact(x),
         "post_money_fully_diluted_solved_approx": decimal(x, 4),
         "pre_round_fully_diluted": exact(ct.fully_diluted()),
+        # R32: at a stated price, the pre-money it implies. A round given its pre-money has it in its inputs.
+        **({"pre_money": exact(pre)} if stated is not None else {}),
     }
     if p2p:
         details["pay_to_play"] = {k: v for k, v in p2p.items() if k != "common"}
