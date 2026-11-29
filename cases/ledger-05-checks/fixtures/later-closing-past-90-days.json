@@ -1,0 +1,39 @@
+{
+  "base": "bases/edge-16a-broad-based.json",
+  "about": "Edge case 16a's Series B in two closings: Investor Y's $2,000,000 for 1,713,768 on Mar 31, 2025, and its $1,000,000 for 856,884 on Jul 15, 2025, 106 days later. Only closings within 90 days of the first count as one issuance for Series A's conversion price, so it's recorded as the first closing alone adjusts it, $2.276339, and the later closing's own effect on it isn't checked. Inside the band: across \"1.167019\"'s $1.1670185 to $1.1670195, the first closing's broad-based adjustment gives $2.2763390514 to $2.2763393278, and $2.276339 is within $0.0000005 of it.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.series_b.purchases[0]",
+      "value": {
+        "lot": "pb-1",
+        "holder": "investor_y",
+        "amount": "2000000",
+        "shares": 1713768
+      }
+    },
+    {
+      "op": "set",
+      "path": "events.series_b.conversion_prices.series_a",
+      "value": "2.276339"
+    },
+    {
+      "op": "insert_after",
+      "event": "series_b",
+      "new": {
+        "id": "series_b_closing_2",
+        "date": "2025-07-15",
+        "type": "later_closing",
+        "round": "series_b",
+        "purchases": [
+          {
+            "lot": "pb-2",
+            "holder": "investor_y",
+            "amount": "1000000",
+            "shares": 856884
+          }
+        ]
+      }
+    }
+  ]
+}

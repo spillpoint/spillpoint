@@ -1,6 +1,6 @@
 # Ledger case 05, the checks: derivation
 
-**What it is:** a recorded round's check (`docs/ASSUMPTIONS.md` L14) and a later closing's (L12), one thing wrong at a time. Three locked round cases are recorded as issued, each a base ledger here, and ten fixtures each change one of them.
+**What it is:** a recorded round's check (`docs/ASSUMPTIONS.md` L14) and a later closing's (L12), one thing wrong at a time. Three locked round cases are recorded as issued, each a base ledger here, and twelve fixtures each change one of them.
 
 **Who works it out:** `expected.json` comes from the reference (`reference/generate.py`), through `check_recorded_round` and, for a later closing, the purchase check it shares with the round. A round with a later closing is checked on its whole size, every closing's purchases in (L12), with its own comparisons on its last closing (L14). For each base it gives every event's table, movements and warnings, as ledger-04 does; for each fixture, every warning the changed ledger gives and the table after each event a warning is on (C21).
 
@@ -104,7 +104,7 @@ L14's band is half a unit either way in the stated price's last written place, b
 
 Each count falls as the price rises, so the counts the band allows are those between its ends: $5,000,000 ÷ the high end, and ÷ the low end.
 
-## The ten fixtures
+## The twelve fixtures
 
 Each `about` line says what's changed, which side of the band the difference is on, and why.
 
@@ -119,6 +119,8 @@ Each `about` line says what's changed, which side of the band the difference is 
 | `conversion-price-at-full-ratchet` | 16a | Series A's conversion price $1.167019 | $2.1904762002 | within $0.0000005 of $2.1904759916 to $2.1904764087 | outside |
 | `conversion-price-to-the-cent` | 16a | Series A's conversion price $2.19 | $2.1904762002 | within half a cent of $2.1904759916 to $2.1904764087 | inside |
 | `later-closing` | 14a, as a $6,000,000 round in two closings | Investor Z's later closing, $1,000,000 for 500,000 | 403,726, at the round's $2.476923 | 403,726 | outside |
+| `pool-counted-on-whole-shares` | 14a, as the $6,000,000 round in two closings | the plan's new total 2,074,533, a 1,574,533 pool, 15% on the whole shares issued | 1,574,534, with the new shares in fractions (R3) | 1,574,534 in fractions; 1,574,533 to 1,574,534 on whole shares | inside |
+| `later-closing-past-90-days` | 16a, its Series B in two closings, 106 days apart | Series A's conversion price $2.276339, the first closing's adjustment alone; the later closing's own effect not checked | $2.2763391353 | within $0.0000005 of $2.2763390514 to $2.2763393278 | inside |
 | `later-closing-unplanned` | 14a | Investor Z's later closing, a correct $1,000,000 for 400,000, in a round priced on $5,000,000 | on all $6,000,000: a 1,570,588 pool, a $20,176,470.59 pre-money | pool 1,569,742 to 1,571,436; pre-money, a price of $2.495 to $2.505 | outside |
 
 Each warning's words are in `expected.json`. An inside one names a price in the band that gives the count recorded, and says to record the price more exactly if the purchase agreement states it. An outside one says to record a different price or amount if the papers give one.
@@ -231,6 +233,42 @@ Both fixtures change only Series A's recorded conversion price after the Series 
 **Its warnings:** two `recorded_differs`, the pool and the pre-money, both outside the band and on the later closing's event. Their words name the round, "the Series A Preferred round", and say they count "its later closing's $1,000,000".
 
 **The table after it:** Investor Z holds 400,000 Series A, and the pool stays 1,500,000.
+
+### A pool counted on the whole shares issued (edge case 14a)
+
+**The record:** the $6,000,000 round in two closings, as in `later-closing`, with Investor Z's later closing at a correct 403,726 and the plan's new total 2,074,533. So the pool after the round is 1,574,533.
+
+**Two ways of counting it** (L14):
+- **With the new shares in fractions,** as the round is worked out (R3): 15% of the solved post-money fully diluted shares, 10,496,894.50, is 1,574,534.17, so 1,574,534.
+- **On the whole shares issued,** as a closing cap table often counts it: the other post-money shares are 6,500,000 + 2,018,633 + 403,726 = 8,922,359, and 15% ÷ 85% of that is 1,574,533.94, so 1,574,533.
+
+**The band:** "2.476923" stands for $2.4769225 to $2.4769235.
+- **In fractions:** 1,574,534 at both ends.
+- **On whole shares:** at $2.4769225 Investor X's $5,000,000 buys 2,018,634, so the pool is 15% ÷ 85% of 8,922,360 = 1,574,534.12, so 1,574,534. At $2.4769235 it's 1,574,533.
+- 1,574,533 is inside the whole-share range, so it's rounding, counted that way.
+
+**Its warnings,** both within rounding, on the later closing:
+- **The pool,** whose words say how it's counted: "counted on the whole shares issued, 8,922,359 besides the pool, as a closing cap table often counts it, it makes it 1,574,533."
+- **The pre-money,** the six-place price's, as in `later-closing`.
+
+### A later closing more than 90 days after the first (edge case 16a)
+
+**The record:** edge case 16a's Series B in two closings.
+- **The first,** Mar 31, 2025: Investor Y's $2,000,000 for 1,713,768 (`pb-1`), $2,000,000 ÷ $1.167019 = 1,713,768.16.
+- **The later,** `series_b_closing_2`, Jul 15, 2025, 106 days on: its $1,000,000 for 856,884 (`pb-2`), $1,000,000 ÷ $1.167019 = 856,884.08.
+- **Series A's conversion price** on the round: $2.276339, the first closing's adjustment alone to six places.
+
+**What counts which closings** (L12):
+- **The pre-money** counts both, the whole $3,000,000, as the base's single closing does: $11,999,999.73, within rounding.
+- **Series A's conversion price** counts only the closings within 90 days of the first. The later closing is 106 days on, so only the first counts.
+  - A is 8,500,000. C is 1,713,768, and B the cash paid for them, 1,713,768 × $1.167019 = $1,999,999.82, ÷ $2.50 = 799,999.93.
+  - CP2 = $2.50 × (8,500,000 + 799,999.93) ÷ (8,500,000 + 1,713,768) = **$2.2763391353**.
+  - Across the band, $2.2763390514 to $2.2763393278. The recorded $2.276339 is within $0.0000005 of it, so a `recorded_differs` within rounding.
+  - Counting both closings, it would be $2.1904762002, as the base has it, and $2.276339 would be far outside.
+
+**The later closing's own effect:** as its own issuance, it would lower Series A's conversion price again, from $2.276339, which the ledger doesn't work out yet. So it gets `later_closing_past_90_days`, about Series A, saying its effect on the conversion price isn't checked. The price after it is the one recorded on the round, $2.276339.
+
+**Its warnings,** all on the later closing: Series A's conversion price, within rounding; `later_closing_past_90_days`; and the pre-money, within rounding.
 
 ## What the check finds the same, in every fixture
 

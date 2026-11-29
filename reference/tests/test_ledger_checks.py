@@ -10,6 +10,9 @@
   its last closing and say a later closing is in them; an unplanned later closing is named as why; edge case 16a's
   Series B in two closings adjusts Series A on the whole; a pre-money SAFE's conversion counts the whole round's pool.
   A round with no later closing checks as before, on its own event.
+- A recorded pool counted on the whole shares issued is within rounding (Jordan, 11g review); and an earlier series'
+  conversion price counts only the closings within 90 days of the first, a later one getting a warning that its effect
+  isn't checked, where the pool and the pre-money count every closing.
 - An adjusted conversion price steps wherever the whole new-share count does, and rises with the price; its steps are far
   inside half a unit in the sixth place, so checking the band's ends is enough (L14).
 - A fixture's steps (C21): one that changes nothing, or names what isn't there, is an error.
@@ -288,6 +291,78 @@ class AdjustedConversionPriceSteps(unittest.TestCase):
         self.check(json.loads((CASES / "ledger-04-millrace-recorded" / "inputs.json").read_text()), "series_b", Fraction(3, 10**8))
 
 
+class PoolCountedOnWholeShares(unittest.TestCase):
+    """Counted on the whole shares issued, the target ÷ (1 − the target) × the other post-money shares, rounded down. On the
+    $6,000,000 round in two closings that's 15% of 8,922,359 ÷ 85% = 1,574,533.94, so 1,574,533, where the round worked
+    out counts its new shares in fractions: 15% of 10,496,894.50, so 1,574,534 (R3)."""
+
+    def pool_warnings(self, plan_total):
+        change = SIX_MILLION[:2] + [{"op": "set", "path": "events.series_a.plan_shares_reserved", "value": plan_total}]
+        tables = with_closings("edge-14a-pool-top-up.json", [closing("closing_2", 403726)], change)
+        return [w for t in tables for w in t["warnings"] if w["subject"] == "pool"]
+
+    def test_the_whole_share_count_is_within_rounding_and_says_how_its_counted(self):
+        found = self.pool_warnings(2074533)
+        self.assertEqual([(w["event"], w.get("within_rounding")) for w in found], [("closing_2", True)])
+        self.assertIn("usually makes it 1,574,534, rounded down; counted on the whole shares issued, 8,922,359 besides the pool, "
+                      "as a closing cap table often counts it, it makes it 1,574,533.", found[0]["text"])
+
+    def test_the_fractional_count_checks_and_one_below_either_isnt_rounding(self):
+        self.assertEqual(self.pool_warnings(2074534), [])
+        self.assertEqual([w.get("within_rounding") for w in self.pool_warnings(2074532)], [None])
+
+    def test_counted_either_way_across_the_band(self):
+        # At $2.4769225 Investor X's $5,000,000 buys 2,018,634, so on whole shares the pool is 1,574,534; at $2.4769235,
+        # 2,018,633, so 1,574,533. Counted in fractions it's 1,574,534 at both ends.
+        inputs = apply_change(BASES["edge-14a-pool-top-up.json"], SIX_MILLION + [{"op": "set", "path": "holders[4]", "value": Z}])
+        before, ev = table_before(inputs, "series_a")
+        whole_round = {**ev, "purchases": ev["purchases"] + [{"lot": "pa-2", "holder": "investor_z", "amount": "1000000", "shares": 403726}]}
+        on_whole = lambda t: math.floor(Fraction(15, 85) * (t.fully_diluted() - t.unissued_pool))
+        ends = [work_out(before, whole_round, parse(x))[1] for x in ("2.4769225", "2.4769235")]
+        self.assertEqual([(t.unissued_pool, on_whole(t)) for t in ends], [(1574534, 1574534), (1574534, 1574533)])
+
+
+class NinetyDays(unittest.TestCase):
+    """Edge case 16a's Series B in two closings, Investor Y's $2,000,000 on Mar 31, 2025 and $1,000,000 later. An earlier
+    series' conversion price counts the closings within 90 days of the first as one issuance; the pool and the pre-money
+    count every closing (Jordan, 11g review)."""
+
+    SPLIT = [{"op": "set", "path": "events.series_b.purchases[0]", "value": {"lot": "pb-1", "holder": "investor_y", "amount": "2000000", "shares": 1713768}}]
+
+    def run_it(self, date, cp):
+        # The base records $2.190476; a step that changes nothing is an error, so only a different price is set.
+        change = self.SPLIT + ([{"op": "set", "path": "events.series_b.conversion_prices.series_a", "value": cp}] if cp != "2.190476" else [])
+        later = [closing("series_b_closing_2", 856884, holder="investor_y", lot="pb-2", round_id="series_b", date=date)]
+        return [w for t in with_closings("edge-16a-broad-based.json", later, change) for w in t["warnings"]]
+
+    def test_ninety_days_on_counts_as_one_issuance(self):
+        # Jun 29, 2025 is 90 days on: Series A is adjusted on the whole $3,000,000, to $2.1904762002, as the base has it.
+        found = self.run_it("2025-06-29", "2.190476")
+        self.assertEqual([(w["code"], w["subject"], w.get("within_rounding")) for w in found],
+                         [("recorded_differs", "series_a", True), ("recorded_differs", "series_b", True)])
+
+    def test_ninety_one_days_on_is_its_own_issuance_and_isnt_checked(self):
+        # Jun 30, 2025 is 91 days on: Series A counts the first closing alone, $2.2763391353, and the later closing gets a
+        # warning that its effect on the conversion price isn't checked. The pre-money still counts it.
+        found = self.run_it("2025-06-30", "2.276339")
+        self.assertEqual([(w["code"], w["event"], w["subject"], w.get("within_rounding")) for w in found],
+                         [("recorded_differs", "series_b_closing_2", "series_a", True),
+                          ("later_closing_past_90_days", "series_b_closing_2", "series_a", None),
+                          ("recorded_differs", "series_b_closing_2", "series_b", True)])
+        self.assertIn("At $1.167019, on its first closing, the only one within 90 days, its broad-based", found[0]["text"])
+        self.assertIn("its effect on Series A Preferred's conversion price isn't checked", found[1]["text"])
+        self.assertIn("counting its later closing's $1,000,000", found[2]["text"])
+
+    def test_the_whole_rounds_price_is_outside_once_a_closing_is_past_ninety_days(self):
+        found = self.run_it("2025-06-30", "2.190476")
+        self.assertEqual([w.get("within_rounding") for w in found if w["code"] == "recorded_differs" and w["subject"] == "series_a"], [None])
+
+    def test_no_warning_where_the_round_adjusts_nothing(self):
+        # Edge case 14a's Series A has no earlier series, so a later closing past 90 days gives no such warning.
+        found = [w for t in with_closings("edge-14a-pool-top-up.json", [closing("closing_2", 403726, date="2023-12-01")], SIX_MILLION) for w in t["warnings"]]
+        self.assertEqual([w for w in found if w["code"] == "later_closing_past_90_days"], [])
+
+
 class FixtureSteps(unittest.TestCase):
     base = BASES["edge-14a-pool-top-up.json"]
 
@@ -311,17 +386,19 @@ class FixtureSteps(unittest.TestCase):
 
 
 class Fixtures(unittest.TestCase):
-    # Each fixture's one thing wrong, and the warnings it gives: its own differences, beside any a six-place price's
-    # pre-money gives, within rounding (16a's base's, and the $6,000,000 round's at "2.476923").
+    # Each fixture's one thing wrong, and the warnings it gives: its own, beside any a six-place price's pre-money gives,
+    # within rounding (16a's base's, and the $6,000,000 round's at "2.476923"). Its band side is its recorded_differs'.
     OWN = {
         "a-thousand-over-at-four-places.json": [("pa-1", False)],
         "a-thousand-over-at-the-cent.json": [("pa-1", True)],
         "conversion-price-at-full-ratchet.json": [("series_a", False)],
         "conversion-price-to-the-cent.json": [("series_a", True)],
         "later-closing.json": [("pa-2", False)],
+        "later-closing-past-90-days.json": [("series_a", True), ("series_a", "not checked")],
         "later-closing-unplanned.json": [("pool", False), ("series_a", False)],
         "one-share-over-at-six-places.json": [("pa-1", False)],
         "one-share-under-at-six-places.json": [("pa-1", True)],
+        "pool-counted-on-whole-shares.json": [("pool", True)],
         "pool-short-of-its-target.json": [("pool", False)],
         "safe-at-the-round-price.json": [("pa-2", False)],
     }
@@ -335,10 +412,10 @@ class Fixtures(unittest.TestCase):
             with self.subTest(name):
                 inside = "Inside the band" in fx["about"]
                 self.assertNotEqual(inside, "Outside the band" in fx["about"])
-                own = [(w["subject"], w.get("within_rounding", False)) for w in expected[name]["warnings"]
-                       if not (w.get("within_rounding") and "pre-money" in w["text"])]
+                own = [(w["subject"], w.get("within_rounding", False) if w["code"] == "recorded_differs" else "not checked")
+                       for w in expected[name]["warnings"] if not (w.get("within_rounding") and "pre-money" in w["text"])]
                 self.assertEqual(own, self.OWN[name])
-                self.assertEqual({within for _, within in own}, {inside})
+                self.assertEqual({within for _, within in own if within != "not checked"}, {inside})
 
 
 if __name__ == "__main__":

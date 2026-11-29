@@ -221,12 +221,38 @@ def check_recorded_round(before, ev, holders, recorded_pool_after, later_closing
         warnings.append(w)
 
     # The words of the round's own comparisons, with later closings in them (11g).
-    raised_later = sum((parse(b["amount"]) for lc in later for b in lc["purchases"]), Fraction(0))
-    later_text = (f"its later closing's {dollars(raised_later)}" if len(later) == 1 else f"its {len(later)} later closings' {dollars(raised_later)}")
+    def later_text_of(lcs):
+        raised = sum((parse(b["amount"]) for lc in lcs for b in lc["purchases"]), Fraction(0))
+        return f"its later closing's {dollars(raised)}" if len(lcs) == 1 else f"its {len(lcs)} later closings' {dollars(raised)}"
+
+    later_text = later_text_of(later)
     why = "the later closing is why" if len(later) == 1 else "the later closings are why"
     this_round = f"the {ev['series']['name']} round" if later else "this round"
     counting = f"counting {later_text}, " if later else ""
     first = {}
+
+    # An earlier series' conversion price counts only the closings within 90 days of the first as one issuance, as the
+    # model charter's multiple-closings clause has it; the pool and the pre-money count every closing (Jordan, 11g
+    # review). An undated later closing counts as within them.
+    def within_90(lc):
+        if not lc.get("date") or not ev.get("date"):
+            return True
+        return (datetime.date.fromisoformat(lc["date"]) - datetime.date.fromisoformat(ev["date"])).days <= 90
+
+    later_ad = [lc for lc in later if within_90(lc)]
+    past_90 = [lc for lc in later if not within_90(lc)]
+    if past_90:
+        ad_whole = _whole(ev, later_ad)
+        ad_p, ad_lo, ad_hi = (work_out(before, ad_whole, x)[0] for x in (price, lo, hi))
+    else:
+        ad_p, ad_lo, ad_hi = at_p, at_lo, at_hi
+    if not past_90:
+        counting_ad = counting
+    elif later_ad:
+        counting_ad = f"counting {later_text_of(later_ad)} within 90 days of its first, "
+    else:
+        counting_ad = "on its first closing, the only one within 90 days, "
+    why_ad = "the later closing is why" if len(later_ad) == 1 else "the later closings are why"
 
     def on_first_closing():
         """The round on its first closing alone, for saying a later closing is why (11g)."""
@@ -293,27 +319,51 @@ def check_recorded_round(before, ev, holders, recorded_pool_after, later_closing
 
     # The pool against its target, when one is given (R16).
     if ev.get("pool_target_unissued_percent_post") is not None:
+        target = parse(ev["pool_target_unissued_percent_post"]) / 100
+
+        def on_whole_shares(t):
+            """The pool the target gives counted on the whole shares issued, as a closing cap table often counts it: the
+            target ÷ (1 − the target) × every other post-money fully diluted share, rounded down, and never below the pool
+            before the round (R16). R3 counts the new shares in fractions in the solve (Jordan, 11g review)."""
+            return max(before.unissued_pool, math.floor(target * (t.fully_diluted() - t.unissued_pool) / (1 - target)))
+
+        def explained(t_hi_, t_lo_, rec):
+            """Some price in the band gives the recorded pool, counted either way. Each count falls or stays as the price
+            rises, by at most a share at a time, so those it reaches are the whole numbers between its ends."""
+            return t_hi_.unissued_pool <= rec <= t_lo_.unissued_pool or on_whole_shares(t_hi_) <= rec <= on_whole_shares(t_lo_)
+
         worked, w_lo, w_hi = t_p.unissued_pool, t_lo.unissued_pool, t_hi.unissued_pool
-        if recorded_pool_after != worked:
-            target_text = pct(parse(ev["pool_target_unissued_percent_post"]) / 100)
-            head = (f"The unissued pool after {this_round} is recorded as {count(recorded_pool_after)} shares. At {as_written(p_text)}, its {target_text} target"
+        rec = recorded_pool_after
+        if rec != worked:
+            target_text = pct(target)
+            head = (f"The unissued pool after {this_round} is recorded as {count(rec)} shares. At {as_written(p_text)}, its {target_text} target"
                     f"{', ' + counting if later else ' '}usually makes it {count(worked)}, rounded down")
-            if w_hi <= recorded_pool_after <= w_lo:
-                warn("recorded_differs", "pool", head + f"; at some price within {half_text} of {as_written(p_text)} it's {count(recorded_pool_after)}. "
+            whole_note = "The round is worked out with its new shares in fractions of a share, so either count is rounding."
+            if w_hi <= rec <= w_lo:
+                warn("recorded_differs", "pool", head + f"; at some price within {half_text} of {as_written(p_text)} it's {count(rec)}. "
                      "If the purchase agreement states its price more exactly, record that.", within=True, on=last)
+            elif on_whole_shares(t_hi) <= rec <= on_whole_shares(t_lo):
+                if on_whole_shares(t_p) == rec:
+                    warn("recorded_differs", "pool", head + f"; counted on the whole shares issued, {count(t_p.fully_diluted() - t_p.unissued_pool)} besides the pool, "
+                         f"as a closing cap table often counts it, it makes it {count(rec)}. {whole_note} If the papers count it another way, record what they give.",
+                         within=True, on=last)
+                else:
+                    warn("recorded_differs", "pool", head + f"; counted on the whole shares issued, as a closing cap table often counts it, at some price within "
+                         f"{half_text} of {as_written(p_text)} it's {count(rec)}. {whole_note} If the purchase agreement states its price more exactly, record that.",
+                         within=True, on=last)
             else:
                 because = ""
                 if later:
                     f1 = on_first_closing()
                     alone = f1["p"][1].unissued_pool
-                    if f1["hi"][1].unissued_pool <= recorded_pool_after <= f1["lo"][1].unissued_pool:
+                    if explained(f1["hi"][1], f1["lo"][1], rec):
                         because = f". On its first closing alone, the target makes it {count(alone)}: {why}. A round's pool target usually counts every closing"
                 warn("recorded_differs", "pool", head + because + ". If the papers give a different target or total, record those.", on=last)
 
     # Each earlier series' conversion price, under its own anti-dilution (R7 to R10, R25).
-    adjusted = {a["series"]: a for a in at_p.get("anti_dilution", [])}
-    adj_lo = {a["series"]: a for a in at_lo.get("anti_dilution", [])}
-    adj_hi = {a["series"]: a for a in at_hi.get("anti_dilution", [])}
+    adjusted = {a["series"]: a for a in ad_p.get("anti_dilution", [])}
+    adj_lo = {a["series"]: a for a in ad_lo.get("anti_dilution", [])}
+    adj_hi = {a["series"]: a for a in ad_hi.get("anti_dilution", [])}
     given = ev.get("conversion_prices", {})
     for sid in before.preferred_ids():
         sec = before.securities[sid]
@@ -332,7 +382,7 @@ def check_recorded_round(before, ev, holders, recorded_pool_after, later_closing
         rule = RULES[sec["anti_dilution"]]
         if rec_text is None:
             warn("recorded_differs", sid,
-                 f"{sec['name']}'s conversion price isn't recorded as changing in {this_round}. At {as_written(p_text)}, {counting}its {rule} anti-dilution usually lowers it "
+                 f"{sec['name']}'s conversion price isn't recorded as changing in {this_round}. At {as_written(p_text)}, {counting_ad}its {rule} anti-dilution usually lowers it "
                  f"from {per_share(cp1)} to {per_share(worked)}. If it changed, record the new price.", on=last)
             continue
         _, _, own_half = band(rec_text)
@@ -340,20 +390,33 @@ def check_recorded_round(before, ev, holders, recorded_pool_after, later_closing
         high = parse(adj_hi[sid]["cp2"]) if sid in adj_hi else cp1
         if low - own_half <= rec <= high + own_half:
             warn("recorded_differs", sid,
-                 f"{sec['name']}'s conversion price is recorded as {as_written(rec_text)} after {this_round}. At {as_written(p_text)}, {counting}its {rule} anti-dilution lowers it "
+                 f"{sec['name']}'s conversion price is recorded as {as_written(rec_text)} after {this_round}. At {as_written(p_text)}, {counting_ad}its {rule} anti-dilution lowers it "
                  f"from {per_share(cp1)} to {precise(worked)}, within the rounding of {as_written(rec_text)}. If the papers state it more exactly, record that.",
                  within=True, on=last)
         else:
             because = ""
-            if later:
+            if later_ad:
                 f1 = on_first_closing()
                 cp_at = lambda d: next((parse(a["cp2"]) for a in d.get("anti_dilution", []) if a["series"] == sid), cp1)
                 alone, a_lo, a_hi = cp_at(f1["p"][0]), cp_at(f1["lo"][0]), cp_at(f1["hi"][0])
                 if a_lo - own_half <= rec <= a_hi + own_half:
-                    because = f" On its first closing alone, it lowers it to {per_share(alone)}: {why}. An adjustment usually counts every closing of the round."
+                    because = f" On its first closing alone, it lowers it to {per_share(alone)}: {why_ad}. An adjustment usually counts every closing of the round."
             warn("recorded_differs", sid,
-                 f"{sec['name']}'s conversion price is recorded as {as_written(rec_text)} after {this_round}. At {as_written(p_text)}, {counting}its {rule} anti-dilution usually "
+                 f"{sec['name']}'s conversion price is recorded as {as_written(rec_text)} after {this_round}. At {as_written(p_text)}, {counting_ad}its {rule} anti-dilution usually "
                  f"lowers it from {per_share(cp1)} to {per_share(worked)}.{because} If the papers give a different price, record it.", on=last)
+
+    # A later closing more than 90 days after the first is its own issuance for an earlier series' anti-dilution, which
+    # the ledger doesn't work out yet: its effect on the conversion price isn't checked (L12; Jordan, 11g review).
+    for lc in past_90:
+        for sid in before.preferred_ids():
+            sec = before.securities[sid]
+            if sec["anti_dilution"] == "none" or sid not in adjusted or parse(adjusted[sid]["cp2"]) >= sec["conversion_price"]:
+                continue
+            warn("later_closing_past_90_days", sid,
+                 f"This closing, on {date_text(lc['date'])}, is more than 90 days after the {ev['series']['name']} round's first, on {date_text(ev['date'])}. "
+                 "A multiple-closings clause usually counts only the closings within 90 days of the first as one issuance, so this one can lower "
+                 f"{sec['name']}'s conversion price again, on its own, under its {RULES[sec['anti_dilution']]} anti-dilution. That isn't worked out here, so its "
+                 f"effect on {sec['name']}'s conversion price isn't checked: the price shown after it is the one recorded on the round.", on=lc["id"])
 
     # The pre-money the price implies, against the term sheet's, when given (R32).
     if ev.get("pre_money") is not None:

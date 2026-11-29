@@ -1,12 +1,69 @@
 # Review: 11g (the checks' fixtures)
 
 Branch `11g-ledger-checks`, from main at `2cd5121` (#153 merged), as PR #154.
-- **It has two commits:**
+- **It has three commits:**
   - **The first** is the step as opened.
   - **The second,** after your 11g review: a round is checked on its whole size, its later closings in, and the later-closing fixtures follow (below, "The second commit").
+  - **The third,** after your answers to its open questions: a pool counted on whole shares is within rounding, and the 90 days for an earlier series' conversion price (below, "The third commit").
 - **The cases lock is lifted, by you, for this step,** the last cases step. One new folder, `cases/ledger-05-checks`. No other case folder changes: regenerating every case with the new reference gives byte-identical `expected.json` (below). It needs the cases label, and the lock goes back on before 11h.
 - **Your local change to `.claude/settings.json`** isn't committed. No change to `.github/workflows/` or `.claude/`.
 - **No engine or page code changed.** The engine's runner still skips `ledger-` folders until 11h.
+
+## The third commit
+
+### Agreed, marked (Jordan, 11g review)
+
+- **The plan total:** 2,074,534 is R3's.
+- **What's recorded for a round in closings:** the pool the round sets, and each earlier series' conversion price on the round, as readjusted at its last closing (now: its last within the 90 days).
+- **The second commit's later-closing rules:**
+  - the round on its whole size
+  - where each comparison sits
+  - their words with a later closing in them
+
+### A pool counted on the whole shares issued is within rounding (L14)
+
+- **The rule, as you put it:** a recorded pool is within rounding when the target gives it at some price in the band, counted either way. One way counts the new shares in fractions, as R3 does; the other counts the whole shares issued.
+- **How the whole-share count is taken (New):** the target ÷ (1 − the target) × every other post-money fully diluted share after the round, rounded down, and never below the pool before the round (R16).
+- **Its words** say how it's counted:
+
+  > The unissued pool after the Series A Preferred round is recorded as 1,574,533 shares. At $2.476923, its 15% target, counting its later closing's $1,000,000, usually makes it 1,574,534, rounded down; counted on the whole shares issued, 8,922,359 besides the pool, as a closing cap table often counts it, it makes it 1,574,533. The round is worked out with its new shares in fractions of a share, so either count is rounding. If the papers count it another way, record what they give.
+
+- **Where the whole count doesn't match at the stated price** but does somewhere in the band, the words say "at some price within" the band, as the fractional ones do.
+- **The fixture, `pool-counted-on-whole-shares`:** the $6,000,000 round in two closings, Investor Z at a correct 403,726, and your 2,074,533.
+  - **It gives the pool's difference, within rounding, counted on whole shares.**
+  - **Look at first:** it also gives the pre-money's within-rounding difference, from the six-place "2.476923", as `later-closing` does. So that's two warnings, not the one you described. Any six-place writing of $2.4769230769… gives that one, so I left it.
+
+### The 90 days (L12)
+
+- **The pool and the pre-money** count every later closing, whatever its date.
+- **An earlier series' conversion price** counts only the closings within 90 days of the first, the 90th day included, as one issuance.
+- **A later closing after that:** for each earlier series the round adjusts, it gets a warning, `later_closing_past_90_days`, on itself and about that series. It says its effect on the conversion price isn't checked, rather than a number:
+
+  > This closing, on Jul 15, 2025, is more than 90 days after the Series B Preferred round's first, on Mar 31, 2025. A multiple-closings clause usually counts only the closings within 90 days of the first as one issuance, so this one can lower Series A Preferred's conversion price again, on its own, under its broad-based weighted average anti-dilution. That isn't worked out here, so its effect on Series A Preferred's conversion price isn't checked: the price shown after it is the one recorded on the round.
+
+- **The conversion price's own words** say which closings they count: "on its first closing, the only one within 90 days", or "counting its later closing's $X within 90 days of its first".
+- **New:**
+  - the code's name, subject and words
+  - an undated later closing counting as within the 90 days
+- **The fixture, `later-closing-past-90-days`:** 16a's Series B in two closings, Investor Y's $2,000,000 on Mar 31, 2025, and $1,000,000 on Jul 15, 2025, 106 days on.
+  - **Series A's conversion price** is recorded as the first closing alone adjusts it, $2.276339, against $2.2763391353: within rounding.
+  - **The later closing** gets `later_closing_past_90_days`.
+  - **The pre-money** counts both closings, within rounding, as the base's.
+
+### Its tests
+
+`reference/tests/test_ledger_checks.py` has 28 tests now, 7 new:
+- **The pool counted on whole shares:**
+  - 2,074,533 is within rounding, on the later closing, and the words say how it's counted
+  - 2,074,534 checks clean, and 2,074,532 is beyond rounding either way
+  - across the band, it's 1,574,534 in fractions at both ends, and on whole shares 1,574,534 to 1,574,533
+- **The 90 days, on 16a's Series B in two closings:**
+  - 90 days on (Jun 29, 2025), the conversion price counts both closings, $2.190476 within rounding, and there's no new warning
+  - 91 days on (Jun 30, 2025), it counts the first alone, $2.276339 within rounding, with the warning on the later closing, and the pre-money still counts both
+  - 91 days on, the whole round's $2.190476 is beyond rounding
+  - a round that adjusts no earlier series gives no such warning
+
+**No other case output changes:** only the two new fixtures are new in ledger-05, and every other case is byte-identical (below).
 
 ## The second commit
 
@@ -79,21 +136,22 @@ Branch `11g-ledger-checks`, from main at `2cd5121` (#153 merged), as PR #154.
 
 Every existing case's output is byte-identical (below).
 
-## What the step changed, both commits
+## What the step changed, all three commits
 
 1. **`cases/ledger-05-checks`,** worked out by the reference:
    - **Three base ledgers,** `bases/<locked case>.json`: edge cases 14a, 15 and 16a recorded as issued. Each ends on its locked case's table.
-   - **Ten fixtures** in 11e's format, each one thing wrong in a recorded round or a later closing, each `about` line saying which side of the band it's on and why.
+   - **Twelve fixtures** in 11e's format, each one thing wrong in a recorded round or a later closing, each `about` line saying which side of the band it's on and why.
    - **`expected.json`:** each base's tables, movements and warnings, and each fixture's warnings and tables.
    - **`DERIVATION.md`:** each base and fixture worked through, each with its band.
 2. **The reference** (`reference/spillpoint_ref/ledger.py`):
    - **It learns `later_closing`** (L12): more of a recorded round's series, each purchase checked at the round's stated price and band. A later closing of anything but a recorded round is refused, in ledger-02's words.
    - **A recorded round is checked on its whole size,** its own comparisons on its last closing (second commit).
+   - **A pool within rounding counted either way, and the 90 days** for an earlier series' conversion price (third commit).
    - **`apply_change`:** a fixture's steps (C21), with a step that changes nothing or names what isn't there an error.
    - **`run_fixture_case`:** works out a fixture case's bases and fixtures. **`reference/generate.py`** writes it, since the folder has `bases/`.
    - **The named price fix** (`such_as`): a within-rounding purchase's words name a price inside the band.
    - **The check's docstring** gives the adjusted conversion price's steps.
-3. **Tests:** `reference/tests/test_ledger_checks.py`, new, 21 tests.
+3. **Tests:** `reference/tests/test_ledger_checks.py`, new, 28 tests.
 4. **`docs/ASSUMPTIONS.md`:**
    - **11f's decisions agreed** (Jordan, 11f review):
      - the preference test
@@ -106,9 +164,9 @@ Every existing case's output is byte-identical (below).
      - C21's `worked_by` and `generated_by`
      - L14's adjusted conversion price, which steps but whose ends still serve
      - 11j's within-rounding line in the plan
-   - **L12 and L14 for the whole size.**
+   - **L12 and L14 for the whole size, L14 for the pool counted either way, L12 for the 90 days, and L15's new code.**
 5. **`docs/SPEC.md`:** case 5, and a sentence on later closings under "A round as recorded".
-6. **`notes/plan-2.0.md`:** under 11j, within-rounding differences listed with both numbers. Under 11i, the whole size, and the preference warning's words.
+6. **`notes/plan-2.0.md`:** under 11j, within-rounding differences listed with both numbers. Under 11i, the whole size, the pool counted either way and the 90 days, and the preference warning's words.
 7. **`CLAUDE.md`** ("Where things stand") and **`reference/README.md`** ("Method").
 
 ## The fixtures
@@ -124,22 +182,29 @@ Every existing case's output is byte-identical (below).
 | `conversion-price-at-full-ratchet` | 16a | Series A at $1.167019, as full ratchet sets it ($2.1904762002) | within $0.0000005 of $2.1904759916 to $2.1904764087 | outside |
 | `conversion-price-to-the-cent` | 16a | Series A at $2.19 | within half a cent of the same | inside |
 | `later-closing` | 14a as a $6,000,000 round | Investor Z's $1,000,000 for 500,000, as if at $2.00 (403,726) | 403,726 | outside |
+| `pool-counted-on-whole-shares` | 14a as a $6,000,000 round | a 1,574,533 pool, 15% on the whole shares issued (1,574,534 in fractions) | 1,574,534 in fractions; 1,574,533 to 1,574,534 on whole shares | inside |
+| `later-closing-past-90-days` | 16a, two closings 106 days apart | Series A at $2.276339, the first closing's adjustment, the later closing's own effect not checked | within $0.0000005 of $2.2763390514 to $2.2763393278 | inside |
 | `later-closing-unplanned` | 14a | a correct later closing in a round priced on $5,000,000: the pool and the pre-money on $6,000,000 | pool 1,569,742 to 1,571,436; a price of $2.495 to $2.505 | outside |
 
-**The warnings:** each is a `recorded_differs`, one per fixture, except `later-closing-unplanned`'s two, the pool and the pre-money. 16a's two fixtures and `later-closing` also give a pre-money difference within rounding, from their six-place prices.
+**The warnings:** each is a `recorded_differs`, one per fixture, except two:
+- **`later-closing-unplanned`** gives two, the pool and the pre-money.
+- **`later-closing-past-90-days`** gives its conversion price's and a `later_closing_past_90_days`.
+
+Every fixture on 16a or on the $6,000,000 round also gives a pre-money difference within rounding, from its six-place price.
 
 **The bases:** 14a and 15 check clean. 16a gives two differences, both within rounding: Series A's $2.190476 against $2.1904762002, and the pre-money, $11,999,999.73 against $12,000,000.
 
-## The tests, both commits
+## The tests, all three commits
 
-`reference/tests/test_ledger_checks.py`, 21 tests:
+`reference/tests/test_ledger_checks.py`, 28 tests:
 - **The bases:** each ends on its locked case's table. 14a and 15 check clean, and 16a gives only its two within-rounding differences.
 - **The band on $5,000,000:** at "2.50", "2.5000" and "2.500000", a count at each end within rounding and one past it not. That's 1,996,007 to 2,004,008, 1,999,960 to 2,000,040, and 1,999,999 to 2,000,000. The price the words name is inside the band.
 - **A later closing:**
   - its shares are the round's series, and it changes no pool
   - each purchase is checked at its round's price and band
   - it's refused when its round isn't a recorded one
-- **The round on its whole size:** the seven tests above.
+- **The round on its whole size:** the second commit's seven tests.
+- **The pool counted on whole shares, and the 90 days:** the third commit's seven tests.
 - **The adjusted conversion price's steps:** in 16a's and Millrace's Series B, it rises across the band, the new-share count steps inside it, and no gap is near $0.0000005.
 - **A fixture's steps:** `set` adds an array's next item and leaves the base as it was. A step that changes nothing, or names what isn't there, is an error.
 - **Each fixture's own differences,** listed in the test. Its `about` says inside or outside to match.
@@ -154,40 +219,33 @@ Every existing case's output is byte-identical (below).
 
    I got:
    - **It wrote 88:** the 86 locked exit and round cases, ledger-04 and ledger-05.
-   - **Nothing outside ledger-05 changes:** `git diff --stat -- cases/` is empty for every other folder, after either commit.
+   - **Nothing outside ledger-05 changes:** `git diff --stat -- cases/` is empty for every other folder, after each commit.
    - **The second commit's run** changes, in ledger-05, only `later-closing` and the new `later-closing-unplanned`: each base's tables and the other eight fixtures' results are as the first commit left them.
+   - **The third commit's run** adds only `pool-counted-on-whole-shares` and `later-closing-past-90-days`: each base's tables and the other ten fixtures' results are as the second commit left them.
 2. **Run what CI runs:**
 
    ```bash
    pnpm install && pnpm typecheck && pnpm build && pnpm test && pnpm test:reference
    ```
 
-   I got, after the second commit:
+   I got, after the third commit:
    - 3,938 engine tests
    - 836 page tests
    - 2,115 fund tests, 13 skipped
    - 838 fund page tests
-   - the reference's 114 unit tests, 21 of them this step's, and 88 cases matching it: the 86 exit and round cases, ledger-04 and ledger-05
+   - the reference's 121 unit tests, 28 of them this step's, and 88 cases matching it: the 86 exit and round cases, ledger-04 and ledger-05
    - the fund reference's 125 unit tests, and its 41 cases
 3. **Re-derive ledger-05** from its derivation: each base's counts from its locked case's details, and each fixture's band from the amount and the price's written places. The later-closing fixtures show the round on its whole size and on its first closing alone.
 
 ## Assumptions, New (11g)
 
-- **L12, a later closing's check:** each purchase as its round's, at the round's price and band, in the same words, on the later closing's event.
-- **L12, what's recorded for a round in closings:** the pool the round sets, and each earlier series' conversion price as readjusted at its last closing.
-- **L12, every later closing counts,** whatever its date. The multiple-closings clause's 90 days aren't modeled.
-- **L14, where each comparison sits and their words** with a later closing in them.
+- **L12, an undated later closing** counts as within the 90 days.
+- **L14, how the whole-share pool is counted:** the target ÷ (1 − the target) × the other post-money shares, rounded down, never below the pool before; and its words.
+- **L15, `later_closing_past_90_days`:** its name, its subject (each earlier series the round adjusts) and its words.
 
 ## Open questions
 
-1. **A pool counted on whole shares.** R3 floors the target on the solved post-money, where the new shares count fractionally. A closing cap table often counts it on the whole shares issued, which can be a share less, as your $6,000,000 round's 1,574,533 is.
-   - **As L14 has it:** that's a difference beyond rounding.
-   - **The choice:** count the whole-share pool as within rounding too, or leave it.
-   - **Until you say:** as L14 has it.
-2. **Later closings more than 90 days on.** The multiple-closings clause readjusts the conversion price as if on the first date only for issuances within 90 days. Past that, a later closing is a new issuance, adjusted on its own.
-   - **Here:** every later closing counts in the round, whatever its date.
-   - **The choice:** count only those within 90 days of the round for the anti-dilution, or leave it.
-   - **Until you say:** every one counts.
+None outstanding. The second commit's two are answered by the third. The one thing to look at is `pool-counted-on-whole-shares` giving two within-rounding differences, not one (the third commit, above).
 
 ## Next
 
