@@ -1,0 +1,48 @@
+{
+  "base": "bases/edge-14a-pool-top-up.json",
+  "about": "Edge case 14a's Series A as a $6,000,000 round priced on its whole size, a $20,000,000 pre-money and a 15% pool: at \"2.476923\", Investor X's $5,000,000 buys 2,018,633 at the first closing, and the plan's new total is 2,074,534. Investor Z joins in a later closing on Aug 15, 2023, its $1,000,000 recorded as 500,000 shares, as if at $2.00, where at the round's price it buys 403,726. Outside the band: \"2.476923\" stands for $2.4769225 to $2.4769235, where $1,000,000 buys 403,726, rounded down, at both ends.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.series_a.price_per_share",
+      "value": "2.476923"
+    },
+    {
+      "op": "set",
+      "path": "events.series_a.purchases[0].shares",
+      "value": 2018633
+    },
+    {
+      "op": "set",
+      "path": "events.series_a.plan_shares_reserved",
+      "value": 2074534
+    },
+    {
+      "op": "set",
+      "path": "holders[4]",
+      "value": {
+        "id": "investor_z",
+        "name": "Investor Z",
+        "kind": "organization"
+      }
+    },
+    {
+      "op": "insert_after",
+      "event": "series_a",
+      "new": {
+        "id": "series_a_closing_2",
+        "date": "2023-08-15",
+        "type": "later_closing",
+        "round": "series_a",
+        "purchases": [
+          {
+            "lot": "pa-2",
+            "holder": "investor_z",
+            "amount": "1000000",
+            "shares": 500000
+          }
+        ]
+      }
+    }
+  ]
+}

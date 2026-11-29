@@ -1,0 +1,33 @@
+{
+  "base": "bases/edge-14a-pool-top-up.json",
+  "about": "Edge case 14a's Series A as it is, priced on $5,000,000 at $2.50, with Investor Z's $1,000,000 added in a later closing on Aug 15, 2023, at a correct 400,000 shares. Counting it, the round's 15% target makes the pool 1,570,588 and the price implies a $20,176,470.59 pre-money, against the 1,500,000 and $20,000,000 recorded. Outside the band: across \"2.50\"'s $2.495 to $2.505, the pool is 1,569,742 to 1,571,436, and the term sheet's pre-money works out to $2.476923, below it. On its first closing alone the round gives what's recorded, so the later closing is why.",
+  "change": [
+    {
+      "op": "set",
+      "path": "holders[4]",
+      "value": {
+        "id": "investor_z",
+        "name": "Investor Z",
+        "kind": "organization"
+      }
+    },
+    {
+      "op": "insert_after",
+      "event": "series_a",
+      "new": {
+        "id": "series_a_closing_2",
+        "date": "2023-08-15",
+        "type": "later_closing",
+        "round": "series_a",
+        "purchases": [
+          {
+            "lot": "pa-2",
+            "holder": "investor_z",
+            "amount": "1000000",
+            "shares": 400000
+          }
+        ]
+      }
+    }
+  ]
+}

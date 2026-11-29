@@ -1,0 +1,2211 @@
+{
+  "case": "ledger-05-checks",
+  "generated_by": "reference/generate.py",
+  "bases": {
+    "bases/edge-14a-pool-top-up.json": {
+      "locked_case": "edge-14a-pool-top-up",
+      "cap_tables": [
+        {
+          "after_event": "founding",
+          "date": "2022-01-10",
+          "movements": [
+            {
+              "lot": "cs-1",
+              "holder": "founder_a",
+              "security": "common",
+              "shares": 4500000,
+              "after": 4500000
+            },
+            {
+              "lot": "cs-2",
+              "holder": "founder_b",
+              "security": "common",
+              "shares": 1500000,
+              "after": 1500000
+            }
+          ],
+          "pool_change": 0,
+          "warnings": [],
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              }
+            ],
+            "seniority": [],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              }
+            ],
+            "unissued_pool": 0
+          }
+        },
+        {
+          "after_event": "option_pool",
+          "date": "2022-03-01",
+          "movements": [],
+          "pool_change": 1500000,
+          "warnings": [],
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              }
+            ],
+            "seniority": [],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              }
+            ],
+            "unissued_pool": 1500000
+          }
+        },
+        {
+          "after_event": "grants",
+          "date": "2022-03-01",
+          "movements": [
+            {
+              "lot": "opt-1",
+              "holder": "employee_c",
+              "security": "options_0.25",
+              "shares": 500000,
+              "after": 500000
+            }
+          ],
+          "pool_change": -500000,
+          "warnings": [],
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              }
+            ],
+            "seniority": [],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              }
+            ],
+            "unissued_pool": 1000000
+          }
+        },
+        {
+          "after_event": "series_a",
+          "date": "2023-06-30",
+          "movements": [
+            {
+              "lot": "pa-1",
+              "holder": "investor_x",
+              "security": "series_a",
+              "shares": 2000000,
+              "after": 2000000
+            }
+          ],
+          "pool_change": 500000,
+          "warnings": [],
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_x",
+                "name": "Investor X"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.5",
+                "conversion_price": "2.5",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              },
+              {
+                "holder": "investor_x",
+                "security": "series_a",
+                "shares": 2000000
+              }
+            ],
+            "unissued_pool": 1500000
+          }
+        }
+      ]
+    },
+    "bases/edge-15-safe-discount-beats-cap.json": {
+      "locked_case": "edge-15-safe-discount-beats-cap",
+      "cap_tables": [
+        {
+          "after_event": "founding",
+          "date": "2022-01-10",
+          "movements": [
+            {
+              "lot": "cs-1",
+              "holder": "founder_a",
+              "security": "common",
+              "shares": 4500000,
+              "after": 4500000
+            },
+            {
+              "lot": "cs-2",
+              "holder": "founder_b",
+              "security": "common",
+              "shares": 1500000,
+              "after": 1500000
+            }
+          ],
+          "pool_change": 0,
+          "warnings": [],
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              }
+            ],
+            "seniority": [],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              }
+            ],
+            "unissued_pool": 0
+          }
+        },
+        {
+          "after_event": "option_pool",
+          "date": "2022-03-01",
+          "movements": [],
+          "pool_change": 1500000,
+          "warnings": [],
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              }
+            ],
+            "seniority": [],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              }
+            ],
+            "unissued_pool": 1500000
+          }
+        },
+        {
+          "after_event": "grants",
+          "date": "2022-03-01",
+          "movements": [
+            {
+              "lot": "opt-1",
+              "holder": "employee_c",
+              "security": "options_0.25",
+              "shares": 500000,
+              "after": 500000
+            }
+          ],
+          "pool_change": -500000,
+          "warnings": [],
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              }
+            ],
+            "seniority": [],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              }
+            ],
+            "unissued_pool": 1000000
+          }
+        },
+        {
+          "after_event": "safe",
+          "date": "2022-09-01",
+          "movements": [
+            {
+              "safe": "safe_s",
+              "holder": "investor_s",
+              "amount": "600000",
+              "after": "600000"
+            }
+          ],
+          "pool_change": 0,
+          "warnings": [],
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_s",
+                "name": "Investor S"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              }
+            ],
+            "seniority": [],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              }
+            ],
+            "unissued_pool": 1000000,
+            "unconverted_safes": [
+              {
+                "id": "safe_s",
+                "holder": "investor_s",
+                "purchase_amount": "600000",
+                "post_money_cap": "18000000",
+                "discount": "0.2"
+              }
+            ]
+          }
+        },
+        {
+          "after_event": "series_a",
+          "date": "2023-06-30",
+          "movements": [
+            {
+              "lot": "pa-1",
+              "holder": "investor_x",
+              "security": "series_a",
+              "shares": 2000000,
+              "after": 2000000
+            },
+            {
+              "safe": "safe_s",
+              "holder": "investor_s",
+              "amount": "-600000",
+              "after": "0"
+            },
+            {
+              "lot": "pa-2",
+              "holder": "investor_s",
+              "security": "series_a_safes",
+              "shares": 300000,
+              "after": 300000
+            }
+          ],
+          "pool_change": 200000,
+          "warnings": [],
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_s",
+                "name": "Investor S"
+              },
+              {
+                "id": "investor_x",
+                "name": "Investor X"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.5",
+                "conversion_price": "2.5",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "series_a_safes",
+                "name": "Series A Preferred (from SAFEs)",
+                "kind": "preferred",
+                "original_issue_price": "2",
+                "conversion_price": "2",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a",
+                "series_a_safes"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              },
+              {
+                "holder": "investor_x",
+                "security": "series_a",
+                "shares": 2000000
+              },
+              {
+                "holder": "investor_s",
+                "security": "series_a_safes",
+                "shares": 300000
+              }
+            ],
+            "unissued_pool": 1200000
+          }
+        }
+      ]
+    },
+    "bases/edge-16a-broad-based.json": {
+      "locked_case": "edge-16a-broad-based",
+      "price_places": 6,
+      "cap_tables": [
+        {
+          "after_event": "founding",
+          "date": "2022-01-10",
+          "movements": [
+            {
+              "lot": "cs-1",
+              "holder": "founder_a",
+              "security": "common",
+              "shares": 4500000,
+              "after": 4500000
+            },
+            {
+              "lot": "cs-2",
+              "holder": "founder_b",
+              "security": "common",
+              "shares": 1500000,
+              "after": 1500000
+            }
+          ],
+          "pool_change": 0,
+          "warnings": [],
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              }
+            ],
+            "seniority": [],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              }
+            ],
+            "unissued_pool": 0
+          }
+        },
+        {
+          "after_event": "option_pool",
+          "date": "2022-03-01",
+          "movements": [],
+          "pool_change": 1500000,
+          "warnings": [],
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              }
+            ],
+            "seniority": [],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              }
+            ],
+            "unissued_pool": 1500000
+          }
+        },
+        {
+          "after_event": "grants",
+          "date": "2022-03-01",
+          "movements": [
+            {
+              "lot": "opt-1",
+              "holder": "employee_c",
+              "security": "options_0.25",
+              "shares": 500000,
+              "after": 500000
+            }
+          ],
+          "pool_change": -500000,
+          "warnings": [],
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              }
+            ],
+            "seniority": [],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              }
+            ],
+            "unissued_pool": 1000000
+          }
+        },
+        {
+          "after_event": "series_a",
+          "date": "2023-06-30",
+          "movements": [
+            {
+              "lot": "pa-1",
+              "holder": "investor_x",
+              "security": "series_a",
+              "shares": 2000000,
+              "after": 2000000
+            }
+          ],
+          "pool_change": 500000,
+          "warnings": [],
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_x",
+                "name": "Investor X"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.5",
+                "conversion_price": "2.5",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "broad_based",
+                "anti_dilution_a": "outstanding_common_options_preferred"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              },
+              {
+                "holder": "investor_x",
+                "security": "series_a",
+                "shares": 2000000
+              }
+            ],
+            "unissued_pool": 1500000
+          }
+        },
+        {
+          "after_event": "series_b",
+          "date": "2025-03-31",
+          "movements": [
+            {
+              "lot": "pb-1",
+              "holder": "investor_y",
+              "security": "series_b",
+              "shares": 2570652,
+              "after": 2570652
+            }
+          ],
+          "pool_change": 0,
+          "warnings": [
+            {
+              "code": "recorded_differs",
+              "event": "series_b",
+              "subject": "series_a",
+              "text": "Series A Preferred's conversion price is recorded as $2.190476 after this round. At $1.167019, its broad-based weighted average anti-dilution lowers it from $2.50 to $2.1904762002, within the rounding of $2.190476. If the papers state it more exactly, record that.",
+              "within_rounding": true
+            },
+            {
+              "code": "recorded_differs",
+              "event": "series_b",
+              "subject": "series_b",
+              "text": "This round's price, $1.167019, implies a $11,999,999.73 pre-money valuation, against the term sheet's $12,000,000. The term sheet's pre-money works out to $1.1670190275 a share, within the rounding of $1.167019. If the purchase agreement states its price more exactly, record that.",
+              "within_rounding": true
+            }
+          ],
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_x",
+                "name": "Investor X"
+              },
+              {
+                "id": "investor_y",
+                "name": "Investor Y"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.5",
+                "conversion_price": "2.190476",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "broad_based",
+                "anti_dilution_a": "outstanding_common_options_preferred"
+              },
+              {
+                "id": "series_b",
+                "name": "Series B Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.167019",
+                "conversion_price": "1.167019",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "series_b"
+              ],
+              [
+                "series_a"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              },
+              {
+                "holder": "investor_x",
+                "security": "series_a",
+                "shares": 2000000
+              },
+              {
+                "holder": "investor_y",
+                "security": "series_b",
+                "shares": 2570652
+              }
+            ],
+            "unissued_pool": 1500000
+          }
+        }
+      ]
+    }
+  },
+  "fixtures": {
+    "a-thousand-over-at-four-places.json": {
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "series_a",
+          "subject": "pa-1",
+          "text": "Investor X's purchase is recorded as 2,001,000 shares. At $2.5000, its $5,000,000 usually buys 2,000,000, rounded down. If the papers give a different price or amount, record those."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "series_a",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_x",
+                "name": "Investor X"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.5",
+                "conversion_price": "2.5",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              },
+              {
+                "holder": "investor_x",
+                "security": "series_a",
+                "shares": 2001000
+              }
+            ],
+            "unissued_pool": 1500000
+          }
+        }
+      ]
+    },
+    "a-thousand-over-at-the-cent.json": {
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "series_a",
+          "subject": "pa-1",
+          "text": "Investor X's purchase is recorded as 2,001,000 shares. At $2.50, its $5,000,000 usually buys 2,000,000, rounded down; at a price within half a cent of $2.50, such as $2.49875, it buys 2,001,000. If the purchase agreement states its price more exactly, record that.",
+          "within_rounding": true
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "series_a",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_x",
+                "name": "Investor X"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.5",
+                "conversion_price": "2.5",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              },
+              {
+                "holder": "investor_x",
+                "security": "series_a",
+                "shares": 2001000
+              }
+            ],
+            "unissued_pool": 1500000
+          }
+        }
+      ]
+    },
+    "conversion-price-at-full-ratchet.json": {
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "series_b",
+          "subject": "series_a",
+          "text": "Series A Preferred's conversion price is recorded as $1.167019 after this round. At $1.167019, its broad-based weighted average anti-dilution usually lowers it from $2.50 to $2.190476. If the papers give a different price, record it."
+        },
+        {
+          "code": "recorded_differs",
+          "event": "series_b",
+          "subject": "series_b",
+          "text": "This round's price, $1.167019, implies a $11,999,999.73 pre-money valuation, against the term sheet's $12,000,000. The term sheet's pre-money works out to $1.1670190275 a share, within the rounding of $1.167019. If the purchase agreement states its price more exactly, record that.",
+          "within_rounding": true
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "series_b",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_x",
+                "name": "Investor X"
+              },
+              {
+                "id": "investor_y",
+                "name": "Investor Y"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.5",
+                "conversion_price": "1.167019",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "broad_based",
+                "anti_dilution_a": "outstanding_common_options_preferred"
+              },
+              {
+                "id": "series_b",
+                "name": "Series B Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.167019",
+                "conversion_price": "1.167019",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "series_b"
+              ],
+              [
+                "series_a"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              },
+              {
+                "holder": "investor_x",
+                "security": "series_a",
+                "shares": 2000000
+              },
+              {
+                "holder": "investor_y",
+                "security": "series_b",
+                "shares": 2570652
+              }
+            ],
+            "unissued_pool": 1500000
+          }
+        }
+      ]
+    },
+    "conversion-price-to-the-cent.json": {
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "series_b",
+          "subject": "series_a",
+          "text": "Series A Preferred's conversion price is recorded as $2.19 after this round. At $1.167019, its broad-based weighted average anti-dilution lowers it from $2.50 to $2.1904762002, within the rounding of $2.19. If the papers state it more exactly, record that.",
+          "within_rounding": true
+        },
+        {
+          "code": "recorded_differs",
+          "event": "series_b",
+          "subject": "series_b",
+          "text": "This round's price, $1.167019, implies a $11,999,999.73 pre-money valuation, against the term sheet's $12,000,000. The term sheet's pre-money works out to $1.1670190275 a share, within the rounding of $1.167019. If the purchase agreement states its price more exactly, record that.",
+          "within_rounding": true
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "series_b",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_x",
+                "name": "Investor X"
+              },
+              {
+                "id": "investor_y",
+                "name": "Investor Y"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.5",
+                "conversion_price": "2.19",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "broad_based",
+                "anti_dilution_a": "outstanding_common_options_preferred"
+              },
+              {
+                "id": "series_b",
+                "name": "Series B Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.167019",
+                "conversion_price": "1.167019",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "series_b"
+              ],
+              [
+                "series_a"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              },
+              {
+                "holder": "investor_x",
+                "security": "series_a",
+                "shares": 2000000
+              },
+              {
+                "holder": "investor_y",
+                "security": "series_b",
+                "shares": 2570652
+              }
+            ],
+            "unissued_pool": 1500000
+          }
+        }
+      ]
+    },
+    "later-closing-past-90-days.json": {
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "series_b_closing_2",
+          "subject": "series_a",
+          "text": "Series A Preferred's conversion price is recorded as $2.276339 after the Series B Preferred round. At $1.167019, on its first closing, the only one within 90 days, its broad-based weighted average anti-dilution lowers it from $2.50 to $2.2763391353, within the rounding of $2.276339. If the papers state it more exactly, record that.",
+          "within_rounding": true
+        },
+        {
+          "code": "later_closing_past_90_days",
+          "event": "series_b_closing_2",
+          "subject": "series_a",
+          "text": "This closing, on Jul 15, 2025, is more than 90 days after the Series B Preferred round's first, on Mar 31, 2025. A multiple-closings clause usually counts only the closings within 90 days of the first as one issuance, so this one can lower Series A Preferred's conversion price again, on its own, under its broad-based weighted average anti-dilution. That isn't worked out here, so its effect on Series A Preferred's conversion price isn't checked: the price shown after it is the one recorded on the round."
+        },
+        {
+          "code": "recorded_differs",
+          "event": "series_b_closing_2",
+          "subject": "series_b",
+          "text": "The Series B Preferred round's price, $1.167019, implies a $11,999,999.73 pre-money valuation, counting its later closing's $1,000,000, against the term sheet's $12,000,000. The term sheet's pre-money works out to $1.1670190275 a share, within the rounding of $1.167019. If the purchase agreement states its price more exactly, record that.",
+          "within_rounding": true
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "series_b_closing_2",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_x",
+                "name": "Investor X"
+              },
+              {
+                "id": "investor_y",
+                "name": "Investor Y"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.5",
+                "conversion_price": "2.276339",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "broad_based",
+                "anti_dilution_a": "outstanding_common_options_preferred"
+              },
+              {
+                "id": "series_b",
+                "name": "Series B Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.167019",
+                "conversion_price": "1.167019",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "series_b"
+              ],
+              [
+                "series_a"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              },
+              {
+                "holder": "investor_x",
+                "security": "series_a",
+                "shares": 2000000
+              },
+              {
+                "holder": "investor_y",
+                "security": "series_b",
+                "shares": 2570652
+              }
+            ],
+            "unissued_pool": 1500000
+          }
+        }
+      ]
+    },
+    "later-closing-unplanned.json": {
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "series_a_closing_2",
+          "subject": "pool",
+          "text": "The unissued pool after the Series A Preferred round is recorded as 1,500,000 shares. At $2.50, its 15% target, counting its later closing's $1,000,000, usually makes it 1,570,588, rounded down. On its first closing alone, the target makes it 1,500,000: the later closing is why. A round's pool target usually counts every closing. If the papers give a different target or total, record those."
+        },
+        {
+          "code": "recorded_differs",
+          "event": "series_a_closing_2",
+          "subject": "series_a",
+          "text": "The Series A Preferred round's price, $2.50, implies a $20,176,470.59 pre-money valuation, counting its later closing's $1,000,000, against the term sheet's $20,000,000. The term sheet's pre-money works out to $2.476923 a share. On its first closing alone, the price implies $20,000,000: the later closing is why. A term sheet's pre-money usually prices every closing. If the papers give a different price or pre-money, record those."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "series_a_closing_2",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_x",
+                "name": "Investor X"
+              },
+              {
+                "id": "investor_z",
+                "name": "Investor Z"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.5",
+                "conversion_price": "2.5",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              },
+              {
+                "holder": "investor_x",
+                "security": "series_a",
+                "shares": 2000000
+              },
+              {
+                "holder": "investor_z",
+                "security": "series_a",
+                "shares": 400000
+              }
+            ],
+            "unissued_pool": 1500000
+          }
+        }
+      ]
+    },
+    "later-closing.json": {
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "series_a_closing_2",
+          "subject": "pa-2",
+          "text": "Investor Z's purchase is recorded as 500,000 shares. At $2.476923, its $1,000,000 usually buys 403,726, rounded down. If the papers give a different price or amount, record those."
+        },
+        {
+          "code": "recorded_differs",
+          "event": "series_a_closing_2",
+          "subject": "series_a",
+          "text": "The Series A Preferred round's price, $2.476923, implies a $19,999,999.41 pre-money valuation, counting its later closing's $1,000,000, against the term sheet's $20,000,000. The term sheet's pre-money works out to $2.4769230769 a share, within the rounding of $2.476923. If the purchase agreement states its price more exactly, record that.",
+          "within_rounding": true
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "series_a_closing_2",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_x",
+                "name": "Investor X"
+              },
+              {
+                "id": "investor_z",
+                "name": "Investor Z"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.476923",
+                "conversion_price": "2.476923",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              },
+              {
+                "holder": "investor_x",
+                "security": "series_a",
+                "shares": 2018633
+              },
+              {
+                "holder": "investor_z",
+                "security": "series_a",
+                "shares": 500000
+              }
+            ],
+            "unissued_pool": 1574534
+          }
+        }
+      ]
+    },
+    "one-share-over-at-six-places.json": {
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "series_a",
+          "subject": "pa-1",
+          "text": "Investor X's purchase is recorded as 2,000,001 shares. At $2.500000, its $5,000,000 usually buys 2,000,000, rounded down. If the papers give a different price or amount, record those."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "series_a",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_x",
+                "name": "Investor X"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.5",
+                "conversion_price": "2.5",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              },
+              {
+                "holder": "investor_x",
+                "security": "series_a",
+                "shares": 2000001
+              }
+            ],
+            "unissued_pool": 1500000
+          }
+        }
+      ]
+    },
+    "one-share-under-at-six-places.json": {
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "series_a",
+          "subject": "pa-1",
+          "text": "Investor X's purchase is recorded as 1,999,999 shares. At $2.500000, its $5,000,000 usually buys 2,000,000, rounded down; at a price within $0.0000005 of $2.500000, such as $2.5000005, it buys 1,999,999. If the purchase agreement states its price more exactly, record that.",
+          "within_rounding": true
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "series_a",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_x",
+                "name": "Investor X"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.5",
+                "conversion_price": "2.5",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              },
+              {
+                "holder": "investor_x",
+                "security": "series_a",
+                "shares": 1999999
+              }
+            ],
+            "unissued_pool": 1500000
+          }
+        }
+      ]
+    },
+    "pool-counted-on-whole-shares.json": {
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "series_a_closing_2",
+          "subject": "pool",
+          "text": "The unissued pool after the Series A Preferred round is recorded as 1,574,533 shares. At $2.476923, its 15% target, counting its later closing's $1,000,000, usually makes it 1,574,534, rounded down; counted on the whole shares issued, 8,922,359 besides the pool, as a closing cap table often counts it, it makes it 1,574,533. The round is worked out with its new shares in fractions of a share, so either count is rounding. If the papers count it another way, record what they give.",
+          "within_rounding": true
+        },
+        {
+          "code": "recorded_differs",
+          "event": "series_a_closing_2",
+          "subject": "series_a",
+          "text": "The Series A Preferred round's price, $2.476923, implies a $19,999,999.41 pre-money valuation, counting its later closing's $1,000,000, against the term sheet's $20,000,000. The term sheet's pre-money works out to $2.4769230769 a share, within the rounding of $2.476923. If the purchase agreement states its price more exactly, record that.",
+          "within_rounding": true
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "series_a_closing_2",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_x",
+                "name": "Investor X"
+              },
+              {
+                "id": "investor_z",
+                "name": "Investor Z"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.476923",
+                "conversion_price": "2.476923",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              },
+              {
+                "holder": "investor_x",
+                "security": "series_a",
+                "shares": 2018633
+              },
+              {
+                "holder": "investor_z",
+                "security": "series_a",
+                "shares": 403726
+              }
+            ],
+            "unissued_pool": 1574533
+          }
+        }
+      ]
+    },
+    "pool-short-of-its-target.json": {
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "series_a",
+          "subject": "pool",
+          "text": "The unissued pool after this round is recorded as 1,425,000 shares. At $2.50, its 15% target usually makes it 1,500,000, rounded down. If the papers give a different target or total, record those."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "series_a",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_x",
+                "name": "Investor X"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.5",
+                "conversion_price": "2.5",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              },
+              {
+                "holder": "investor_x",
+                "security": "series_a",
+                "shares": 2000000
+              }
+            ],
+            "unissued_pool": 1425000
+          }
+        }
+      ]
+    },
+    "safe-at-the-round-price.json": {
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "series_a",
+          "subject": "pa-2",
+          "text": "Investor S's SAFE is recorded as converting into 240,000 Series A Preferred (from SAFEs). At $2.50 it converts at its discount price, $2.00, the lower of its cap price and its discount price, and its $600,000 usually gives 300,000, rounded down. If the papers give a different price or amount, record those."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "series_a",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "founder_a",
+                "name": "Founder A"
+              },
+              {
+                "id": "founder_b",
+                "name": "Founder B"
+              },
+              {
+                "id": "employee_c",
+                "name": "Employee C"
+              },
+              {
+                "id": "investor_s",
+                "name": "Investor S"
+              },
+              {
+                "id": "investor_x",
+                "name": "Investor X"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.25",
+                "name": "Options ($0.25 strike)",
+                "kind": "option",
+                "strike": "0.25"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.5",
+                "conversion_price": "2.5",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "series_a_safes",
+                "name": "Series A Preferred (from SAFEs)",
+                "kind": "preferred",
+                "original_issue_price": "2",
+                "conversion_price": "2",
+                "preference_multiple": "1",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "series_a",
+                "series_a_safes"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "founder_a",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "founder_b",
+                "security": "common",
+                "shares": 1500000
+              },
+              {
+                "holder": "employee_c",
+                "security": "options_0.25",
+                "shares": 500000
+              },
+              {
+                "holder": "investor_x",
+                "security": "series_a",
+                "shares": 2000000
+              },
+              {
+                "holder": "investor_s",
+                "security": "series_a_safes",
+                "shares": 240000
+              }
+            ],
+            "unissued_pool": 1200000
+          }
+        }
+      ]
+    }
+  }
+}

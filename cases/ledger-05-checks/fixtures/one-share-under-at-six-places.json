@@ -1,0 +1,16 @@
+{
+  "base": "bases/edge-14a-pool-top-up.json",
+  "about": "The Series A's price is written \"2.500000\", and Investor X's purchase is recorded as 1,999,999 shares, one under the 2,000,000 its $5,000,000 buys at $2.50. Inside the band: \"2.500000\" stands for $2.4999995 to $2.5000005, where $5,000,000 buys 1,999,999 to 2,000,000, rounded down.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.series_a.price_per_share",
+      "value": "2.500000"
+    },
+    {
+      "op": "set",
+      "path": "events.series_a.purchases[0].shares",
+      "value": 1999999
+    }
+  ]
+}

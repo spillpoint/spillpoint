@@ -1,0 +1,11 @@
+{
+  "base": "bases/edge-14a-pool-top-up.json",
+  "about": "Investor X's purchase is recorded as 2,001,000 shares, a thousand over the 2,000,000 its $5,000,000 buys at $2.50, the price written \"2.50\". Inside the band: \"2.50\" stands for $2.495 to $2.505, half a cent either way, where $5,000,000 buys 1,996,007 to 2,004,008, rounded down.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.series_a.purchases[0].shares",
+      "value": 2001000
+    }
+  ]
+}

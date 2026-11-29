@@ -1,0 +1,11 @@
+{
+  "base": "bases/edge-15-safe-discount-beats-cap.json",
+  "about": "Investor S's SAFE is recorded as converting into 240,000 Series A Preferred (from SAFEs), its $600,000 at the round's $2.50 in place of its $2.00 discount price, which gives 300,000; its series stays as edge case 15 has it. Outside the band: written \"2.50\", the price stands for $2.495 to $2.505, where its discount price is $1.996 to $2.004 and it gets 299,401 to 300,601 shares.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.series_a.conversions[0].shares",
+      "value": 240000
+    }
+  ]
+}

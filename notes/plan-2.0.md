@@ -358,10 +358,14 @@ Each is one branch and one PR, a review note, then a stop. **The SAFE view comes
   - every warning's words avoid "must", "invalid", "illegal" and "you should"
   - `api.test.ts` and `stable-names.test.ts` pin the new names, and the engine README gets a section
 - **11i, the recorded round and its check:** `recorded_round` and `later_closing`, and the check, on 11b's round at a stated price. Tests: every `ledger-04` and `ledger-05` result, exactly.
+  - **the round on its whole size,** its later closings' purchases in, its own comparisons on its last closing (L12, L14; Jordan, 11g review)
+  - **a recorded pool within rounding counted either way,** and **the 90 days** for an earlier series' conversion price, with `later_closing_past_90_days` (L12, L14, L15; Jordan, 11g review)
+  - **`conversion_preference_above_price`'s words** when a conversion's shares are wrong too: they say the shares "were issued at" the price by its terms, which a record at another count wasn't (Jordan, 11g review)
 - **11j, the file and the Ledger tab:**
   - version 8, opening every earlier version (section 4)
   - every event dated, and the new events under "Add an event"
   - the "Worth checking" list
+    - **within-rounding differences are listed with the others,** each with both numbers, not collapsed or hidden (Jordan, 11g)
   - the papers each event comes from (answer 3)
   - the privacy test covers the new fields: nothing leaves the page, nothing goes in a URL
 - **11k, guided setup:** "Start from your company's papers", its eight steps and their checks. An acceptance test enters Quillfern's papers step by step and gets `ledger-01`'s tables and warnings.

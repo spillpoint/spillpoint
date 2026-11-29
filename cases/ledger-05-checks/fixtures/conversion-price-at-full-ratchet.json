@@ -1,0 +1,11 @@
+{
+  "base": "bases/edge-16a-broad-based.json",
+  "about": "Series A's conversion price after the Series B is recorded as $1.167019, the Series B's price, as a full ratchet would make it, where its broad-based weighted average lowers it to $2.1904762002. Outside the band: \"1.167019\" stands for $1.1670185 to $1.1670195, where broad-based gives $2.1904759916 to $2.1904764087, and $1.167019 is more than a dollar below them.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.series_b.conversion_prices.series_a",
+      "value": "1.167019"
+    }
+  ]
+}

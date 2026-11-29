@@ -1,0 +1,11 @@
+{
+  "base": "bases/edge-16a-broad-based.json",
+  "about": "Series A's conversion price after the Series B is recorded as $2.19, to the cent, where its broad-based weighted average lowers it to $2.1904762002. Inside the band: a price written \"2.19\" stands for $2.185 to $2.195, half a cent either way, and across the band of the round's \"1.167019\", $1.1670185 to $1.1670195, broad-based gives $2.1904759916 to $2.1904764087, inside it.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.series_b.conversion_prices.series_a",
+      "value": "2.19"
+    }
+  ]
+}
