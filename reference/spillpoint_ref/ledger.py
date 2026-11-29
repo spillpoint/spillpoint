@@ -1,26 +1,31 @@
 """A company's ledger (ASSUMPTIONS L1-L22): its papers as dated events, and the cap table after each one.
 
 The reference for the ledger, from 11f. It reads the events a company records issuing, granting and pricing from:
-`issue`, `plan_increase`, `grant_options`, `safes`, `notes` and `recorded_round`. The events between rounds that move
-lots (exercises, cancellations, repricings, repurchases, transfers, splits) aren't read yet. The ledger cases that use
-them are worked by hand (C21).
+`issue`, `plan_increase`, `grant_options`, `safes`, `notes`, `recorded_round` and, from 11g, `later_closing`. The events
+between rounds that move lots (exercises, cancellations, repricings, repurchases, transfers, splits) aren't read yet.
+The ledger cases that use them are worked by hand (C21).
 
 After each event it gives the cap table, what the event moved, lot by lot (L22), and what's worth checking (L15).
 A recorded round's table is built from what's entered (L13), and the round is then worked out at its stated price by
 the round rules (R32) and compared with it (L14): `check_recorded_round`, a function of the table before the round and
-the recorded round alone.
+the recorded round alone. A later closing's purchases are checked the same way, at the round's price (L12).
+
+A fixture case (C21) is a base ledger and a change, steps made in turn to it (`apply_change`); `run_fixture_case`
+works out each base and each fixture (11g).
 """
 
 import datetime
+import json
 import math
 from fractions import Fraction
+from pathlib import Path
 
 from .model import CapTable, note_from_json, safe_from_json, security_from_json
 from .num import decimal, exact, parse
 from .rounds import ev_priced_round, option_security_id
 from .num import strike_name
 
-READ = ("issue", "plan_increase", "grant_options", "safes", "notes", "recorded_round")
+READ = ("issue", "plan_increase", "grant_options", "safes", "notes", "recorded_round", "later_closing")
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 RULES = {"broad_based": "broad-based weighted average", "narrow_based": "narrow-based weighted average", "full_ratchet": "full ratchet"}
 
@@ -91,11 +96,13 @@ def half_unit_text(text):
 
 def such_as(amount, shares, lo, hi):
     """A price in the band that gives these shares for this amount, written with the fewest places: the prices that do are
-    above amount ÷ (shares + 1) and up to amount ÷ shares."""
-    top, bottom = amount / shares, amount / (shares + 1)
+    above amount ÷ (shares + 1) and up to amount ÷ shares, and the band's are lo to hi, both ends included. It's the
+    highest price with that many places in both, so at "2.500000" 1,999,999 shares for $5,000,000 give $2.5000005, the
+    band's high end, where amount ÷ shares, $2.50000125, is outside the band (11g)."""
+    top, bottom = min(amount / shares, hi), max(amount / (shares + 1), lo)
     for places in range(2, 13):
         q = Fraction(math.floor(top * 10**places), 10**places)
-        if q > bottom and lo <= q <= hi:
+        if q > amount / (shares + 1) and q >= bottom:
             return q
     return None
 
@@ -163,8 +170,15 @@ def check_recorded_round(before, ev, holders, recorded_pool_after):
       falling;
     - an adjusted conversion price, CP2, rises with the price, by the same formula.
     Each count is the floor of a quantity continuous in the price (a lower of two continuous prices is continuous), so
-    the floor takes every whole value between its ends. A price written to some places is compared with the price
-    worked out, at its own rounding as well: within half a unit in its own last place of a price the band allows.
+    the floor takes every whole value between its ends. A count that rests on another whole count steps with it, as the
+    pool's top-up does with the new shares, by at most a share at a time while the target is under half, so it does too.
+    A price written to some places is compared with the price worked out, at its own rounding as well: within half a
+    unit in its own last place of a price the band allows. CP2 isn't continuous: it steps wherever C, the whole new
+    shares, does, each share fewer raising it by about A × (CP1 − the price) ÷ (A + C)². It still rises with the price,
+    and its steps, about 9 × 10⁻⁸ in edge case 16a's Series B and 2 × 10⁻⁸ in Millrace's, are far inside half a unit in
+    the sixth place, $0.0000005. The gaps they leave are narrower than a whole unit, so a price within half a unit of the
+    range between the ends' prices is within half a unit of some price the band gives, and checking the ends is enough
+    (11g).
     The pre-money the price implies is compared through the price the term sheet's pre-money solves to: within
     rounding when that price is in the band.
     """
@@ -186,18 +200,7 @@ def check_recorded_round(before, ev, holders, recorded_pool_after):
         warnings.append(w)
 
     # Each purchase's shares: its amount ÷ the price, rounded down (R3).
-    for b in ev["purchases"]:
-        amount, rec = parse(b["amount"]), int(b["shares"])
-        worked = math.floor(amount / price)
-        if rec == worked:
-            continue
-        head = f"{name(b['holder'])}'s purchase is recorded as {count(rec)} shares. At {as_written(p_text)}, its {dollars(amount)} usually buys {count(worked)}, rounded down"
-        if math.floor(amount / hi) <= rec <= math.floor(amount / lo):
-            q = such_as(amount, rec, lo, hi)
-            warn("recorded_differs", b["lot"], head + f"; at a price within {half_text} of {as_written(p_text)}, such as ${exact(q)}, it buys {count(rec)}. "
-                 "If the purchase agreement states its price more exactly, record that.", within=True)
-        else:
-            warn("recorded_differs", b["lot"], head + ". If the papers give a different price or amount, record those.")
+    warnings += check_purchases(ev, p_text, holders)
 
     # Each conversion's price and shares (R4, R23, R24), and the series it goes into.
     worked_conv = {c["safe"]: c for c in at_p.get("safe_conversions", [])} | {c["note"]: c for c in at_p.get("note_conversions", [])}
@@ -318,6 +321,32 @@ def check_recorded_round(before, ev, holders, recorded_pool_after):
     return warnings
 
 
+def check_purchases(ev, p_text, holders):
+    """Each purchase in a round or a later closing against its amount at the round's stated price (R3, L12, L14): the
+    amount ÷ the price, rounded down. A recorded count is within rounding when some price in the band gives it: it falls
+    as the price rises, so the counts the band allows are those from the amount ÷ its high end to the amount ÷ its low
+    end, each rounded down. Returns warnings."""
+    price = parse(p_text)
+    lo, hi, _ = band(p_text)
+    half_text = half_unit_text(p_text)
+    out = []
+    for b in ev["purchases"]:
+        amount, rec = parse(b["amount"]), int(b["shares"])
+        worked = math.floor(amount / price)
+        if rec == worked:
+            continue
+        head = f"{holders[b['holder']]}'s purchase is recorded as {count(rec)} shares. At {as_written(p_text)}, its {dollars(amount)} usually buys {count(worked)}, rounded down"
+        within = math.floor(amount / hi) <= rec <= math.floor(amount / lo)
+        if within:
+            q = such_as(amount, rec, lo, hi)
+            text = (head + f"; at a price within {half_text} of {as_written(p_text)}, such as ${exact(q)}, it buys {count(rec)}. "
+                    "If the purchase agreement states its price more exactly, record that.")
+        else:
+            text = head + ". If the papers give a different price or amount, record those."
+        out.append({"code": "recorded_differs", "event": ev["id"], "subject": b["lot"], "text": text} | ({"within_rounding": True} if within else {}))
+    return out
+
+
 def _series_name(before, ev, c):
     s = c["series"]
     if isinstance(s, dict):
@@ -359,6 +388,7 @@ def build_ledger(inputs):
     for hid, nm in holders.items():
         ct.add_holder(hid, nm)
     lots = {}
+    recorded = {}
     reserved, used = Fraction(0), Fraction(0)
     over, named_no = {}, set()
     last_date = None
@@ -475,9 +505,19 @@ def build_ledger(inputs):
             ct.seniority = [list(tier) + ([x for x in own_series if x not in listed] if s["id"] in tier else []) for tier in ev["seniority"]]
             ct.unissued_pool = int(max(reserved - used, 0))
             warnings += check_recorded_round(before, ev, holders, ct.unissued_pool)
+            recorded[ev["id"]] = ev
             for f in ct.safes:
                 warnings.append({"code": "not_converted_in_round", "event": ev["id"], "subject": f["id"],
                                  "text": f"{holders[f['holder']]}'s SAFE is still outstanding after this round. A priced round usually converts SAFEs. If it converted here, record its shares."})
+        elif t == "later_closing":
+            # L12: more of a recorded round's series, at its price. Nothing else: no conversion, pool change or conversion
+            # price change. Each purchase is checked as the round's are, at the round's stated price and its band (L14).
+            rnd = recorded.get(ev["round"])
+            if rnd is None:
+                raise ValueError(f"event {ev['id']}: {ev['round']} isn't a recorded round (L12)")
+            for k, b in enumerate(ev["purchases"]):
+                new_lot(b.get("lot") or _default_lot(ev, b["holder"], k), b["holder"], rnd["series"]["id"], int(parse(b["shares"])))
+            warnings += check_purchases(ev, rnd["price_per_share"], holders)
         ct.unissued_pool = int(max(reserved - used, 0))
         ct.validate()
 
@@ -516,6 +556,108 @@ def build_ledger(inputs):
 def _default_lot(ev, holder, k):
     """L3: a lot with no id given is the event's and the holder's."""
     return f"{ev['id']}:{holder}"
+
+
+# ---------- fixture cases (C21) ----------
+
+def _steps(path):
+    """A fixture's path, such as `events.seed.purchases[0].shares`, as keys and indexes: an event is named by its id."""
+    out = []
+    for part in path.split("."):
+        name, _, rest = part.partition("[")
+        out.append(name)
+        while rest:
+            idx, _, rest = rest.partition("]")
+            out.append(int(idx))
+            rest = rest.lstrip("[")
+    return out
+
+
+def _walk(ledger, keys):
+    """The container a path's last key is in, and that key. `events.<id>` names the event with that id."""
+    node = ledger
+    keys = list(keys)
+    if keys and keys[0] == "events" and len(keys) > 1 and isinstance(keys[1], str):
+        found = [e for e in ledger["events"] if e["id"] == keys[1]]
+        if not found:
+            raise ValueError(f"fixture: no event {keys[1]} in the base")
+        node, keys = found[0], keys[2:]
+    for k in keys[:-1]:
+        try:
+            node = node[k]
+        except (KeyError, IndexError, TypeError):
+            raise ValueError(f"fixture: {k} isn't there")
+    return node, keys[-1]
+
+
+def _event_index(ledger, eid):
+    for i, e in enumerate(ledger["events"]):
+        if e["id"] == eid:
+            return i
+    raise ValueError(f"fixture: no event {eid} in the base")
+
+
+def apply_change(ledger, change):
+    """A fixture's change, each step made in turn to a copy of its base's ledger (C21). A step that changes nothing, or
+    names what isn't there, is an error, so a fixture can't drift from its base."""
+    out = json.loads(json.dumps(ledger))
+    for step in change:
+        op = step["op"]
+        if op == "set":
+            node, k = _walk(out, _steps(step["path"]))
+            there = k < len(node) if isinstance(node, list) else k in node
+            if isinstance(node, list) and k > len(node):
+                raise ValueError(f"fixture: {step['path']} is neither there nor the array's next item")
+            if there and node[k] == step["value"]:
+                raise ValueError(f"fixture: setting {step['path']} changes nothing")
+            if isinstance(node, list) and not there:
+                node.append(step["value"])
+            else:
+                node[k] = step["value"]
+        elif op == "remove":
+            node, k = _walk(out, _steps(step["path"]))
+            if (isinstance(node, list) and k >= len(node)) or (isinstance(node, dict) and k not in node):
+                raise ValueError(f"fixture: {step['path']} isn't there")
+            del node[k]
+        elif op == "insert_after":
+            out["events"].insert(_event_index(out, step["event"]) + 1, step["new"])
+        elif op == "replace_event":
+            i = _event_index(out, step["event"])
+            if out["events"][i] == step["new"]:
+                raise ValueError(f"fixture: replacing {step['event']} changes nothing")
+            out["events"][i] = step["new"]
+        elif op == "move_after":
+            ev = out["events"].pop(_event_index(out, step["event"]))
+            out["events"].insert(_event_index(out, step["after"]) + 1, ev)
+        else:
+            raise ValueError(f"fixture: no step {op}")
+    return out
+
+
+def run_fixture_case(folder):
+    """A fixture case worked out by the reference (C21, 11g): each base ledger in `bases/`, every event's table, movements
+    and warnings, as a generated ledger case gives them; and for each fixture in `fixtures/`, every warning its changed
+    ledger gives, the base's that still apply included, and the table after each event a warning is on."""
+    folder = Path(folder)
+    bases = {}
+    for f in sorted((folder / "bases").glob("*.json")):
+        inputs = json.loads(f.read_text())
+        entry = {k: inputs[k] for k in ("locked_case", "locked_after_event", "price_places") if k in inputs}
+        entry["cap_tables"] = build_ledger(inputs)
+        bases[f"bases/{f.name}"] = (inputs, entry)
+    fixtures = {}
+    for f in sorted((folder / "fixtures").glob("*.json")):
+        fx = json.loads(f.read_text())
+        base_inputs = bases[fx["base"]][0]
+        changed = apply_change(base_inputs, fx["change"])
+        tables = build_ledger(changed)
+        warnings = [w for t in tables for w in t["warnings"]]
+        on = {w["event"] for w in warnings}
+        fixtures[f.name] = {
+            "warnings": warnings,
+            "cap_tables": [{"after_event": t["after_event"], "cap_table": t["cap_table"]} for t in tables if t["after_event"] in on],
+        }
+    return {"case": folder.name, "generated_by": "reference/generate.py", "bases": {k: v[1] for k, v in bases.items()}, "fixtures": fixtures}
 
 
 def run_ledger_case(inputs):

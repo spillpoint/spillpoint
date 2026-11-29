@@ -1,0 +1,167 @@
+{
+  "case": "ledger-05-checks/bases/edge-16a-broad-based",
+  "description": "Edge case 16a recorded as issued (L13): edge case 14a's company with Series A's anti-dilution broad-based weighted average, then a down round, its Series B a recorded_round at $1.167019, its price to six places, as a purchase agreement states it, Series A's conversion price after it $2.190476, and the term sheet's $12,000,000 pre-money. Its last table is edge case 16a's, each price to six places.",
+  "locked_case": "edge-16a-broad-based",
+  "price_places": 6,
+  "company": {
+    "legal_name": "Edge 14a, Inc.",
+    "state": "Delaware",
+    "incorporated": "2022-01-10",
+    "par_value": "0.00001",
+    "authorized": [
+      {
+        "class": "common",
+        "shares": 20000000
+      }
+    ]
+  },
+  "holders": [
+    {
+      "id": "founder_a",
+      "name": "Founder A",
+      "kind": "person"
+    },
+    {
+      "id": "founder_b",
+      "name": "Founder B",
+      "kind": "person"
+    },
+    {
+      "id": "employee_c",
+      "name": "Employee C",
+      "kind": "person"
+    },
+    {
+      "id": "investor_x",
+      "name": "Investor X",
+      "kind": "organization"
+    },
+    {
+      "id": "investor_y",
+      "name": "Investor Y",
+      "kind": "organization"
+    }
+  ],
+  "plan": {
+    "id": "plan",
+    "name": "2022 Equity Incentive Plan",
+    "returns_to_pool": true
+  },
+  "events": [
+    {
+      "id": "founding",
+      "date": "2022-01-10",
+      "type": "issue",
+      "security": {
+        "id": "common",
+        "name": "Common Stock",
+        "kind": "common"
+      },
+      "issues": [
+        {
+          "lot": "cs-1",
+          "holder": "founder_a",
+          "shares": 4500000
+        },
+        {
+          "lot": "cs-2",
+          "holder": "founder_b",
+          "shares": 1500000
+        }
+      ]
+    },
+    {
+      "id": "option_pool",
+      "date": "2022-03-01",
+      "type": "plan_increase",
+      "shares_reserved": 1500000
+    },
+    {
+      "id": "grants",
+      "date": "2022-03-01",
+      "type": "grant_options",
+      "grants": [
+        {
+          "lot": "opt-1",
+          "holder": "employee_c",
+          "shares": 500000,
+          "strike": "0.25",
+          "expires": "2032-03-01"
+        }
+      ]
+    },
+    {
+      "id": "series_a",
+      "date": "2023-06-30",
+      "type": "recorded_round",
+      "series": {
+        "id": "series_a",
+        "name": "Series A Preferred",
+        "kind": "preferred",
+        "preference_multiple": "1",
+        "participation": "non_participating",
+        "cap_multiple": null,
+        "anti_dilution": "broad_based",
+        "anti_dilution_a": "outstanding_common_options_preferred",
+        "authorized_shares": 3000000
+      },
+      "price_per_share": "2.50",
+      "purchases": [
+        {
+          "lot": "pa-1",
+          "holder": "investor_x",
+          "amount": "5000000",
+          "shares": 2000000
+        }
+      ],
+      "conversions": [],
+      "seniority": [
+        [
+          "series_a"
+        ]
+      ],
+      "plan_shares_reserved": 2000000,
+      "pre_money": "20000000",
+      "pool_target_unissued_percent_post": "15"
+    },
+    {
+      "id": "series_b",
+      "date": "2025-03-31",
+      "type": "recorded_round",
+      "series": {
+        "id": "series_b",
+        "name": "Series B Preferred",
+        "kind": "preferred",
+        "preference_multiple": "1",
+        "participation": "non_participating",
+        "cap_multiple": null,
+        "anti_dilution": "none",
+        "authorized_shares": 3000000
+      },
+      "price_per_share": "1.167019",
+      "purchases": [
+        {
+          "lot": "pb-1",
+          "holder": "investor_y",
+          "amount": "3000000",
+          "shares": 2570652
+        }
+      ],
+      "conversions": [],
+      "seniority": [
+        [
+          "series_b"
+        ],
+        [
+          "series_a"
+        ]
+      ],
+      "conversion_prices": {
+        "series_a": "2.190476"
+      },
+      "pre_money": "12000000",
+      "anti_dilution_shares_in_post": true,
+      "anti_dilution_include_unissued_pool_in_a": false
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "base": "bases/edge-14a-pool-top-up.json",
+  "about": "Investor Z joins the Series A in a later closing on Aug 15, 2023, its $1,000,000 recorded as 500,000 shares, as if at $2.00. A later closing is at its round's price, $2.50, where $1,000,000 buys 400,000. Outside the band: the round's \"2.50\" stands for $2.495 to $2.505, where $1,000,000 buys 399,201 to 400,801, rounded down.",
+  "change": [
+    {
+      "op": "set",
+      "path": "holders[4]",
+      "value": {
+        "id": "investor_z",
+        "name": "Investor Z",
+        "kind": "organization"
+      }
+    },
+    {
+      "op": "insert_after",
+      "event": "series_a",
+      "new": {
+        "id": "series_a_closing_2",
+        "date": "2023-08-15",
+        "type": "later_closing",
+        "round": "series_a",
+        "purchases": [
+          {
+            "lot": "pa-2",
+            "holder": "investor_z",
+            "amount": "1000000",
+            "shares": 500000
+          }
+        ]
+      }
+    }
+  ]
+}

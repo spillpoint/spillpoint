@@ -1,0 +1,11 @@
+{
+  "base": "bases/edge-14a-pool-top-up.json",
+  "about": "The plan's new total is recorded as 1,925,000, leaving a 1,425,000 pool: 15% of the 9,500,000 fully diluted shares before the top-up, where the 15% target is of the shares after it, top-up included, 1,500,000. Outside the band: written \"2.50\", the price stands for $2.495 to $2.505, where the target makes the pool 1,499,295 to 1,500,707.",
+  "change": [
+    {
+      "op": "set",
+      "path": "events.series_a.plan_shares_reserved",
+      "value": 1925000
+    }
+  ]
+}
