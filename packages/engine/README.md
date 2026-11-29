@@ -291,6 +291,85 @@ earnout: $10000000.00, $20000000.00 so far (converts: seed)
 - **The earnout** brings the total to $20M, past the $15M where the fund does better converting. At $20M the fund's 20% as common is worth $4M, so the earnout adds $1M for the fund and $9M for the founder.
 - **A take can be negative.** If a later payment tips a series into converting and that takes from someone what an earlier payment gave them, their take is negative. It is reported as is, and `lowered` names them.
 
+## A company's ledger *(1.1.0)*
+
+`buildLedger(ledger)` builds a company's cap table from its papers, as dated events, the way a founder keeps it: the company's record, its holders, its equity plan, and every issuance, grant, exercise, cancellation, repricing, repurchase, transfer, split, SAFE, note and round since. After each event it gives the cap table, the same one an exit runs on, what the event moved, lot by lot, the pool's change, and what's worth checking.
+
+- **Every company built from rounds is a ledger.** `buildLedger` reads `buildCapTables`' events, and gives the same tables, except that a table lists only the holders holding something after its event. `buildCapTables` is unchanged.
+- **Lots.** Each stock issuance, grant and warrant has an id, its `lot`, which later events name. Give it the certificate or grant number from the papers. Left out, it's the event's id and the holder's, `founding:ana`.
+- **The plan's pool** is the shares the plan reserves, less grants outstanding, shares delivered from it, and cancelled or repurchased shares that don't go back. The `plan` says whether they go back (`returns_to_pool`), from the plan document: spillpoint never presets it.
+- **Warnings, not refusals.** A grant beyond what the plan has left is recorded, with the pool at 0, and a warning. So is an event with no date, a class over its authorized shares, a SAFE with no cap and no discount, and the rest listed under [`LedgerWarningCode`](#ledgerwarningcode). Each warning says what was entered, what usually holds, and what to record if it happened. These check what's entered. They aren't legal advice, and the company's counsel's records decide.
+- **What's refused** is what leaves no cap table: dates out of order, an event before the company's incorporation, more exercised, cancelled, transferred or repurchased than there is, a lot, SAFE, note or holder that doesn't exist, and the splits and transfers spillpoint doesn't model. A `LedgerRefusal` names the event and its field.
+- **A round recorded as issued** (`recorded_round`) is built from its closing papers: the price per share the purchase agreement states, and the shares each investor, SAFE and note got. A later closing (`later_closing`) adds more of its series at its price. Checking a recorded round against its terms at that price isn't in this version yet.
+- **As of a date,** `ledgerAsOf(ledger, date)` gives the cap table after the last event dated on or before it, with grants past their expiry out of it, and the warnings that depend on the date.
+
+The rules behind each event are in [`docs/ASSUMPTIONS.md`](https://github.com/spillpoint/spillpoint/blob/main/docs/ASSUMPTIONS.md), L1 to L23.
+
+```js
+import { buildLedger, ledgerAsOf } from "spillpoint";
+
+const ledger = {
+  company: { legal_name: "Ana Labs, Inc.", incorporated: "2023-01-10", authorized: [{ class: "common", shares: "12000000" }] },
+  holders: [
+    { id: "ana", name: "Ana (founder)", kind: "person" },
+    { id: "ben", name: "Ben (engineer)", kind: "person" },
+    { id: "seed", name: "Seed Fund", kind: "organization" },
+  ],
+  plan: { id: "plan", name: "2023 Stock Plan", returns_to_pool: true },
+  events: [
+    {
+      id: "founding",
+      date: "2023-01-10",
+      type: "issue",
+      security: { id: "common", name: "Common Stock", kind: "common" },
+      issues: [{ lot: "CS-1", holder: "ana", shares: 9000000 }],
+    },
+    { id: "plan", date: "2023-02-01", type: "plan_increase", shares_reserved: 1000000 },
+    {
+      id: "grant",
+      date: "2023-02-01",
+      type: "grant_options",
+      grants: [{ lot: "OPT-1", holder: "ben", shares: 1200000, strike: "0.05", expires: "2033-02-01" }],
+    },
+    { id: "exercise", date: "2024-03-01", type: "exercise", lot: "OPT-1", shares: 200000, new_lot: "CS-2" },
+    {
+      id: "safe",
+      date: "2024-06-01",
+      type: "safes",
+      safes: [{ id: "seed_safe", holder: "seed", purchase_amount: "1000000", post_money_cap: "10000000" }],
+    },
+  ],
+};
+
+for (const t of buildLedger(ledger)) {
+  const lots = t.movements.filter((m) => m.kind === "lot").map((m) => `${m.lot} ${m.shares.toFixed()}`);
+  console.log(`${t.event}: pool ${t.capTable.unissuedPool.toFixed()}; lots ${lots.join(", ") || "none"}`);
+  for (const w of t.warnings) console.log(`  ${w.code}: ${w.text}`);
+}
+
+const dated = ledgerAsOf(ledger, "2023-12-31");
+console.log(`As of 2023-12-31, after ${dated.event}:`);
+for (const p of dated.capTable.positions) console.log(`  ${p.holder} ${p.shares.toFixed()} ${p.security}`);
+```
+
+Output:
+
+```
+founding: pool 0; lots CS-1 9000000
+plan: pool 1000000; lots none
+grant: pool 0; lots OPT-1 1200000
+  over_pool: Ben (engineer)'s grant of 1,200,000 options is 200,000 more than the plan had left, 1,000,000. A plan increase approved before a grant usually covers it. If there was one, record it.
+exercise: pool 0; lots OPT-1 -200000, CS-2 200000
+safe: pool 0; lots none
+As of 2023-12-31, after grant:
+  ana 9000000 common
+  ben 1200000 options_0.05
+```
+
+- **The grant** is 200,000 more than the plan's 1,000,000, so it's recorded with `over_pool`, and the pool shows 0.
+- **The exercise** takes 200,000 from Ben's grant, `OPT-1`, into a new lot of common, `CS-2`. The pool doesn't move: the shares stay counted against the plan, delivered.
+- **As of the end of 2023,** the table runs to the grant, the last event on or before that date.
+
 ## Reading an Open Cap Format export *(0.4.0)*
 
 Open Cap Format (OCF) is developed by the Open Cap Table Coalition: https://open-cap-table-coalition.github.io/Open-Cap-Format-OCF/. spillpoint reads files in that format.
@@ -672,6 +751,8 @@ All money and share math uses [decimal.js](https://github.com/MikeMcl/decimal.js
 | `readInputs(json)` | Read `holders`, `events` and an `exit` on the cap table after one of the events. SAFEs and notes still outstanding there are paid *(0.2.0)*. |
 | `readOcf(files)` *(0.4.0)* | Read an Open Cap Format package: the cap table as of its date, the terms to fill in, and a report. |
 | `readOcx(workbook)` *(0.6.0)* | Read an OCX workbook, given as its tabs' cells: the cap table as of its as-of date, the terms to fill in, and a report. |
+| `buildLedger(ledger)` *(1.1.0)* | Build a company's ledger: after each event its `capTable`, its `details`, its `movements` (each a lot's, a SAFE's or a note's change, with what's left after), its `poolChange` and its `warnings`. See [A company's ledger](#a-companys-ledger-110). |
+| `ledgerAsOf(ledger, date)` *(1.1.0)* | The ledger's cap table as of a date: its `event`, the last one dated on or before it, or null; its `capTable`, grants past their expiry out; and the `warnings` that depend on the date. |
 | `prepare(capTable, exitDate)` | Prepare a cap table for exit values, to pass to `solve`, `payout`, `findBreakpoints` and `paySchedule`. The engine works out the fixed quantities once, and keeps them inside: what you get back shows `capTable` and `exitDate` *(0.7.0: before, 13 working quantities besides)*. Each series' preference, accrued dividends, cap and as-converted shares are on a payout's `series`. `exitDate` is needed only for dividends and notes. It works on its own frozen copy of the cap table *(1.0)*: changing your table afterwards changes nothing it gives, and assigning to anything in what it returns throws a `TypeError`. To change a table, edit yours and prepare it again. A table you write yourself, `{ capTable, exitDate }`, works too, worked out afresh on each call. |
 | `solve(table, exitValue)` | Decide who converts and who exercises, and pay out. Returns `{ exitValue, answers }`, where `answers` holds the one stable answer: its `decisions` and its `payout`, with its lines, holder totals and class totals. Where a second stable answer pays holders differently, it stops with a `NoAnswerError` instead. *(0.7.0: no `complete` field, and no third argument.)* |
 | `payout(table, exitValue, decisions)` | Pay out with decisions you choose. A payout has its `lines`, `holderTotals` and `classTotals`, each series as it stands (`series`), each SAFE and note, the tiers, and what's held at a cap. *(0.7.0: no `bySecurity`, which `classTotals` gives to the cent, and none of the breakpoint finder's workings: `structure`, `capRoom`, and a SAFE's or note's `room`.)* |
@@ -688,6 +769,7 @@ All money and share math uses [decimal.js](https://github.com/MikeMcl/decimal.js
 - `UnsupportedTermError`: the input uses a term that isn't modeled. It carries the `term`, one of those listed under [Stable from 1.0](#stable-from-10), and the `path` to it in the input, and its message says what isn't modeled. *(0.6.0: the `milestone` field and the `Milestone` type are gone, as 0.2.0's deprecation note said they would be by 1.0, and the message no longer says when a term might be supported.)*
 - `NoAnswerError`: the engine stopped rather than guess, for example if no set of decisions is stable. *(0.5.0)* Also where more than one is stable and they pay holders differently, as two non-participating series at the same price can be beside post-money SAFEs: its message names them, says either could convert and the documents don't say which, and that spillpoint doesn't pick one. Both `solve` and `findBreakpoints` stop there; the search follows which answers are stable between the exit values it reads, so it can't step past a second one.
 - `ImportRefusal` *(0.6.0)*: an import won't read an export. It carries the `format`, `"ocf"` or `"ocx"`, the `kind`, `"unsupported"` or `"malformed"`, the `term`, listed under [Stable from 1.0](#stable-from-10), and the `subject`. `readOcf` and `readOcx` both throw it. *(0.7.0: `OcfRefusal`, which `readOcf` threw from 0.4.0 to 0.6.0, is gone, and so are the type names `OcfImport`, `OcfReport`, `OcfToFill` and `OcfNote`: use `ImportRefusal`, `CapTableImport`, `ImportReport`, `ImportBlank` and `ImportNote`, which 0.6.0 added beside them.)*
+- `LedgerRefusal` *(1.1.0)*: `buildLedger` or `ledgerAsOf` won't build a ledger, because one of its events leaves no cap table. It carries the `event`, by its id, the `field` there, or null when it's about the event as a whole, and the `path`; its message is the engine's words, ending with the rule they follow.
 
 **Types for the OCX import** *(0.6.0)*: `OcxWorkbook`, `OcxSheet` and `OcxCell`, what `readOcx` takes: the date system, and each tab's cells with their kind, their text as stored and whether each holds a formula. See [Reading an OCX workbook](#reading-an-ocx-workbook-060).
 
@@ -856,6 +938,20 @@ What a breakpoint's reason, `reasons[i].code`, is about:
 - `payouts_jump`: payouts jump rather than bend.
 - `payouts_curve`: payouts curve on one side or both, with a carve-out alongside the preferences (X17).
 - `other`: a safety net, "Payout slopes change here.", where payouts bend and no specific reason is found. No case produces it.
+
+### `LedgerWarningCode`
+
+What a ledger's warning, `warnings[i].code`, is about *(1.1.0)*. Each warning also has the `event` it's on, its `subject` and its `text`:
+- `undated_event`: an event has no date, so the cap table as of a date can't place it.
+- `over_pool`: a grant, or stock issued under the plan, is more than the plan had left. It's recorded, and the pool shows 0.
+- `over_authorized`: a class's shares, counting what could become them, are more than its authorized shares.
+- `no_authorized`: a class has no authorized shares recorded, in a ledger with a company record.
+- `safe_without_cap_or_discount`: a SAFE not marked MFN has no cap and no discount.
+- `mfn_later_terms`: an MFN SAFE is outstanding when a later SAFE comes with a higher discount, a lower post-money cap, or a cap where it has none.
+- `not_converted_in_round`: a SAFE or note is still outstanding after a priced round.
+- `worked_out_round`: a round is worked out from its terms, not recorded from its closing papers.
+- `grant_past_expiry`: as of a date, a grant is past its expiry, so it's out of the cap table.
+- `note_past_maturity`: as of a date, a note is past its maturity, still outstanding.
 
 ## License
 

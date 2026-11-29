@@ -14,7 +14,7 @@
 export { D, parseExact, toCents } from "./decimal.ts";
 
 // What the engine refuses, and why.
-export { ImportRefusal, InputError, NoAnswerError, UnsupportedTermError } from "./errors.ts";
+export { ImportRefusal, InputError, LedgerRefusal, NoAnswerError, UnsupportedTermError } from "./errors.ts";
 
 // Reading an exit input in the case-file format (ASSUMPTIONS C1–C4, C12).
 export { readCapTable, readExit } from "./input.ts";
@@ -48,5 +48,10 @@ export type {
   AntiDilutionAdjustment, AntiDilutionPiece, CapTableAfterEvent, EventDetails, NoteConversion, PayToPlay, PayToPlayHolder, PayToPlaySeries, ProRata, RoundDetails,
   SafeConversion,
 } from "./rounds.ts";
+// A company's ledger (2.0, L1–L22): its papers as dated events, the cap table after each, what each moved, and
+// what's worth checking; and the cap table as of a date.
+export { buildLedger, ledgerAsOf } from "./ledger.ts";
+export type { LedgerAsOf, LedgerDetails, LedgerMovement, LedgerTable, LedgerWarning, LotMovement, NoteMovement, SafeMovement } from "./ledger.ts";
+export type { LedgerWarningCode } from "./stable-names.ts";
 export type { Breakpoint } from "./breakpoints.ts";
 export type { Reason, ReasonCode } from "./reasons.ts";

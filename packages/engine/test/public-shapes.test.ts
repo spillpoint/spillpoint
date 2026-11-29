@@ -10,16 +10,18 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { D, buildCapTables, findBreakpoints, paySchedule, prepare, readOcf, readOcx, solve } from "../src/index.ts";
+import { D, buildCapTables, buildLedger, findBreakpoints, ledgerAsOf, paySchedule, prepare, readOcf, readOcx, solve } from "../src/index.ts";
 import type {
   AntiDilutionAdjustment, AntiDilutionPiece, Answer, Breakpoint, CapTable, CapTableAfterEvent, CapTableImport, CarveOut, CarveOutHere, CommonStock,
-  ConversionGroup, CumulativeDividend, Decisions, EventDetails, ExitInput, Holder, ImportBlank, ImportNote, ImportReport, Note, NoteConversion, NoteHere,
+  ConversionGroup, CumulativeDividend, Decisions, EventDetails, ExitInput, Holder, ImportBlank, ImportNote, ImportReport, LedgerAsOf, LedgerTable, LedgerWarning,
+  LotMovement, Note, NoteConversion, NoteHere, NoteMovement, SafeMovement,
   OcxWorkbook, OptionClass, PaymentSchedule, PaymentTake, PayToPlay, PayToPlayHolder, PayToPlaySeries, Payout, PayoutLine, Position, PreferredSeries,
   PreparedCapTable, ProRata, Reason, Safe, SafeConversion, SafeHere, SeriesHere, Solution, TierPayment, WarrantClass,
 } from "../src/index.ts";
 import { readInputs } from "../src/case.ts";
 import { ALL_CASES, CASES_DIR, EXIT_CASES, OCX_CASES, expectedPoints, readCaseFile } from "./support/cases.ts";
 import { OCF_PACKAGE_CASES, packageFiles } from "./support/ocf.ts";
+import { readLedgerCase } from "./support/ledger.ts";
 import { readOcxWorkbook } from "./support/ocx.ts";
 
 /** A type's field names, listed once: the compiler checks that the list names every field of T and nothing else. */
@@ -239,6 +241,40 @@ describe.each(ROUND_CASES)("%s, built from its events", (name) => {
       expectCapTable(t.capTable, `after ${t.event}: the cap table`);
       expectDetails(t.details, `after ${t.event}: the details`);
     }
+  });
+});
+
+// ---------- a ledger (11h) ----------
+
+const LEDGER_TABLE = fieldsOf<LedgerTable>()(["event", "date", "capTable", "details", "movements", "poolChange", "warnings"]);
+const LOT_MOVEMENT = fieldsOf<LotMovement>()(["kind", "lot", "holder", "security", "shares", "after"]);
+const SAFE_MOVEMENT = fieldsOf<SafeMovement>()(["kind", "safe", "holder", "amount", "after"]);
+const NOTE_MOVEMENT = fieldsOf<NoteMovement>()(["kind", "note", "holder", "principal", "after"]);
+const WARNING = fieldsOf<LedgerWarning>()(["code", "event", "subject", "text"]);
+const AS_OF = fieldsOf<LedgerAsOf>()(["asOf", "event", "capTable", "warnings"]);
+
+function expectLedgerTable(t: LedgerTable, what: string): void {
+  expectFields(t, LEDGER_TABLE, what);
+  expectCapTable(t.capTable, `${what}: the cap table`);
+  expectDetails(t.details as EventDetails, `${what}: the details`);
+  for (const m of t.movements) expectFields(m, m.kind === "lot" ? LOT_MOVEMENT : m.kind === "safe" ? SAFE_MOVEMENT : NOTE_MOVEMENT, `${what}: a movement`);
+  for (const w of t.warnings) expectFields(w, WARNING, `${what}: a warning ${w.code}`);
+}
+
+describe("a ledger", () => {
+  const quillfern = readLedgerCase("ledger-01-quillfern", "inputs.json");
+  const ledger = { company: quillfern.company, holders: quillfern.holders, plan: quillfern.plan, events: quillfern.events };
+
+  it("builds Quillfern's ledger to tables with exactly a ledger table's fields, and as of a date to exactly its fields", () => {
+    for (const t of buildLedger(ledger)) expectLedgerTable(t, `Quillfern after ${t.event}`);
+    const dated = ledgerAsOf(ledger, "2025-12-31");
+    expectFields(dated, AS_OF, "Quillfern as of 2025-12-31");
+    expectCapTable(dated.capTable, "Quillfern as of 2025-12-31: the cap table");
+  });
+
+  it.each(ROUND_CASES)("builds %s, read as a ledger, to tables with exactly a ledger table's fields", (name) => {
+    const { holders, events } = readCaseFile(name, "inputs.json") as { holders: unknown; events: unknown };
+    for (const t of buildLedger({ holders, events })) expectLedgerTable(t, `${name} after ${t.event}`);
   });
 });
 
