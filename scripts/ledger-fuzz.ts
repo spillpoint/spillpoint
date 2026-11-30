@@ -1,6 +1,6 @@
-// 11h's fuzz, run locally (CI doesn't): the engine's buildLedger against the reference's build_ledger on the random
-// ledgers `scripts/ledger-fuzz.py` writes, comparing every table, movement, pool change and warning, and every
-// refusal. The four codes a recorded round's check gives are 11i's and left out, as the case runner leaves them out.
+// 11h's and 11i's fuzz, run locally (CI doesn't): the engine's buildLedger against the reference's build_ledger on the
+// random ledgers `scripts/ledger-fuzz.py` writes, comparing every table, movement, pool change and warning, a recorded
+// round's check included (11i), with its words and `within_rounding`, and every refusal.
 //
 //     python3 scripts/ledger-fuzz.py --seed 1 --count 2000 --out local/ledger-fuzz.jsonl
 //     node scripts/ledger-fuzz.ts local/ledger-fuzz.jsonl
@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 
 import { InputError, LedgerRefusal, buildLedger } from "../packages/engine/src/index.ts";
 import type { LedgerTable } from "../packages/engine/src/index.ts";
-import { builtTable, comparableMovements, comparableTable, movementJson, without11i } from "../packages/engine/test/support/ledger.ts";
+import { builtTable, comparableMovements, comparableTable, movementJson } from "../packages/engine/test/support/ledger.ts";
 
 type Json = Record<string, unknown>;
 interface Line {
@@ -26,6 +26,7 @@ interface Warning {
   event: string;
   subject: string | null;
   text: string;
+  within_rounding?: boolean;
 }
 
 const file = process.argv[2];
@@ -109,8 +110,8 @@ for (const { n, ledger, reference } of lines) {
 
       // Warnings: matched by code, event and subject; what's left, explained where a known gap or L23 accounts for it.
       for (const w of t.warnings) counts.warnings.set(w.code, (counts.warnings.get(w.code) ?? 0) + 1);
-      const ours: Warning[] = t.warnings.map((w) => ({ code: w.code, event: w.event, subject: w.subject, text: w.text }));
-      const refs = [...without11i(r.warnings as unknown as Warning[])];
+      const ours: Warning[] = t.warnings.map((w) => ({ code: w.code, event: w.event, subject: w.subject, text: w.text, within_rounding: w.withinRounding === true }));
+      const refs = [...(r.warnings as unknown as Warning[])];
       const pairs: [Warning, Warning][] = [];
       const oursLeft: Warning[] = [];
       for (const w of ours) {
@@ -141,6 +142,7 @@ for (const { n, ledger, reference } of lines) {
         }
       }
       for (const [w, x] of pairs) {
+        if (w.within_rounding !== (x.within_rounding === true)) differ(`within_rounding differs: ${w.code}`, `${at}: ${key(w)}: engine ${String(w.within_rounding)} | ${w.text} | ${x.text}`);
         if (w.text === x.text) continue;
         const why =
           w.code === "over_pool" && !hasPlan

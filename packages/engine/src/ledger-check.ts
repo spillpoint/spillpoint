@@ -10,7 +10,7 @@
 
 import type { Decimal } from "decimal.js";
 
-import { D, ZERO, grouped } from "./decimal.ts";
+import { D, ZERO, grouped, toCents } from "./decimal.ts";
 import { InputError, NoAnswerError, UnsupportedTermError } from "./errors.ts";
 import { dayNumber } from "./dates.ts";
 import { pricedRoundEvent, roundDownShares } from "./rounds.ts";
@@ -71,7 +71,7 @@ export interface RecordedRound {
   /** The unissued pool after the round, as recorded (L4, L13). */
   poolAfter: Decimal;
   /** Each earlier series' conversion price after the round, as recorded, and as written. */
-  conversionPrices: { series: PreferredSeries; before: Decimal; after: Decimal; written: string }[];
+  conversionPrices: { series: PreferredSeries; before: Decimal; after: Decimal; written: string; given: boolean }[];
   /** L13: the term sheet's pre-money and pool target, and a priced round's toggles, for the check. */
   preMoney: Decimal | null;
   poolTarget: string | null;
@@ -91,25 +91,30 @@ const dateWords = (date: string) => {
   const [y, m, d] = date.split("-") as [string, string, string];
   return `${MONTHS[Number(m) - 1]} ${Number(d)}, ${y}`;
 };
-/** Places, trailing zeros off, but never fewer than two: "2.00", "0.96", "2.476923". */
-function trimmed(x: Decimal, places: number): string {
-  const s = x.toDecimalPlaces(places, D.ROUND_HALF_UP).toFixed(places);
-  const [whole, frac = ""] = s.split(".") as [string, string?];
-  const kept = frac.replace(/0+$/, "").padEnd(2, "0");
-  return `${grouped(new D(whole))}.${kept}`;
+/** A price as a founder reads it (L15, 11f's words): to the cent when that's exact, else to six places, as the page writes one. */
+function perShare(x: Decimal): string {
+  const places = x.times(100).isInteger() ? 2 : 6;
+  const [whole, frac] = x.toDecimalPlaces(places, D.ROUND_HALF_UP).toFixed(places).split(".") as [string, string];
+  return `$${grouped(new D(whole))}.${frac}`;
 }
-/** A price worked out, beyond rounding: to six places, as a purchase agreement writes one. */
-const perShare = (x: Decimal) => `$${trimmed(x, 6)}`;
-/** A price worked out, within rounding: to ten places, so the gap to the record shows. */
-const precise = (x: Decimal) => `$${trimmed(x, 10)}`;
+/** A worked-out price where its rounding is the point (L15, 11f's words): exact when it ends within ten places, else to ten. */
+function precise(x: Decimal): string {
+  const exact = x.toFixed();
+  if (!exact.includes(".") || exact.split(".")[1]!.length <= 10) return `$${exact}`;
+  const [whole, frac] = x.toDecimalPlaces(10, D.ROUND_HALF_UP).toFixed(10).split(".") as [string, string];
+  return `$${grouped(new D(whole))}.${frac}`;
+}
 /** A price as the papers write it, to the cent at least: "1.2" is "$1.20", "2.500000" is "$2.500000". */
 function asWritten(text: string): string {
   const [whole, frac = ""] = text.split(".") as [string, string?];
   return `$${grouped(new D(whole))}.${frac.padEnd(2, "0")}`;
 }
+/** An amount: whole dollars when it's whole, else to the cent. Held to 40 digits, within 10^-20 of whole is whole (E14, E19). */
 function dollars(x: Decimal): string {
-  if (x.isInteger()) return `$${grouped(x)}`;
-  const [whole, cents] = x.toDecimalPlaces(2, D.ROUND_HALF_UP).toFixed(2).split(".") as [string, string];
+  const nearest = x.toDecimalPlaces(0, D.ROUND_HALF_UP);
+  if (x.minus(nearest).abs().lt(new D("1e-20"))) return `$${grouped(nearest)}`;
+  // E10: half up, to 20 places first, so an exact half cent held a hair under at 40 digits isn't a cent low (toCents).
+  const [whole, cents] = toCents(x).split(".") as [string, string];
   return `$${grouped(new D(whole))}.${cents}`;
 }
 const count = (x: Decimal) => grouped(x);
@@ -143,6 +148,10 @@ function suchAs(amount: Decimal, shares: Decimal, lo: Decimal, hi: Decimal): Dec
 }
 
 const between = (x: Decimal, a: Decimal, b: Decimal) => x.gte(D.min(a, b)) && x.lte(D.max(a, b));
+const laterWords = (closings: LaterClosing[]) => {
+  const amount = closings.reduce((sum, c) => sum.plus(c.purchases.reduce((s, p) => s.plus(p.amount), ZERO)), ZERO);
+  return closings.length === 1 ? `its later closing's ${dollars(amount)}` : `its ${closings.length} later closings' ${dollars(amount)}`;
+};
 
 // ---------- working the round out ----------
 
@@ -316,16 +325,11 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
     return { round, later };
   }
   const near = past90.length === 0 ? whole : workThree(r, [...first, ...within90.flatMap((c) => c.purchases)], lo, hi);
-  const alone = r.laterClosings.length === 0 ? null : tryWork(r, first);
+  const alone = r.laterClosings.length === 0 ? null : tryThree(r, first, lo, hi);
+  const why = r.laterClosings.length === 1 ? "the later closing is why" : "the later closings are why";
 
   // How the round is named and what it counts, once it has later closings (L14, 11g).
-  const laterAmount = r.laterClosings.reduce((sum, c) => sum.plus(c.purchases.reduce((s, p) => s.plus(p.amount), ZERO)), ZERO);
-  const counting =
-    r.laterClosings.length === 0
-      ? ""
-      : r.laterClosings.length === 1
-        ? `, counting its later closing's ${dollars(laterAmount)}`
-        : `, counting its ${r.laterClosings.length} later closings' ${dollars(laterAmount)}`;
+  const counting = r.laterClosings.length === 0 ? "" : `, counting ${laterWords(r.laterClosings)}`;
   const after = r.laterClosings.length === 0 ? "after this round" : `after the ${r.seriesName} round`;
   const roundName = r.laterClosings.length === 0 ? "This round's" : `The ${r.seriesName} round's`;
 
@@ -354,7 +358,7 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
         within
           ? {
               code: "recorded_differs", event: r.event, subject: c.lot, withinRounding: true,
-              text: `${head}; at a price within ${bandWords(r.priceWritten)} of ${asWritten(r.priceWritten)} it gives ${count(c.shares)}. If the purchase agreement states its price more exactly, record that.`,
+              text: `${head}; at some price within ${bandWords(r.priceWritten)} of ${asWritten(r.priceWritten)} it gives ${count(c.shares)}. If the purchase agreement states its price more exactly, record that.`,
             }
           : { code: "recorded_differs", event: r.event, subject: c.lot, text: `${head}. If the papers give a different price or amount, record those.` },
       );
@@ -376,7 +380,7 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
               code: "recorded_differs", event: r.event, subject: c.lot, withinRounding: true,
               text: `${head} ${convertsAt(at.method, capped, precise(at.conversionPrice))}, within the rounding of ${asWritten(c.into.written)}. If the papers state that price more exactly, record it.`,
             }
-          : { code: "recorded_differs", event: r.event, subject: c.lot, text: `${head} ${convertsAt(at.method, capped, perShare(at.conversionPrice))}. If the papers give a different price, record it.` },
+          : { code: "recorded_differs", event: r.event, subject: c.lot, text: `${head.replace(/ it converts$/, " it usually converts")} ${convertsAt(at.method, capped, perShare(at.conversionPrice))}. If the papers give a different price, record it.` },
       );
     }
     if (above) {
@@ -405,24 +409,32 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
       const inFractions = between(r.poolAfter, pool(whole.lo), pool(whole.hi));
       const inWhole = between(r.poolAfter, onWhole(whole.lo), onWhole(whole.hi));
       const head = `The unissued pool ${after} is recorded as ${count(r.poolAfter)} shares. At ${asWritten(r.priceWritten)}, its ${percent(r.poolTarget)} target${counting ? `${counting},` : ""} usually makes it ${count(terms)}, rounded down`;
+      const wholeNote = "The round is worked out with its new shares in fractions of a share, so either count is rounding.";
       if (inFractions) {
         onLast({
           code: "recorded_differs", event: last, subject: "pool", withinRounding: true,
-          text: `${head}; at a price within ${bandWords(r.priceWritten)} of ${asWritten(r.priceWritten)} it makes it ${count(r.poolAfter)}. If the purchase agreement states its price more exactly, record that.`,
+          text: `${head}; at some price within ${bandWords(r.priceWritten)} of ${asWritten(r.priceWritten)} it's ${count(r.poolAfter)}. If the purchase agreement states its price more exactly, record that.`,
+        });
+      } else if (inWhole && onWhole(whole.at).eq(r.poolAfter)) {
+        onLast({
+          code: "recorded_differs", event: last, subject: "pool", withinRounding: true,
+          text:
+            `${head}; counted on the whole shares issued, ${count(whole.at.company.outstandingAsConverted())} besides the pool, as a closing cap table often counts it, it makes it ${count(r.poolAfter)}. ` +
+            `${wholeNote} If the papers count it another way, record what they give.`,
         });
       } else if (inWhole) {
         onLast({
           code: "recorded_differs", event: last, subject: "pool", withinRounding: true,
           text:
-            `${head}; counted on the whole shares issued, ${count(whole.at.company.outstandingAsConverted())} besides the pool, as a closing cap table often counts it, it makes it ${count(onWhole(whole.at))}. ` +
-            "The round is worked out with its new shares in fractions of a share, so either count is rounding. If the papers count it another way, record what they give.",
+            `${head}; counted on the whole shares issued, as a closing cap table often counts it, at some price within ${bandWords(r.priceWritten)} of ${asWritten(r.priceWritten)} it's ${count(r.poolAfter)}. ` +
+            `${wholeNote} If the purchase agreement states its price more exactly, record that.`,
         });
       } else {
-        const firstAlone = alone && (pool(alone).eq(r.poolAfter) || onWhole(alone).eq(r.poolAfter));
+        const firstAlone = alone && (between(r.poolAfter, pool(alone.lo), pool(alone.hi)) || between(r.poolAfter, onWhole(alone.lo), onWhole(alone.hi)));
         onLast({
           code: "recorded_differs", event: last, subject: "pool",
           text:
-            `${head}.${firstAlone ? ` On its first closing alone, the target makes it ${count(r.poolAfter)}: the later closing is why. A round's pool target usually counts every closing.` : ""}` +
+            `${head}.${firstAlone ? ` On its first closing alone, the target makes it ${count(pool(alone.at))}: ${why}. A round's pool target usually counts every closing.` : ""}` +
             " If the papers give a different target or total, record those.",
         });
       }
@@ -435,28 +447,45 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
       ? counting
       : within90.length === 0
         ? ", on its first closing, the only one within 90 days"
-        : `, on its closings within 90 days of the first, counting ${dollars(within90.reduce((s, c) => s.plus(c.purchases.reduce((t, p) => t.plus(p.amount), ZERO)), ZERO))} of its later ones`;
+        : `, counting ${laterWords(within90)} within 90 days of its first`;
+  const whyNear = within90.length === 1 ? "the later closing is why" : "the later closings are why";
+  const workedCp = (w: Worked, id: string) => (w.company.security(id) as PreferredSeries).conversionPrice;
   for (const cp of protectedSeries) {
-    const workedCp = (w: Worked) => (w.company.security(cp.series.id) as PreferredSeries).conversionPrice;
-    const terms = workedCp(near.at);
+    const terms = workedCp(near.at, cp.series.id);
     if (cp.after.eq(terms)) continue;
-    const halfCp = halfUnit(cp.written);
-    const [a, b] = [workedCp(near.lo), workedCp(near.hi)];
-    const within = cp.after.gte(D.min(a, b).minus(halfCp)) && cp.after.lte(D.max(a, b).plus(halfCp));
     const rule = RULES[cp.series.antiDilution]!;
+    const moves = (to: string) => (terms.lt(cp.before) ? `lowers it from ${perShare(cp.before)} to ${to}` : `leaves it at ${perShare(cp.before)}`);
+    // L14: only a price the record writes has rounding of its own. One it doesn't give is unchanged, and isn't rounding.
+    if (!cp.given) {
+      onLast({
+        code: "recorded_differs", event: last, subject: cp.series.id,
+        text: `${cp.series.name}'s conversion price isn't recorded as changing in ${after.replace(/^after /, "")}. At ${asWritten(r.priceWritten)}${nearWords}, its ${rule} anti-dilution usually ${moves(perShare(terms))}. If it changed, record the new price.`,
+      });
+      continue;
+    }
+    const halfCp = halfUnit(cp.written);
+    const [a, b] = [workedCp(near.lo, cp.series.id), workedCp(near.hi, cp.series.id)];
+    const within = cp.after.gte(D.min(a, b).minus(halfCp)) && cp.after.lte(D.max(a, b).plus(halfCp));
     const head = `${cp.series.name}'s conversion price is recorded as ${asWritten(cp.written)} ${after}. At ${asWritten(r.priceWritten)}${nearWords}, its ${rule} anti-dilution`;
-    const moves = terms.lt(cp.before) ? `lowers it from ${perShare(cp.before)} to` : "leaves it at";
-    onLast(
-      within
-        ? {
-            code: "recorded_differs", event: last, subject: cp.series.id, withinRounding: true,
-            text: `${head} ${moves}${terms.lt(cp.before) ? ` ${precise(terms)}` : ` ${perShare(cp.before)}`}, within the rounding of ${asWritten(cp.written)}. If the papers state it more exactly, record that.`,
-          }
-        : {
-            code: "recorded_differs", event: last, subject: cp.series.id,
-            text: `${head} usually ${moves}${terms.lt(cp.before) ? ` ${perShare(terms)}` : ` ${perShare(cp.before)}`}. If the papers give a different price, record it.`,
-          },
-    );
+    if (within) {
+      onLast({
+        code: "recorded_differs", event: last, subject: cp.series.id, withinRounding: true,
+        text: `${head} ${moves(precise(terms))}, within the rounding of ${asWritten(cp.written)}. If the papers state it more exactly, record that.`,
+      });
+      continue;
+    }
+    // 11g: beyond rounding, the round on its first closing alone may give what's recorded, and the words say so.
+    let because = "";
+    if (within90.length > 0 && alone) {
+      const [x, y] = [workedCp(alone.lo, cp.series.id), workedCp(alone.hi, cp.series.id)];
+      if (cp.after.gte(D.min(x, y).minus(halfCp)) && cp.after.lte(D.max(x, y).plus(halfCp))) {
+        because = ` On its first closing alone, it lowers it to ${perShare(workedCp(alone.at, cp.series.id))}: ${whyNear}. An adjustment usually counts every closing of the round.`;
+      }
+    }
+    onLast({
+      code: "recorded_differs", event: last, subject: cp.series.id,
+      text: `${head} usually ${moves(perShare(terms))}.${because} If the papers give a different price, record it.`,
+    });
   }
 
   // ---------- the pre-money the price implies, against the term sheet's (L14) ----------
@@ -472,13 +501,13 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
           text: `${head} The term sheet's pre-money works out to ${precise(termSheetPrice)} a share, within the rounding of ${asWritten(r.priceWritten)}. If the purchase agreement states its price more exactly, record that.`,
         });
       } else {
-        const aloneImplied = alone?.details.preMoney;
+        const aloneImplied = alone?.at.details.preMoney;
         const aloneFits = alone != null && (aloneImplied!.eq(r.preMoney) || between(tryPrice(r, first, r.preMoney) ?? new D(-1), lo, hi));
         onLast({
           code: "recorded_differs", event: last, subject: r.seriesId,
           text:
             `${head}${termSheetPrice != null ? ` The term sheet's pre-money works out to ${perShare(termSheetPrice)} a share.` : ""}` +
-            `${aloneFits ? ` On its first closing alone, the price implies ${dollars(aloneImplied!)}: the later closing is why. A term sheet's pre-money usually prices every closing.` : ""}` +
+            `${aloneFits ? ` On its first closing alone, the price implies ${dollars(aloneImplied!)}: ${why}. A term sheet's pre-money usually prices every closing.` : ""}` +
             " If the papers give a different price or pre-money, record those.",
         });
       }
@@ -487,10 +516,9 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
 
   // ---------- L12: a later closing past the 90 days, for each earlier series the round adjusts ----------
   if (past90.length > 0) {
-    const adjusted = new Set([...near.at.details.antiDilution, ...whole.at.details.antiDilution].map((x) => x.series));
     for (const c of past90) {
       for (const cp of protectedSeries) {
-        if (!adjusted.has(cp.series.id)) continue;
+        if (!workedCp(near.at, cp.series.id).lt(cp.before)) continue;
         const w: CheckWarning = {
           code: "later_closing_past_90_days", event: c.event, subject: cp.series.id,
           text:
@@ -505,9 +533,9 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
   return { round, later };
 }
 
-function tryWork(r: RecordedRound, investments: { holder: string; amount: Decimal }[]): Worked | null {
+function tryThree(r: RecordedRound, investments: { holder: string; amount: Decimal }[], lo: Decimal, hi: Decimal): Three | null {
   try {
-    return workOut(r, investments, { price: r.price });
+    return workThree(r, investments, lo, hi);
   } catch (e) {
     if (e instanceof NotWorkedOut) return null;
     throw e;

@@ -265,6 +265,20 @@ describe("a recorded round whose check can't be worked out (check_not_worked_out
   });
 });
 
+describe("an earlier series' conversion price the record doesn't give (L14; 11i)", () => {
+  it("is unchanged, so a difference from its anti-dilution is never rounding, in words that say it isn't recorded", () => {
+    // Quillfern's Seed with broad-based anti-dilution, and the Series A at $1.00 recording no new conversion price for it.
+    const words = checkWords([
+      { op: "set", path: "events.seed.series.anti_dilution", value: "broad_based" },
+      { op: "remove", path: "events.series_a.conversion_prices" },
+    ], "series_a").filter((w) => w[1] === "seed");
+    expect(words).toHaveLength(1);
+    expect(words[0]![0]).toBe("recorded_differs");
+    expect(words[0]![3]).toBe(false);
+    expect(words[0]![2]).toMatch(/^Seed Preferred's conversion price isn't recorded as changing in this round\. At \$1\.00, its broad-based weighted average anti-dilution usually lowers it from \$1\.20 to \$\d\.\d{2,6}\. If it changed, record the new price\.$/);
+  });
+});
+
 describe("11i0's words on a conversion off only within the price's rounding (Jordan, 11i0 review)", () => {
   it("gives recorded_differs within rounding, and conversion_preference_above_price without saying the shares were issued at the price", () => {
     // At "1.2", half a cent either way: the SAFE's discount price runs $0.956 to $0.964, so its $250,000 gives 259,336 to 261,506.
@@ -272,7 +286,7 @@ describe("11i0's words on a conversion off only within the price's rounding (Jor
     expect(words).toEqual([
       [
         "recorded_differs", "ps-s1",
-        "Angel S's SAFE is recorded as converting into 261,000 Seed Preferred. At $1.20 it converts at its discount price, $0.96, with no cap, and its $250,000 usually gives 260,416, rounded down; at a price within half a cent of $1.20 it gives 261,000. If the purchase agreement states its price more exactly, record that.",
+        "Angel S's SAFE is recorded as converting into 261,000 Seed Preferred. At $1.20 it converts at its discount price, $0.96, with no cap, and its $250,000 usually gives 260,416, rounded down; at some price within half a cent of $1.20 it gives 261,000. If the purchase agreement states its price more exactly, record that.",
         true,
       ],
       [

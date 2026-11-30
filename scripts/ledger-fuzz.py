@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Random ledgers, built by the reference, for 11h's fuzz of the engine's ledger (run locally; CI doesn't).
 
-Each ledger is made only of the events the reference reads (`issue`, `plan_increase`, `grant_options`, `safes`, `notes`,
+11h's fuzz, and 11i's with a recorded round's check. Each ledger is made only of the events the reference reads (`issue`, `plan_increase`, `grant_options`, `safes`, `notes`,
 `recorded_round`, `later_closing`), with a company record, holders and, most often, a plan. About one in ten has one
 event the ledger refuses, so refusals are compared too. Each is written out with what the reference's `build_ledger`
 gives for it, its tables or its error, as one JSON line; `scripts/ledger-fuzz.ts` runs the engine on the same ledgers
@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT / "reference"))
 
 from spillpoint_ref.ledger import build_ledger  # noqa: E402
 
-PRICES = ["0.5", "0.75", "1", "1.2", "1.25", "1.5", "2", "2.5", "3.4"]
+PRICES = ["0.5", "0.75", "1", "1.2", "1.25", "1.5", "2", "2.5", "3.4", "2.50", "1.0821", "0.463515", "1.082112", "2.476923", "1.167019"]
 STRIKES = ["0.05", "0.1", "0.25", "0.4", "1"]
 
 
@@ -147,12 +147,11 @@ class Gen:
                 for h in rng.sample(hid, rng.randint(1, 3)):
                     amount = rng.randrange(100_000, 5_000_001, 50_000)
                     shares = int(amount / float(price)) + rng.choice([0, 0, 0, 1, -1, 100])
-                    # A lot id on every recorded purchase and conversion: the reference's check reads one wherever a count differs.
-                    purchases.append({"lot": self.lot("ps"), "holder": h, "amount": str(amount), "shares": max(shares, 1)})
+                    purchases.append(lot_field({"holder": h, "amount": str(amount), "shares": max(shares, 1)}, "ps"))
                 conversions, own = [], None
                 for f in list(safes):
                     if rng.random() < 0.8:
-                        c = {"safe": f, "lot": self.lot("cv"), "shares": rng.randrange(10_000, 1_000_001, 1), "series": sid}
+                        c = lot_field({"safe": f, "shares": rng.randrange(10_000, 1_000_001, 1), "series": sid}, "cv")
                         if rng.random() < 0.3:
                             # A series of its own, given in full once and named by its id after (L23), or given in full again.
                             if own and rng.random() < 0.5:
@@ -164,7 +163,7 @@ class Gen:
                         safes.remove(f)
                 for n in list(notes):
                     if rng.random() < 0.6:
-                        conversions.append({"note": n, "lot": self.lot("cv"), "shares": rng.randrange(10_000, 1_000_001, 1), "series": sid})
+                        conversions.append(lot_field({"note": n, "shares": rng.randrange(10_000, 1_000_001, 1), "series": sid}, "cv"))
                         notes.remove(n)
                 tiers = [[sid] + ([own["id"]] if own and rng.random() < 0.5 else [])]
                 if series:
@@ -176,15 +175,17 @@ class Gen:
                     ev["plan_shares_reserved"] = reserved
                 if series and rng.random() < 0.3:
                     ev["conversion_prices"] = {series[0]: rng.choice(["0.4", "0.9", "1"])}
-                if rng.random() < 0.2:
+                if rng.random() < 0.3:
                     ev["pre_money"] = str(rng.randrange(5_000_000, 40_000_001, 1_000_000))
+                if has_plan and rng.random() < 0.3:
+                    ev["pool_target_unissued_percent_post"] = rng.choice(["10", "15", "20"])
                 series.append(sid)
                 if own:
                     series.append(own["id"])
                 rounds.append(ev["id"])
                 events.append(ev)
             elif kind == "later_closing":
-                purchases = [{"lot": self.lot("lc"), "holder": h, "amount": str(a), "shares": a} for h, a in [(rng.choice(hid), rng.randrange(50_000, 1_000_001, 10_000))]]
+                purchases = [lot_field({"holder": h, "amount": str(a), "shares": a}, "lc") for h, a in [(rng.choice(hid), rng.randrange(50_000, 1_000_001, 10_000))]]
                 events.append({"id": self.eid("closing"), "date": when(), "type": "later_closing", "round": rng.choice(rounds), "purchases": purchases})
 
         ledger = {"company": company, "holders": holders, "events": events}

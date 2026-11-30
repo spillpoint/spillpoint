@@ -1060,6 +1060,7 @@ class Builder {
           before: x.conversionPrice,
           after: (this.company.security(x.id) as PreferredSeries).conversionPrice,
           written: given[x.id] != null ? String(given[x.id]) : x.conversionPrice.toString(),
+          given: given[x.id] != null,
         })),
       preMoney: ev.pre_money == null ? null : positive(ev.pre_money, `${at}.pre_money`),
       poolTarget: ev.pool_target_unissued_percent_post == null ? null : String(ev.pool_target_unissued_percent_post),
