@@ -1959,7 +1959,7 @@
           "code": "conversion_preference_above_price",
           "event": "seed",
           "subject": "ps-s1",
-          "text": "Angel S's 262,000 Seed Preferred, from its SAFE, were issued at $0.96 a share but carry Seed Preferred's $1.20 preference. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round."
+          "text": "Angel S's 262,000 Seed Preferred, from its SAFE, carry Seed Preferred's $1.20 preference, but by its terms the SAFE converts at $0.96 a share. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round."
         },
         {
           "code": "conversion_price_without_anti_dilution",

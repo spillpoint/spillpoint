@@ -97,9 +97,12 @@ A warning never stops the ledger or changes a table. Where a table differs from 
 
 **`recorded-differs-on-a-conversion`:** Angel S's SAFE is recorded as converting into 262,000 Seed. At $1.20 it converts at $0.96 into 260,416.
 - **No rounding explains it:** at the tolerance's lowest price, $1.195, its price is $0.956 and it gives 261,506.
-- **The warnings:** `recorded_differs` on `seed`, about `ps-s1`. B1 is still given, with the count as recorded: "Angel S's 262,000 Seed Preferred".
+- **The warnings:** `recorded_differs` on `seed`, about `ps-s1`. B1 is still given, with the count as recorded, in its words for a conversion whose recorded shares aren't what its price by its terms gives (L15; 11i0). The 262,000 weren't issued at $0.96, since $250,000 at $0.96 gives 260,416, so the words name the price as the SAFE's by its terms, not as the price the shares were issued at:
+  > Angel S's 262,000 Seed Preferred, from its SAFE, carry Seed Preferred's $1.20 preference, but by its terms the SAFE converts at $0.96 a share. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round.
+
+  Until 11i0 its first sentence was B1's, at the recorded count: "Angel S's 262,000 Seed Preferred, from its SAFE, were issued at $0.96 a share but carry Seed Preferred's $1.20 preference."
 - **The table:** Angel S holds 262,000 Seed.
-- **Warnings:** the new one, B1 with 262,000, B2.
+- **Warnings:** the new one, B1 with 262,000 in the words above, B2.
 
 ## Conversions
 
