@@ -10,7 +10,7 @@
 
 import type { Decimal } from "decimal.js";
 
-import { D, ZERO, grouped, toCents } from "./decimal.ts";
+import { D, ZERO, grouped, halfUp, parseExact, toCents } from "./decimal.ts";
 import { InputError, NoAnswerError, UnsupportedTermError } from "./errors.ts";
 import { dayNumber } from "./dates.ts";
 import { pricedRoundEvent, roundDownShares } from "./rounds.ts";
@@ -104,8 +104,11 @@ function precise(x: Decimal): string {
   const [whole, frac] = x.toDecimalPlaces(10, D.ROUND_HALF_UP).toFixed(10).split(".") as [string, string];
   return `$${grouped(new D(whole))}.${frac}`;
 }
-/** A price as the papers write it, to the cent at least: "1.2" is "$1.20", "2.500000" is "$2.500000". */
+/** A price written "a/b": exact (C1), with no written place, so no rounding of its own (L14, 11i). */
+const exactFraction = (text: string) => text.includes("/");
+/** A price as the papers write it, to the cent at least: "1.2" is "$1.20", "2.500000" is "$2.500000"; "2/3" as an exact price is, "$0.666667". */
 function asWritten(text: string): string {
+  if (exactFraction(text)) return perShare(parseExact(text, "price"));
   const [whole, frac = ""] = text.split(".") as [string, string?];
   return `$${grouped(new D(whole))}.${frac.padEnd(2, "0")}`;
 }
@@ -118,13 +121,14 @@ function dollars(x: Decimal): string {
   return `$${grouped(new D(whole))}.${cents}`;
 }
 const count = (x: Decimal) => grouped(x);
-const percent = (text: string) => `${new D(text).toFixed()}%`;
+const percent = (text: string) => `${parseExact(text, "pool target").toFixed()}%`;
 
 /** L14: the band a written price stands for: half a unit in its last written place, or half a cent below two places. */
 function places(text: string): number {
   return text.includes(".") ? text.split(".")[1]!.length : 0;
 }
 function halfUnit(text: string): Decimal {
+  if (exactFraction(text)) return ZERO;
   const p = places(text);
   return p < 2 ? new D("0.005") : new D(1).div(new D(10).pow(p)).div(2);
 }
@@ -148,6 +152,12 @@ function suchAs(amount: Decimal, shares: Decimal, lo: Decimal, hi: Decimal): Dec
 }
 
 const between = (x: Decimal, a: Decimal, b: Decimal) => x.gte(D.min(a, b)) && x.lte(D.max(a, b));
+/**
+ * A price or amount worked out at 40 digits against the record's (E10): to 20 places, so a price that doesn't divide
+ * evenly, a hair off at 40 digits, isn't a difference where the exact arithmetic has none.
+ */
+const sameTo20 = (a: Decimal, b: Decimal) => halfUp(a, 20).eq(halfUp(b, 20));
+const to20 = (a: Decimal) => halfUp(a, 20);
 const laterWords = (closings: LaterClosing[]) => {
   const amount = closings.reduce((sum, c) => sum.plus(c.purchases.reduce((s, p) => s.plus(p.amount), ZERO)), ZERO);
   return closings.length === 1 ? `its later closing's ${dollars(amount)}` : `its ${closings.length} later closings' ${dollars(amount)}`;
@@ -159,6 +169,16 @@ interface Worked {
   details: RoundDetails;
   company: Company;
 }
+
+/** L15, `check_not_worked_out` (11i): why the round can't be worked out at its stated price, in its words. */
+export const NOT_WORKED_OUT = {
+  // R25 (Jordan, 11i review): at its discount, or at a cap whose Company Capitalization counts a conversion at its discount.
+  countedInA:
+    "a SAFE or note in it counts in a series' anti-dilution A at a price that moves with the round's, in a round that adjusts that series, which spillpoint doesn't work out at a stated price (R25)",
+  ratchetWithConversions: "it converts SAFEs or notes beside full-ratchet or narrow-based anti-dilution, which spillpoint doesn't work out (R25)",
+  noConsistentAnswer: "its terms don't settle on one consistent answer at that price",
+  undatedNote: "it converts a note, whose interest runs to the round's date, and the round has no date",
+} as const;
 
 /** Why the round can't be worked out at its stated price (L15, `check_not_worked_out`). */
 class NotWorkedOut extends Error {
@@ -198,15 +218,9 @@ function workOut(r: RecordedRound, investments: { holder: string; amount: Decima
     if (details.kind !== "priced_round") throw new Error("a priced round gave other details");
     return { details, company };
   } catch (e) {
-    if (e instanceof UnsupportedTermError && e.term === "discounted_conversion_in_anti_dilution_a") {
-      throw new NotWorkedOut(
-        "a SAFE or note in it converts at its discount and counts in a series' anti-dilution A, in a round that adjusts that series, which spillpoint doesn't work out at a stated price (R25)",
-      );
-    }
-    if (e instanceof UnsupportedTermError && e.term === "anti_dilution_with_conversions") {
-      throw new NotWorkedOut("it converts SAFEs or notes beside full-ratchet or narrow-based anti-dilution, which spillpoint doesn't work out (R25)");
-    }
-    if (e instanceof NoAnswerError) throw new NotWorkedOut("its terms don't settle on one consistent answer at that price");
+    if (e instanceof UnsupportedTermError && e.term === "discounted_conversion_in_anti_dilution_a") throw new NotWorkedOut(NOT_WORKED_OUT.countedInA);
+    if (e instanceof UnsupportedTermError && e.term === "anti_dilution_with_conversions") throw new NotWorkedOut(NOT_WORKED_OUT.ratchetWithConversions);
+    if (e instanceof NoAnswerError) throw new NotWorkedOut(NOT_WORKED_OUT.noConsistentAnswer);
     if (e instanceof InputError) throw new NotWorkedOut(`its terms don't work out at that price: ${e.message.slice(e.message.indexOf(": ") + 2)}`);
     throw e;
   }
@@ -302,7 +316,7 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
 
   // L15: an undated round can't work out a note's interest, which runs to the round's date (R23).
   if (r.date == null && r.conversions.some((c) => c.kind === "note")) {
-    round.push(notWorkedOut(r, "it converts a note, whose interest runs to the round's date, and the round has no date", false));
+    round.push(notWorkedOut(r, NOT_WORKED_OUT.undatedNote, false));
     return { round, later };
   }
 
@@ -370,9 +384,10 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
     const halfOip = halfUnit(c.into.written);
     const cpLow = D.min(atLo.conversionPrice, atHi.conversionPrice);
     const cpHigh = D.max(atLo.conversionPrice, atHi.conversionPrice);
-    const withinPrice = oip.gte(cpLow.minus(halfOip)) && oip.lte(cpHigh.plus(halfOip));
-    const above = oip.gt(cpHigh.plus(halfOip));
-    if (c.into.own && !oip.eq(at.conversionPrice) && !above) {
+    // An issue price written "a/b" has no rounding of its own, so any difference with it is outside rounding (L14).
+    const withinPrice = !exactFraction(c.into.written) && to20(oip).gte(to20(cpLow.minus(halfOip))) && to20(oip).lte(to20(cpHigh.plus(halfOip)));
+    const above = !withinPrice && to20(oip).gt(to20(at.conversionPrice));
+    if (c.into.own && !sameTo20(oip, at.conversionPrice) && !above) {
       const head = `${holder}'s ${what} converts into ${c.into.name}, recorded at ${asWritten(c.into.written)} a share. At ${asWritten(r.priceWritten)} it converts`;
       round.push(
         withinPrice
@@ -452,7 +467,7 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
   const workedCp = (w: Worked, id: string) => (w.company.security(id) as PreferredSeries).conversionPrice;
   for (const cp of protectedSeries) {
     const terms = workedCp(near.at, cp.series.id);
-    if (cp.after.eq(terms)) continue;
+    if (sameTo20(cp.after, terms)) continue;
     const rule = RULES[cp.series.antiDilution]!;
     const moves = (to: string) => (terms.lt(cp.before) ? `lowers it from ${perShare(cp.before)} to ${to}` : `leaves it at ${perShare(cp.before)}`);
     // L14: only a price the record writes has rounding of its own. One it doesn't give is unchanged, and isn't rounding.
@@ -465,7 +480,7 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
     }
     const halfCp = halfUnit(cp.written);
     const [a, b] = [workedCp(near.lo, cp.series.id), workedCp(near.hi, cp.series.id)];
-    const within = cp.after.gte(D.min(a, b).minus(halfCp)) && cp.after.lte(D.max(a, b).plus(halfCp));
+    const within = !exactFraction(cp.written) && to20(cp.after).gte(to20(D.min(a, b).minus(halfCp))) && to20(cp.after).lte(to20(D.max(a, b).plus(halfCp)));
     const head = `${cp.series.name}'s conversion price is recorded as ${asWritten(cp.written)} ${after}. At ${asWritten(r.priceWritten)}${nearWords}, its ${rule} anti-dilution`;
     if (within) {
       onLast({
@@ -478,7 +493,7 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
     let because = "";
     if (within90.length > 0 && alone) {
       const [x, y] = [workedCp(alone.lo, cp.series.id), workedCp(alone.hi, cp.series.id)];
-      if (cp.after.gte(D.min(x, y).minus(halfCp)) && cp.after.lte(D.max(x, y).plus(halfCp))) {
+      if (to20(cp.after).gte(to20(D.min(x, y).minus(halfCp))) && to20(cp.after).lte(to20(D.max(x, y).plus(halfCp)))) {
         because = ` On its first closing alone, it lowers it to ${perShare(workedCp(alone.at, cp.series.id))}: ${whyNear}. An adjustment usually counts every closing of the round.`;
       }
     }
@@ -491,9 +506,9 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
   // ---------- the pre-money the price implies, against the term sheet's (L14) ----------
   if (r.preMoney != null) {
     const implied = whole.at.details.preMoney;
-    if (!implied.eq(r.preMoney)) {
+    if (!sameTo20(implied, r.preMoney)) {
       const termSheetPrice = tryPrice(r, all, r.preMoney);
-      const within = termSheetPrice != null && between(termSheetPrice, lo, hi);
+      const within = termSheetPrice != null && between(to20(termSheetPrice), lo, hi);
       const head = `${roundName} price, ${asWritten(r.priceWritten)}, implies a ${dollars(implied)} pre-money valuation${counting}, against the term sheet's ${dollars(r.preMoney)}.`;
       if (within) {
         onLast({
@@ -502,7 +517,7 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
         });
       } else {
         const aloneImplied = alone?.at.details.preMoney;
-        const aloneFits = alone != null && (aloneImplied!.eq(r.preMoney) || between(tryPrice(r, first, r.preMoney) ?? new D(-1), lo, hi));
+        const aloneFits = alone != null && (sameTo20(aloneImplied!, r.preMoney) || between(to20(tryPrice(r, first, r.preMoney) ?? new D(-1)), lo, hi));
         onLast({
           code: "recorded_differs", event: last, subject: r.seriesId,
           text:
@@ -556,7 +571,7 @@ function tryPrice(r: RecordedRound, investments: { holder: string; amount: Decim
  * L15, `check_not_worked_out` (11i): the round can't be worked out at its stated price, so nothing but its purchases
  * and any conversion price recorded without anti-dilution is checked. Its table is what's recorded, as ever.
  */
-function notWorkedOut(r: RecordedRound, why: string, atPrice: boolean): CheckWarning {
+export function notWorkedOut(r: Pick<RecordedRound, "event" | "seriesId" | "priceWritten">, why: string, atPrice: boolean): CheckWarning {
   const lead = atPrice ? `This round isn't checked against its terms at its stated price, ${asWritten(r.priceWritten)}: ${why}.` : `This round isn't checked against its terms: ${why}.`;
   const rest = atPrice
     ? " Its cap table is built from what's recorded. A round's closing papers usually give every count; if any differs from them, record what they give."

@@ -62,7 +62,10 @@ def precise(x):
 
 
 def as_written(text):
-    """A price as the papers write it, to the cent at least: "1.2" is $1.20, "1.082112" is $1.082112."""
+    """A price as the papers write it, to the cent at least: "1.2" is $1.20, "1.082112" is $1.082112. One written "a/b"
+    is exact, so it's written as an exact price is (L14, 11i)."""
+    if "/" in str(text):
+        return per_share(parse(text))
     whole, _, places = str(text).partition(".")
     return f"${whole}.{places.ljust(2, '0')}"
 
@@ -84,9 +87,12 @@ def band(text):
     it's written to fewer than two places ("1.2" for $1.20), both ends included (L14). The papers' own rounding rule
     isn't known, half up or half even, so a price exactly half a unit away may be the one that was rounded."""
     text = str(text)
+    p = parse(text)
+    if "/" in text:
+        # An exact price, "a/b": no written place, so no rounding of its own (L14; Jordan, 11i review).
+        return p, p, Fraction(0)
     places = len(text.partition(".")[2]) if "." in text else 0
     half = Fraction(1, 2 * 10 ** max(places, 2))
-    p = parse(text)
     return p - half, p + half, half
 
 
@@ -333,7 +339,7 @@ def check_recorded_round(before, ev, holders, recorded_pool_after, later_closing
         _, _, own_half = band(issue_text)
         if issue == cp:
             continue
-        if cp_lo - own_half <= issue <= cp_hi + own_half:
+        if "/" not in str(issue_text) and cp_lo - own_half <= issue <= cp_hi + own_half:
             if own:
                 warn("recorded_differs", c["lot"],
                      f"{name(f['holder'])}'s {named} converts into {definition['name']}, recorded at {as_written(issue_text)} a share. "
@@ -422,7 +428,7 @@ def check_recorded_round(before, ev, holders, recorded_pool_after, later_closing
         _, _, own_half = band(rec_text)
         low = parse(adj_lo[sid]["cp2"]) if sid in adj_lo else cp1
         high = parse(adj_hi[sid]["cp2"]) if sid in adj_hi else cp1
-        if low - own_half <= rec <= high + own_half:
+        if "/" not in str(rec_text) and low - own_half <= rec <= high + own_half:
             warn("recorded_differs", sid,
                  f"{sec['name']}'s conversion price is recorded as {as_written(rec_text)} after {this_round}. At {as_written(p_text)}, {counting_ad}its {rule} anti-dilution "
                  f"{moves(precise(worked))}, within the rounding of {as_written(rec_text)}. If the papers state it more exactly, record that.",
@@ -433,7 +439,7 @@ def check_recorded_round(before, ev, holders, recorded_pool_after, later_closing
                 f1 = on_first_closing()
                 cp_at = lambda d: next((parse(a["cp2"]) for a in d.get("anti_dilution", []) if a["series"] == sid), cp1)
                 alone, a_lo, a_hi = cp_at(f1["p"][0]), cp_at(f1["lo"][0]), cp_at(f1["hi"][0])
-                if a_lo - own_half <= rec <= a_hi + own_half:
+                if "/" not in str(rec_text) and a_lo - own_half <= rec <= a_hi + own_half:
                     because = f" On its first closing alone, it lowers it to {per_share(alone)}: {why_ad}. An adjustment usually counts every closing of the round."
             warn("recorded_differs", sid,
                  f"{sec['name']}'s conversion price is recorded as {as_written(rec_text)} after {this_round}. At {as_written(p_text)}, {counting_ad}its {rule} anti-dilution usually "
@@ -488,7 +494,7 @@ def _why_not(e):
     """L15, `check_not_worked_out` (11i): why the round doesn't work out at its stated price, in the engine's words."""
     m = str(e)
     if "converting at its discount and counted in a series' A" in m:
-        return ("a SAFE or note in it converts at its discount and counts in a series' anti-dilution A, in a round that adjusts that series, "
+        return ("a SAFE or note in it counts in a series' anti-dilution A at a price that moves with the round's, in a round that adjusts that series, "
                 "which spillpoint doesn't work out at a stated price (R25)")
     if "expected one consistent solution" in m:
         return "its terms don't settle on one consistent answer at that price"
@@ -590,6 +596,9 @@ def build_ledger(inputs):
     holders = {h["id"]: h["name"] for h in inputs["holders"]}
     # L16 (Jordan, 11h review): no_authorized only when the ledger has a company record.
     has_company = inputs.get("company") is not None
+    # L23: without a plan, over_pool's words say the pool.
+    source = "plan" if inputs.get("plan") else "pool"
+    increase = "A plan increase" if inputs.get("plan") else "An increase to the pool"
     company = inputs.get("company") or {}
     mfn = set()
     plan = inputs.get("plan")
@@ -657,9 +666,17 @@ def build_ledger(inputs):
                 ct.add_security(security_from_json(sec))
             for k, line in enumerate(ev["issues"]):
                 holder_of(line["holder"])
-                new_lot(lot_of(line.get("lot"), line["holder"]), line["holder"], sec["id"], int(parse(line["shares"])), bool(line.get("under_plan")))
+                lot = lot_of(line.get("lot"), line["holder"])
+                new_lot(lot, line["holder"], sec["id"], int(parse(line["shares"])), bool(line.get("under_plan")))
                 if line.get("under_plan"):
-                    used += parse(line["shares"])
+                    n = int(parse(line["shares"]))
+                    left = max(reserved - used, Fraction(0))
+                    used += n
+                    if n > left:
+                        # L23: stock issued under the plan beyond what's left is over_pool too, in its own words.
+                        warnings.append({"code": "over_pool", "event": ev["id"], "subject": lot,
+                                         "text": f"{holders[line['holder']]}'s {count(n)} shares issued under the plan are {count(n - left)} more than the {source} had left, "
+                                                 f"{count(left)}. {increase} approved before an issue usually covers it. If there was one, record it."})
         elif t == "plan_increase":
             if plan is None:
                 raise ValueError(f"event {ev['id']}: plan_increase needs the ledger's plan, and none is given (L4)")
@@ -681,8 +698,8 @@ def build_ledger(inputs):
                 new_lot(lot, g["holder"], sid, n, True)
                 if n > left:
                     warnings.append({"code": "over_pool", "event": ev["id"], "subject": lot,
-                                     "text": f"{holders[g['holder']]}'s grant of {count(n)} options is {count(n - left)} more than the plan had left, {count(left)}. "
-                                             "A plan increase approved before a grant usually covers it. If there was one, record it."})
+                                     "text": f"{holders[g['holder']]}'s grant of {count(n)} options is {count(n - left)} more than the {source} had left, {count(left)}. "
+                                             f"{increase} approved before a grant usually covers it. If there was one, record it."})
         elif t == "safes":
             # L15: an MFN SAFE outstanding before this event, beside each later SAFE in it; one in the same event isn't later (L23).
             marked = [x for x in ct.safes if x["id"] in mfn]
@@ -807,8 +824,14 @@ def build_ledger(inputs):
             total = ct.fully_diluted()
             is_over = total > authorized[commons[0]]
             if is_over and not over.get(commons[0]):
+                # L23: the words name only what the count includes.
+                counting = [w for w, there in [("options", any(ct.shares_of(x) > 0 for x in ct.option_ids())),
+                                               ("warrants", any(ct.shares_of(x) > 0 for x in ct.warrant_ids())),
+                                               ("the pool", ct.unissued_pool > 0),
+                                               ("preferred as converted", any(ct.shares_of(x) > 0 for x in ct.preferred_ids()))] if there]
+                listed = "" if not counting else ", counting " + (counting[0] if len(counting) == 1 else ", ".join(counting[:-1]) + " and " + counting[-1]) + ","
                 warnings.append({"code": "over_authorized", "event": ev["id"], "subject": commons[0],
-                                 "text": f"{ct.securities[commons[0]]['name']}'s {count(total)} shares, counting options, the pool and preferred as converted, are more than its "
+                                 "text": f"{ct.securities[commons[0]]['name']}'s {count(total)} shares{listed} are more than its "
                                          f"{count(authorized[commons[0]])} authorized. A charter usually authorizes enough common for every share that could become common. "
                                          "If it authorizes more, record that number."})
             over[commons[0]] = is_over
@@ -817,8 +840,8 @@ def build_ledger(inputs):
                 is_over = ct.shares_of(sid) > authorized[sid]
                 if is_over and not over.get(sid):
                     warnings.append({"code": "over_authorized", "event": ev["id"], "subject": sid,
-                                     "text": f"{ct.securities[sid]['name']}'s {count(ct.shares_of(sid))} shares outstanding are more than its {count(authorized[sid])} authorized. "
-                                             "A charter usually authorizes enough of a series for every share issued. If it authorizes more, record that number."})
+                                     "text": f"{ct.securities[sid]['name']}'s {count(ct.shares_of(sid))} shares are more than its {count(authorized[sid])} authorized. "
+                                             "A charter usually authorizes enough of each series for every share issued in it. If it authorizes more, record that number."})
                 over[sid] = is_over
 
         out.append({"after_event": ev["id"], "date": ev.get("date"), "movements": movements, "pool_change": ct.unissued_pool - pool_before,

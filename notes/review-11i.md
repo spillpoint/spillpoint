@@ -2,15 +2,62 @@
 
 Branch `11i-recorded-round-check`, from main at `996f8f5` (#156 merged).
 - **One PR, not split.** It's about 11h's size.
-- **Two commits:**
+- **Three commits:**
   - **The first** is the engine's check, its runner and tests. It was written from L12, L14, L15 and the cases' words, before I opened the reference's check code.
   - **The second** fixes the reference's gaps, and brings the engine and the reference to one set of words where no case fixes them. It also has the fuzz and this note.
+  - **The third,** after your 11i review: the two engine bugs, your two answers, and the "no consistent solution" words tested directly (below, "After your 11i review").
 - **The cases lock is on.** Nothing under `cases/` changes, and regenerating every case changes nothing.
 - **No change to `.github/workflows/` or `.claude/`.**
 - **Additions only, as in 11h:**
   - `buildCapTables`, the cap table's shape, `prepare`, `solve`, `payout`, `findBreakpoints`, `paySchedule` and both imports don't change.
   - The ledger's warnings gain an optional `withinRounding`.
   - `LEDGER_WARNING_CODES` gains five codes: the check's four and `check_not_worked_out`.
+
+## After your 11i review, the third commit
+
+**The engine moved for both bugs.** The reference didn't need to for the first, and moved too for the second, so the two read an exact price the same way.
+
+1. **An exact record got a within-rounding difference** (engine). The implied pre-money, a series of its own's issue price against its conversion's price, and an adjusted conversion price against the record's were compared exactly at 40 digits. A price that doesn't divide evenly left the worked-out number a hair off.
+   - **The fix:** each compares to 20 places, as E10 rounds to 20 places first (L14, agreed). So does the price the term sheet's pre-money works out to against the band, and the record against the band's ends.
+   - **Tests:** your four, each giving no warning:
+     - $1,000,000 at $0.60 for 1,666,666 shares on a $6,000,000 pre-money
+     - $0.70, for 1,428,571 on $7,000,000
+     - $0.75, for 1,333,333 on $7,500,000
+     - a series of its own recorded at $0.300000 for a $1,000,000 SAFE with a $4,000,000 cap on 10,000,000 common, whose cap price is exactly $0.30
+   - **Each test fails** against the second commit's `ledger-check.ts` and passes with the fix.
+2. **A price written "a/b" crashed** (engine; the reference moved too). `asWritten` built a `Decimal` from "2/3".
+   - **The fix:** a price written "a/b" is exact, with no written place, so no rounding of its own. Any difference with it is outside rounding, and the words write it as an exact price, "$0.666667" (L14, New).
+   - **The reference** read "2/3" as a price written to no places, half a cent either way. It now reads it the same way as the engine.
+   - **Tests, in both:**
+     - a round at 2/3 with a purchase a share over: `recorded_differs`, not within rounding, "At $0.666667, its $1,000,000 usually buys 1,500,000"
+     - a series of its own at 25/26, above a SAFE's $0.96: outside rounding, so it's `conversion_preference_above_price`, its preference $0.961538
+3. **Open question 1, (a): the reference takes L23's words** (the reference moved; agreed, Jordan, 11i review):
+   - `over_pool` with no plan says "the pool"
+   - `over_pool` on stock issued under the plan, in its own words
+   - `over_authorized` names only what its count includes, and a series has words of its own
+   - **One engine change for it:** a count with part of a share, as common counting preferred as converted can be, is written to two places, as the reference's `count` writes one. The engine wrote every digit, which could run to 40. L23 says so, New.
+   - **Tests:** in `test_ledger_fixes.py`.
+4. **Open question 2, (a): `check_not_worked_out`'s R25 words cover a cap conversion too** (both moved; agreed, Jordan, 11i review): "a SAFE or note in it counts in a series' anti-dilution A at a price that moves with the round's, in a round that adjusts that series, which spillpoint doesn't work out at a stated price (R25)". The reasons now sit in one place in the engine, `NOT_WORKED_OUT`.
+5. **The "no consistent solution" reason, tested from its words:**
+   - **In the engine:** built directly with `notWorkedOut` and `NOT_WORKED_OUT.noConsistentAnswer`, since no input reaches it.
+   - **In the reference:** built from the message its round raises.
+
+**The fuzz, run again** on this commit, both sides fresh: 4,000 ledgers, seeds 1 and 2, 3,626 built by both and 373 refused by both, comparing 34,346 tables.
+- **3,997 ledgers agree in everything:** every table, movement, pool change and refusal, and every warning's code, event, subject, words and `within_rounding`.
+- **11h's L23 word differences are gone,** all 5,869, now the reference takes L23's words.
+- **What's left is the three ledgers the note already gives:**
+  - the two seed-2 rounds where 11b's round at a stated price refuses a cap conversion counted in A, and the reference works it out. The engine's `check_not_worked_out` there now says "at a price that moves with the round's".
+  - the one seed-1 ledger that took the reference more than 20 seconds.
+- **Neither bug shows in the fuzz,** before or after. Its pre-moneys are whole millions, which a random round rarely implies exactly, and it writes no "a/b" price. Your four rounds and the two "a/b" tests are what catch them.
+
+**What CI runs,** on the third commit:
+- 4,301 engine tests: the 4,294, and the seven new ones (your four rounds, the two "a/b" ones, and the "no consistent solution" words)
+- 836 page tests
+- 2,115 fund tests, 13 skipped
+- 838 fund page tests
+- the reference's 139 unit tests: the 134, five new in `test_ledger_fixes.py`, and 88 cases matching it
+- the fund reference's 125 unit tests, and its 41 cases
+- regenerating every case changes nothing under `cases/`
 
 ## Agreed, marked (Jordan, 11i0 review)
 
@@ -184,7 +231,9 @@ Branch `11i-recorded-round-check`, from main at `996f8f5` (#156 merged).
   - the words no case gives, as above
   - how numbers are written in the words
 
-## Open questions
+## Open questions, answered (Jordan, 11i review)
+
+Both are answered, (a) each, in the third commit (above).
 
 1. **11h's word choices in L23,** which the reference still words its own way, and the fuzz still reports:
    - `over_pool` with no plan

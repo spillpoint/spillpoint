@@ -248,6 +248,12 @@ function dollars(x: Decimal): string {
   return `$${grouped(new D(whole))}.${cents}`;
 }
 const percent = (f: Decimal) => `${f.times(100).toFixed()}%`;
+/** A count that can have part of a share, as common counting preferred as converted can: whole, or to two places. */
+function shareCount(x: Decimal): string {
+  if (x.isInteger()) return grouped(x);
+  const [whole, frac] = x.toDecimalPlaces(2, D.ROUND_HALF_UP).toFixed(2).split(".") as [string, string];
+  return `${grouped(new D(whole))}.${frac}`;
+}
 /** "a, b and c". */
 function listWords(items: string[]): string {
   return items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
@@ -1293,7 +1299,7 @@ class Builder {
             : "A charter usually authorizes enough of each series for every share issued in it.";
         this.warn(
           ctx, "over_authorized", s.id,
-          `${s.name}'s ${grouped(count)} shares${counting.length ? `, counting ${listWords(counting)},` : ""} are more than its ${grouped(authorized)} authorized. ${usually} If it authorizes more, record that number.`,
+          `${s.name}'s ${shareCount(count)} shares${counting.length ? `, counting ${listWords(counting)},` : ""} are more than its ${grouped(authorized)} authorized. ${usually} If it authorizes more, record that number.`,
         );
       }
       if (over) this.overNow.add(s.id);

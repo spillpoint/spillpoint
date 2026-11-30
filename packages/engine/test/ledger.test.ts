@@ -23,6 +23,7 @@ import {
   warningJson,
   withPricesAt,
 } from "./support/ledger.ts";
+import { NOT_WORKED_OUT, notWorkedOut } from "../src/ledger-check.ts";
 import { packageFiles } from "./support/ocf.ts";
 import { capTableJson } from "./support/write.ts";
 
@@ -206,7 +207,7 @@ const SAFE_BEFORE_SERIES_A = {
   op: "insert_after", event: "exercise_c1",
   new: { id: "safe_w", date: "2024-03-01", type: "safes", safes: [{ id: "safe-w1", holder: "angel_s", purchase_amount: "100000", post_money_cap: null, discount: "0.2" }] },
 };
-const NOT_WORKED_OUT = "Its cap table is built from what's recorded. A round's closing papers usually give every count; if any differs from them, record what they give.";
+const NOT_WORKED_OUT_REST = "Its cap table is built from what's recorded. A round's closing papers usually give every count; if any differs from them, record what they give.";
 
 describe("a recorded round whose check can't be worked out (check_not_worked_out, L15)", () => {
   it("names R25's discounted conversion counted in a series' A, and still checks the purchases", () => {
@@ -220,7 +221,7 @@ describe("a recorded round whose check can't be worked out (check_not_worked_out
     expect(words.map((w) => w[0]).sort()).toEqual(["check_not_worked_out", "recorded_differs"]);
     expect(words.find((w) => w[0] === "check_not_worked_out")).toEqual([
       "check_not_worked_out", "series_a",
-      "This round isn't checked against its terms at its stated price, $1.00: a SAFE or note in it converts at its discount and counts in a series' anti-dilution A, in a round that adjusts that series, which spillpoint doesn't work out at a stated price (R25). " + NOT_WORKED_OUT,
+      "This round isn't checked against its terms at its stated price, $1.00: a SAFE or note in it counts in a series' anti-dilution A at a price that moves with the round's, in a round that adjusts that series, which spillpoint doesn't work out at a stated price (R25). " + NOT_WORKED_OUT_REST,
       false,
     ]);
     expect(words.find((w) => w[0] === "recorded_differs")![1]).toBe("pa-u1");
@@ -233,7 +234,7 @@ describe("a recorded round whose check can't be worked out (check_not_worked_out
       { op: "set", path: "events.series_a.conversions", value: [{ safe: "safe-w1", lot: "pa-s1", shares: 125000, series: "series_a" }] },
     ], "series_a");
     expect(words.filter((w) => w[0] === "check_not_worked_out").map((w) => w[2])).toEqual([
-      "This round isn't checked against its terms at its stated price, $1.00: it converts SAFEs or notes beside full-ratchet or narrow-based anti-dilution, which spillpoint doesn't work out (R25). " + NOT_WORKED_OUT,
+      "This round isn't checked against its terms at its stated price, $1.00: it converts SAFEs or notes beside full-ratchet or narrow-based anti-dilution, which spillpoint doesn't work out (R25). " + NOT_WORKED_OUT_REST,
     ]);
   });
 
@@ -241,7 +242,7 @@ describe("a recorded round whose check can't be worked out (check_not_worked_out
     const ledger = { holders: quillfern.holders, events: [{ ...((quillfern.events as Json[]).find((e) => e.id === "seed")!), conversions: [], plan_shares_reserved: undefined, pool_target_unissued_percent_post: "10" }] };
     const words = build(JSON.parse(JSON.stringify(ledger)))[0]!.warnings.filter((w) => w.code === "check_not_worked_out").map((w) => w.text);
     expect(words).toEqual([
-      "This round isn't checked against its terms at its stated price, $1.20: its terms don't work out at that price: a priced round needs shares outstanding to price against. " + NOT_WORKED_OUT,
+      "This round isn't checked against its terms at its stated price, $1.20: its terms don't work out at that price: a priced round needs shares outstanding to price against. " + NOT_WORKED_OUT_REST,
     ]);
   });
 
@@ -259,9 +260,84 @@ describe("a recorded round whose check can't be worked out (check_not_worked_out
     ]]);
   });
 
+  // No input reaches it in the engine: its round settles each choice by rule, and NoAnswerError is a guard (Jordan, 11i review).
+  it("words the no-consistent-answer reason, built from it directly", () => {
+    expect(notWorkedOut({ event: "seed", seriesId: "seed", priceWritten: "1.2" }, NOT_WORKED_OUT.noConsistentAnswer, true)).toEqual({
+      code: "check_not_worked_out", event: "seed", subject: "seed",
+      text: "This round isn't checked against its terms at its stated price, $1.20: its terms don't settle on one consistent answer at that price. " + NOT_WORKED_OUT_REST,
+    });
+  });
+
   it("checks an undated round that converts no note as usual", () => {
     const words = checkWords([{ op: "set", path: "events.seed.date", value: null }], "seed");
     expect(words.map((w) => w[0]).sort()).toEqual(["conversion_preference_above_price", "undated_event"]);
+  });
+});
+
+// ---------- exact arithmetic the cases don't reach (Jordan, 11i review) ----------
+
+/** A company of 10,000,000 common, then one recorded round: the plainest rounds there are. */
+function plainRound(round: Json, safes: Json[] = []): LedgerTable[] {
+  const series = { id: "series_a", name: "Series A Preferred", kind: "preferred", preference_multiple: "1", participation: "non_participating", cap_multiple: null, anti_dilution: "none", authorized_shares: 20000000 };
+  return build({
+    company: { legal_name: "Plain Co, Inc.", incorporated: "2024-01-01", authorized: [{ class: "common", shares: 100000000 }] },
+    holders: [{ id: "f", name: "Founder" }, { id: "i", name: "Investor" }, { id: "s", name: "Angel" }],
+    events: [
+      { id: "founding", date: "2024-01-02", type: "issue", security: { id: "common", name: "Common Stock", kind: "common" }, issues: [{ lot: "cs-1", holder: "f", shares: 10000000 }] },
+      ...(safes.length ? [{ id: "safe", date: "2024-02-01", type: "safes", safes }] : []),
+      { id: "series_a", date: "2024-06-01", type: "recorded_round", series, seniority: [["series_a"]], conversions: [], ...round },
+    ],
+  });
+}
+
+describe("an exact record is no difference: worked-out numbers compared to 20 places (E10)", () => {
+  it.each([
+    ["0.60", 1666666, "6000000"],
+    ["0.70", 1428571, "7000000"],
+    ["0.75", 1333333, "7500000"],
+  ])("a million dollars at %s a share for %i shares, on a pre-money of %s, gives no warning", (price, shares, preMoney) => {
+    const t = plainRound({ price_per_share: price, pre_money: preMoney, purchases: [{ lot: "pa-1", holder: "i", amount: "1000000", shares }] }).at(-1)!;
+    expect(t.warnings).toEqual([]);
+  });
+
+  it("a series of its own recorded at its cap price exactly, $0.300000, gives no warning", () => {
+    const t = plainRound(
+      {
+        price_per_share: "0.50",
+        purchases: [{ lot: "pa-1", holder: "i", amount: "500000", shares: 1000000 }],
+        conversions: [{ safe: "safe-1", lot: "ps-1", shares: 3333333, series: { id: "series_a_safes", name: "Series A Preferred (from SAFEs)", original_issue_price: "0.300000", authorized_shares: 5000000 } }],
+        seniority: [["series_a", "series_a_safes"]],
+      },
+      [{ id: "safe-1", holder: "s", purchase_amount: "1000000", post_money_cap: "4000000", discount: "0" }],
+    ).at(-1)!;
+    expect(t.warnings).toEqual([]);
+  });
+});
+
+describe("a price written a/b is exact, with no rounding of its own (L14; Jordan, 11i review)", () => {
+  it("a round at 2/3 with a purchase a share over: a difference outside rounding, the price written as an exact one", () => {
+    const t = plainRound({ price_per_share: "2/3", purchases: [{ lot: "pa-1", holder: "i", amount: "1000000", shares: 1500001 }] }).at(-1)!;
+    expect(t.warnings.map((w) => [w.code, w.subject, w.withinRounding === true, w.text])).toEqual([[
+      "recorded_differs", "pa-1", false,
+      "Investor's purchase is recorded as 1,500,001 shares. At $0.666667, its $1,000,000 usually buys 1,500,000, rounded down. If the papers give a different price or amount, record those.",
+    ]]);
+  });
+
+  it("a series of its own at 25/26, above the SAFE's $0.96: outside rounding, so its preference is above its price", () => {
+    const t = plainRound(
+      {
+        price_per_share: "1.2",
+        purchases: [{ lot: "pa-1", holder: "i", amount: "1200000", shares: 1000000 }],
+        conversions: [{ safe: "safe-1", lot: "ps-1", shares: 260416, series: { id: "series_a_safes", name: "Series A Preferred (from SAFEs)", original_issue_price: "25/26", authorized_shares: 5000000 } }],
+        seniority: [["series_a", "series_a_safes"]],
+      },
+      [{ id: "safe-1", holder: "s", purchase_amount: "250000", post_money_cap: null, discount: "0.2" }],
+    ).at(-1)!;
+    expect(t.warnings.map((w) => [w.code, w.subject, w.withinRounding === true, w.text])).toEqual([[
+      "conversion_preference_above_price", "ps-1", false,
+      "Angel's 260,416 Series A Preferred (from SAFEs), from its SAFE, were issued at $0.96 a share but carry Series A Preferred (from SAFEs)'s $0.961538 preference. " +
+        "A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round.",
+    ]]);
   });
 });
 

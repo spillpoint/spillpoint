@@ -160,9 +160,17 @@ class CheckNotWorkedOut(unittest.TestCase):
         on = warnings(tables, event="series_a")
         self.assertEqual(sorted(w["code"] for w in on), ["check_not_worked_out", "recorded_differs"])
         self.assertEqual(next(w for w in on if w["code"] == "check_not_worked_out")["text"],
-                         "This round isn't checked against its terms at its stated price, $1.00: a SAFE or note in it converts at its discount and counts in a series' "
-                         "anti-dilution A, in a round that adjusts that series, which spillpoint doesn't work out at a stated price (R25). Its cap table is built from "
-                         "what's recorded. A round's closing papers usually give every count; if any differs from them, record what they give.")
+                         "This round isn't checked against its terms at its stated price, $1.00: a SAFE or note in it counts in a series' anti-dilution A at a price "
+                         "that moves with the round's, in a round that adjusts that series, which spillpoint doesn't work out at a stated price (R25). Its cap table is "
+                         "built from what's recorded. A round's closing papers usually give every count; if any differs from them, record what they give.")
+
+    def test_the_no_consistent_answer_reason_built_directly(self):
+        # The reference's round reaches it when no branch is consistent; its words, built from its message.
+        from spillpoint_ref.ledger import _not_worked_out, _why_not
+        w = _not_worked_out({"id": "seed", "series": {"id": "seed"}}, _why_not(ValueError("round seed: expected one consistent solution, found 0")), "1.2")
+        self.assertEqual(w, {"code": "check_not_worked_out", "event": "seed", "subject": "seed",
+                             "text": "This round isn't checked against its terms at its stated price, $1.20: its terms don't settle on one consistent answer at that price. "
+                                     "Its cap table is built from what's recorded. A round's closing papers usually give every count; if any differs from them, record what they give."})
 
     def test_an_amount_exactly_half_a_cent_off_a_cent_rounds_up(self):
         # Found by 11i's fuzz: Python's round takes an exact half cent to the even cent; amounts round half up (E10).
@@ -177,6 +185,49 @@ class CheckNotWorkedOut(unittest.TestCase):
         self.assertEqual([w["subject"] for w in warnings(build_ledger(ledger), "no_authorized")], ["common"])
         del ledger["company"]
         self.assertEqual(warnings(build_ledger(ledger), "no_authorized"), [])
+
+
+class AnExactPrice(unittest.TestCase):
+    """A price written "a/b" is exact: no written place, so no rounding of its own (L14; Jordan, 11i review)."""
+
+    def test_a_round_at_two_thirds_with_a_purchase_a_share_over(self):
+        tables = built([
+            {"op": "set", "path": "events.seed.price_per_share", "value": "2/3"},
+            {"op": "set", "path": "events.seed.purchases[0]", "value": {"lot": "ps-t1", "holder": "t", "amount": "1000000", "shares": 1500001}},
+            {"op": "set", "path": "events.seed.conversions", "value": []},
+        ])
+        self.assertEqual([(w["subject"], w.get("within_rounding", False), w["text"]) for w in warnings(tables, "recorded_differs")], [(
+            "ps-t1", False,
+            "Seed Fund T's purchase is recorded as 1,500,001 shares. At $0.666667, its $1,000,000 usually buys 1,500,000, rounded down. "
+            "If the papers give a different price or amount, record those.")])
+
+
+class L23Words(unittest.TestCase):
+    """The reference takes L23's words (Jordan, 11i review)."""
+
+    def test_over_pool_with_no_plan_says_the_pool(self):
+        ledger = apply_change(copy.deepcopy(BASE), [{"op": "remove", "path": "plan"}, {"op": "remove", "path": "events.seed.plan_shares_reserved"}])
+        ledger["events"] = [e for e in ledger["events"] if e["id"] != "plan_adopted"]
+        self.assertEqual([w["text"] for w in warnings(build_ledger(ledger), "over_pool")], [
+            "Employee C's grant of 400,000 options is 400,000 more than the pool had left, 0. An increase to the pool approved before a grant usually covers it. "
+            "If there was one, record it."])
+
+    def test_over_pool_for_stock_issued_under_the_plan(self):
+        rs = {"id": "rs", "date": "2021-02-01", "type": "issue", "security": COMMON, "issues": [{"lot": "rs-1", "holder": "c", "shares": 700000, "under_plan": True}]}
+        tables = built([{"op": "insert_after", "event": "grants", "new": rs}])
+        self.assertEqual([(w["subject"], w["text"]) for w in warnings(tables, "over_pool")], [(
+            "rs-1", "Employee C's 700,000 shares issued under the plan are 100,000 more than the plan had left, 600,000. A plan increase approved before an issue "
+                    "usually covers it. If there was one, record it.")])
+
+    def test_over_authorized_names_only_what_its_count_includes(self):
+        tables = built([{"op": "set", "path": "company.authorized[0].shares", "value": 10500000}])
+        self.assertEqual([w["text"] for w in warnings(tables, "over_authorized")][:1], [
+            "Common Stock's 11,000,000 shares, counting the pool, are more than its 10,500,000 authorized. A charter usually authorizes enough common "
+            "for every share that could become common. If it authorizes more, record that number."])
+        series = built([{"op": "set", "path": "events.seed.series.authorized_shares", "value": 2000000}])
+        self.assertEqual([w["text"] for w in warnings(series, "over_authorized")], [
+            "Seed Preferred's 2,760,416 shares are more than its 2,000,000 authorized. A charter usually authorizes enough of each series for every share issued in it. "
+            "If it authorizes more, record that number."])
 
 
 if __name__ == "__main__":
