@@ -25,14 +25,14 @@ Started in 11b. The release step, 11o, finishes it.
    - **What:** `buildLedger(ledger)` reads a company's record, holders, plan and dated events, today's and the ledger's own (`plan_increase`, `exercise`, `cancel`, `reprice`, `repurchase`, `transfer`, `split`, `end_convertible`, `amend_safe`, `recorded_round`, `later_closing`). After each event it gives the cap table, what the event worked out, its movements, lot by lot, the pool's change, and its warnings. `ledgerAsOf(ledger, date)` gives the cap table as of a date, grants past their expiry out, with the warnings that depend on the date.
    - **Lots and the plan's pool:** every stock issuance, grant and warrant is a lot with an id, and the pool is the plan's reserve less what's drawn on it. A grant beyond it is recorded with a warning, the pool at 0.
    - **Warnings, not refusals:** what still leaves a cap table is recorded, with a warning that has a stable code. What leaves none is a `LedgerRefusal`, naming the event and field.
-   - **A recorded round** is built from what's entered. Its check against its terms at the stated price comes with 11i.
+   - **A recorded round** is built from what's entered, and checked against its terms (11i): the same round worked out at its stated price, on its whole size, each difference a `recorded_differs` with both numbers and whether the price's own rounding explains it. Where the round can't be worked out at its price, `check_not_worked_out` says why.
    - **Every company built from rounds is a ledger:** `buildLedger` gives `buildCapTables`' tables, except that each lists only the holders holding something. `buildCapTables` is unchanged, and still refuses a grant beyond the pool.
    - **TypeScript reports:** nothing for code written for 1.0.
    - **Changed answers:** none.
 
 ## Stable from 1.0
 
-**One new list, `LedgerWarningCode`** (11h): the codes a ledger's warnings carry. The README's "Stable from 1.0" lists each with what it means. 11i adds the four a recorded round's check gives. No other list changes: nothing new is refused with `UnsupportedTermError` or `ImportRefusal`. The other new names are `buildLedger`, `ledgerAsOf` and `LedgerRefusal`, the input field `price_per_share` and the field `preMoney`, each marked *(1.1.0)* in the README.
+**One new list, `LedgerWarningCode`** (11h, 11i): the codes a ledger's warnings carry. The README's "Stable from 1.0" lists each with what it means. No other list changes: nothing new is refused with `UnsupportedTermError` or `ImportRefusal`. The other new names are `buildLedger`, `ledgerAsOf` and `LedgerRefusal`, the input field `price_per_share` and the field `preMoney`, each marked *(1.1.0)* in the README.
 
 ## On the page
 

@@ -1,7 +1,7 @@
-// A company's ledger (2.0, 11h; L1–L22, C21): the engine against the ledger cases worked by hand, ledger-01 to
-// ledger-03, and every round case read as a ledger against `buildCapTables`, which a ledger mustn't change (L1).
-// ledger-04 and ledger-05, a recorded round's check (L14), are 11i's; so are the four codes that check gives, which
-// support/ledger.ts leaves out of ledger-01 to ledger-03's warnings until then.
+// A company's ledger (2.0, 11h and 11i; L1–L23, C21): the engine against every ledger case, the ones worked by hand,
+// ledger-01 to ledger-03, and the ones the reference works out, ledger-04 and ledger-05, every result exactly, a
+// recorded round's check (L14) and its words included; and every round case read as a ledger against
+// `buildCapTables`, which a ledger mustn't change (L1).
 
 import { describe, expect, it } from "vitest";
 
@@ -21,7 +21,7 @@ import {
   readFixture,
   readLedgerCase,
   warningJson,
-  without11i,
+  withPricesAt,
 } from "./support/ledger.ts";
 import { packageFiles } from "./support/ocf.ts";
 import { capTableJson } from "./support/write.ts";
@@ -111,7 +111,7 @@ describe("ledger-03, its warnings, worked by hand", () => {
     const tables = build(changed);
     const dated = want.as_of ? asOf(changed, want.as_of) : null;
     const warnings = [...tables.flatMap((t) => t.warnings), ...(dated?.warnings ?? [])].map(warningJson);
-    expect(comparableWarnings(warnings)).toEqual(comparableWarnings(without11i(want.warnings as { code: string }[]) as Json[]));
+    expect(comparableWarnings(warnings)).toEqual(comparableWarnings(want.warnings));
     for (const t of want.cap_tables) {
       if (t.as_of != null) {
         expect(t.as_of).toBe(want.as_of);
@@ -122,6 +122,165 @@ describe("ledger-03, its warnings, worked by hand", () => {
         expect(builtTable(after!.capTable), `after ${String(t.after_event)}`).toEqual(comparableTable(t.cap_table as Json));
       }
     }
+  });
+});
+
+// ---------- the cases the reference works out (11f, 11g): a recorded round's check ----------
+
+/** The locked case's last table (C2, C21). */
+function lockedTable(name: string): Json {
+  const expected = readCaseFile(name, "expected.json") as { cap_tables: { cap_table: Json }[] };
+  return expected.cap_tables.at(-1)!.cap_table;
+}
+
+describe("ledger-04, Millrace recorded as issued, worked out by the reference", () => {
+  const inputs = readLedgerCase("ledger-04-millrace-recorded", "inputs.json");
+  const expected = readLedgerCase("ledger-04-millrace-recorded", "expected.json") as { cap_tables: Json[]; locked_case: string; price_places: number };
+  const tables = build(ledgerOf(inputs));
+
+  it("builds a table for each of its 10 events", () => {
+    expect(tables.map((t) => t.event)).toEqual(expected.cap_tables.map((t) => t.after_event));
+    expect(tables).toHaveLength(10);
+  });
+
+  it.each(expected.cap_tables.map((t, i) => [t.after_event as string, i] as const))("after %s: the table, what it moved, the pool's change and its warnings, words included", (_, i) => {
+    expect(ledgerTableJson(tables[i]!)).toEqual(expectedTableJson(expected.cap_tables[i]!));
+  });
+
+  it("gives its eight differences, every one within the prices' rounding", () => {
+    const all = tables.flatMap((t) => t.warnings);
+    expect(all.filter((w) => w.code === "recorded_differs")).toHaveLength(8);
+    expect(all.every((w) => w.code === "recorded_differs" && w.withinRounding)).toBe(true);
+  });
+
+  it("its last table is Millrace's locked table, each price to six places", () => {
+    expect(expected.locked_case).toBe("millrace");
+    expect(builtTable(tables.at(-1)!.capTable)).toEqual(comparableTable(withPricesAt(lockedTable("millrace"), expected.price_places)));
+  });
+});
+
+describe("ledger-05, the checks, worked out by the reference", () => {
+  const expected = readLedgerCase("ledger-05-checks", "expected.json") as {
+    bases: Record<string, { locked_case: string; price_places?: number; cap_tables: Json[] }>;
+    fixtures: Record<string, { warnings: Json[]; cap_tables: Json[] }>;
+  };
+  const bases = Object.keys(expected.bases);
+  const names = fixtureNames("ledger-05-checks");
+
+  it("has three bases and twelve fixtures", () => {
+    expect(bases).toEqual(["bases/edge-14a-pool-top-up.json", "bases/edge-15-safe-discount-beats-cap.json", "bases/edge-16a-broad-based.json"]);
+    expect(names).toHaveLength(12);
+    expect(Object.keys(expected.fixtures).sort()).toEqual(names);
+  });
+
+  it.each(bases)("%s: every table, movement, pool change and warning, and its last table is its edge case's", (base) => {
+    const want = expected.bases[base]!;
+    const tables = build(ledgerOf(readLedgerCase("ledger-05-checks", base)));
+    expect(tables.map(ledgerTableJson)).toEqual(want.cap_tables.map(expectedTableJson));
+    expect(builtTable(tables.at(-1)!.capTable)).toEqual(comparableTable(withPricesAt(lockedTable(want.locked_case), want.price_places)));
+  });
+
+  it.each(names)("%s: every warning the changed ledger gives, and the tables it lists", (name) => {
+    const fx = readFixture("ledger-05-checks", name);
+    const want = expected.fixtures[name]!;
+    const changed = applyLedgerChange(ledgerOf(readLedgerCase("ledger-05-checks", fx.base)), fx.change);
+    const tables = build(changed);
+    expect(comparableWarnings(tables.flatMap((t) => t.warnings).map(warningJson)), fx.about).toEqual(comparableWarnings(want.warnings));
+    for (const t of want.cap_tables) {
+      const after = tables.find((x) => x.event === t.after_event);
+      expect(after, String(t.after_event)).toBeDefined();
+      expect(builtTable(after!.capTable), `after ${String(t.after_event)}`).toEqual(comparableTable(t.cap_table as Json));
+    }
+  });
+});
+
+// ---------- the check's new warning, and 11i0's words within rounding (L15; 11i) ----------
+
+/** What a recorded round's check gives on Quillfern changed, the code and words of each warning on one event. */
+function checkWords(change: Json[], event: string): [string, string, string, boolean][] {
+  return build(applyLedgerChange(quillfern, change))
+    .find((t) => t.event === event)!
+    .warnings.map((w) => [w.code, w.subject, w.text, w.withinRounding === true]);
+}
+const SAFE_BEFORE_SERIES_A = {
+  op: "insert_after", event: "exercise_c1",
+  new: { id: "safe_w", date: "2024-03-01", type: "safes", safes: [{ id: "safe-w1", holder: "angel_s", purchase_amount: "100000", post_money_cap: null, discount: "0.2" }] },
+};
+const NOT_WORKED_OUT = "Its cap table is built from what's recorded. A round's closing papers usually give every count; if any differs from them, record what they give.";
+
+describe("a recorded round whose check can't be worked out (check_not_worked_out, L15)", () => {
+  it("names R25's discounted conversion counted in a series' A, and still checks the purchases", () => {
+    const words = checkWords([
+      { op: "set", path: "events.seed.series.anti_dilution", value: "broad_based" },
+      SAFE_BEFORE_SERIES_A,
+      { op: "set", path: "events.series_a.conversions", value: [{ safe: "safe-w1", lot: "pa-s1", shares: 125000, series: "series_a" }] },
+      { op: "set", path: "events.series_a.anti_dilution_exempts_conversions", value: true },
+      { op: "set", path: "events.series_a.purchases[0].shares", value: 3000100 },
+    ], "series_a");
+    expect(words.map((w) => w[0]).sort()).toEqual(["check_not_worked_out", "recorded_differs"]);
+    expect(words.find((w) => w[0] === "check_not_worked_out")).toEqual([
+      "check_not_worked_out", "series_a",
+      "This round isn't checked against its terms at its stated price, $1.00: a SAFE or note in it converts at its discount and counts in a series' anti-dilution A, in a round that adjusts that series, which spillpoint doesn't work out at a stated price (R25). " + NOT_WORKED_OUT,
+      false,
+    ]);
+    expect(words.find((w) => w[0] === "recorded_differs")![1]).toBe("pa-u1");
+  });
+
+  it("names full-ratchet anti-dilution beside a conversion (R25)", () => {
+    const words = checkWords([
+      { op: "set", path: "events.seed.series.anti_dilution", value: "full_ratchet" },
+      SAFE_BEFORE_SERIES_A,
+      { op: "set", path: "events.series_a.conversions", value: [{ safe: "safe-w1", lot: "pa-s1", shares: 125000, series: "series_a" }] },
+    ], "series_a");
+    expect(words.filter((w) => w[0] === "check_not_worked_out").map((w) => w[2])).toEqual([
+      "This round isn't checked against its terms at its stated price, $1.00: it converts SAFEs or notes beside full-ratchet or narrow-based anti-dilution, which spillpoint doesn't work out (R25). " + NOT_WORKED_OUT,
+    ]);
+  });
+
+  it("names terms that don't work out at the price: a round with nothing outstanding before it", () => {
+    const ledger = { holders: quillfern.holders, events: [{ ...((quillfern.events as Json[]).find((e) => e.id === "seed")!), conversions: [], plan_shares_reserved: undefined, pool_target_unissued_percent_post: "10" }] };
+    const words = build(JSON.parse(JSON.stringify(ledger)))[0]!.warnings.filter((w) => w.code === "check_not_worked_out").map((w) => w.text);
+    expect(words).toEqual([
+      "This round isn't checked against its terms at its stated price, $1.20: its terms don't work out at that price: a priced round needs shares outstanding to price against. " + NOT_WORKED_OUT,
+    ]);
+  });
+
+  it("names an undated round that converts a note, whose interest needs the round's date", () => {
+    const note = { id: "n", date: "2022-03-01", type: "notes", notes: [{ id: "note-s2", holder: "angel_s", principal: "50000", interest_rate: "0.05", interest_method: "simple", issue_date: "2022-03-01", valuation_cap: "8000000", cap_type: "pre_money", conversion_base: "with_pool", discount: "0.2", repayment_multiple: "1" }] };
+    const words = checkWords([
+      { op: "insert_after", event: "safe_s", new: note },
+      { op: "set", path: "events.seed.conversions[1]", value: { note: "note-s2", lot: "ps-n1", shares: 50000, series: "seed" } },
+      { op: "set", path: "events.seed.date", value: null },
+    ], "seed");
+    expect(words.filter((w) => w[0] === "check_not_worked_out")).toEqual([[
+      "check_not_worked_out", "seed",
+      "This round isn't checked against its terms: it converts a note, whose interest runs to the round's date, and the round has no date. Its cap table is built from what's recorded. The closing papers usually give the round's date; if they do, record it.",
+      false,
+    ]]);
+  });
+
+  it("checks an undated round that converts no note as usual", () => {
+    const words = checkWords([{ op: "set", path: "events.seed.date", value: null }], "seed");
+    expect(words.map((w) => w[0]).sort()).toEqual(["conversion_preference_above_price", "undated_event"]);
+  });
+});
+
+describe("11i0's words on a conversion off only within the price's rounding (Jordan, 11i0 review)", () => {
+  it("gives recorded_differs within rounding, and conversion_preference_above_price without saying the shares were issued at the price", () => {
+    // At "1.2", half a cent either way: the SAFE's discount price runs $0.956 to $0.964, so its $250,000 gives 259,336 to 261,506.
+    const words = checkWords([{ op: "set", path: "events.seed.conversions[0].shares", value: 261000 }], "seed");
+    expect(words).toEqual([
+      [
+        "recorded_differs", "ps-s1",
+        "Angel S's SAFE is recorded as converting into 261,000 Seed Preferred. At $1.20 it converts at its discount price, $0.96, with no cap, and its $250,000 usually gives 260,416, rounded down; at a price within half a cent of $1.20 it gives 261,000. If the purchase agreement states its price more exactly, record that.",
+        true,
+      ],
+      [
+        "conversion_preference_above_price", "ps-s1",
+        "Angel S's 261,000 Seed Preferred, from its SAFE, carry Seed Preferred's $1.20 preference, but by its terms the SAFE converts at $0.96 a share. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round.",
+        false,
+      ],
+    ]);
   });
 });
 
@@ -298,7 +457,7 @@ describe("what L23 settles", () => {
       { op: "insert_after", event: "safe_s", new: { id: "safe_u", date: "2022-05-01", type: "safes", safes: [{ id: "safe-u1", holder: "fund_u", purchase_amount: "100000", post_money_cap: "8000000", discount: "0.1" }] } },
       { op: "set", path: "events.seed.conversions[0].shares", value: 208333 },
       { op: "set", path: "events.seed.conversions[1]", value: { safe: "safe-u1", lot: "ps-u0", shares: 90000, series: "seed" } },
-    ])).toEqual([
+    ]).filter((w) => w[0] === "mfn_later_terms")).toEqual([
       ["mfn_later_terms", "safe_u", "safe-s1", "Angel S's SAFE is marked MFN, and Fund U's later SAFE has a post-money cap, $8,000,000, where it has none and a higher discount, 10% against its 0%. Under an MFN clause, the holder usually may take a later SAFE's better terms. If Angel S did, record the amendment."],
     ]);
   });
