@@ -7,10 +7,11 @@
 // then the trial rounds. That's the path an import takes to "Add a round", and the engine's split test holds it to the
 // record's own tables. The trial rounds are saved apart from the record's events (file.ts, version 8).
 
-import { InputError, LedgerRefusal, buildCapTables, buildLedger } from "spillpoint";
+import { InputError, LedgerRefusal } from "spillpoint";
+import type { LedgerTable } from "spillpoint";
 
 import { withoutCodes } from "./format.ts";
-import { capTableJson } from "./rounds.ts";
+import { capTableJson, recordTables } from "./rounds.ts";
 import type { Rounds } from "./rounds.ts";
 import { buildRounds, draftFromRounds, draftTitle, issueOrder } from "./roundsDraft.ts";
 import type { Origin, RoundsDraft } from "./roundsDraft.ts";
@@ -44,15 +45,18 @@ export interface Trials {
 export function recordBase(record: Rounds): Base | { problem: string } {
   const at = record.events.findIndex((e) => String(e.id) === record.after);
   if (at < 0) return { problem: `Modeling starts after ${record.after}, which isn't one of the record's events.` };
-  let ledger;
+  let built;
   try {
-    ledger = buildLedger({ holders: record.holders, events: record.events });
+    built = recordTables(record);
   } catch (e) {
     if (e instanceof LedgerRefusal || e instanceof InputError) return { problem: `The record can't start trial rounds yet: ${withoutCodes(e.message)}` };
     throw e;
   }
+  // An earlier file's rounds the ledger won't read pay as before, but have no issue order to start from (11j2a).
+  if (!built.ledger) return { problem: `The record can't start trial rounds yet: ${withoutCodes(built.refusal!.message)}` };
+  const ledger = built.tables[at] as LedgerTable;
   // Every holder the record lists, as buildCapTables gives them, so a trial round's new holders never take one's id.
-  const table = buildCapTables({ holders: record.holders, events: record.events })[at]!.capTable;
+  const table = { ...ledger.capTable, holders: record.holders.map((h) => ({ id: String(h.id), name: String(h.name) })) };
   const event = record.events[at]!;
   return {
     after: record.after,
@@ -61,7 +65,7 @@ export function recordBase(record: Rounds): Base | { problem: string } {
     later: record.events.length - at - 1,
     table: capTableJson(table),
     date: typeof event.date === "string" ? event.date : "",
-    issueOrder: ledger[at]!.issueOrder,
+    issueOrder: ledger.issueOrder,
   };
 }
 

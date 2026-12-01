@@ -476,6 +476,10 @@ Each is one branch and one PR, a review note, then a stop. **The SAFE view comes
     - the engine's issue order
     - **Its tests:** the list above but answer 5, which is the Ledger's.
   - **11j1b, the two parts:** the same pieces regrouped as Cap table (Ledger, its table after the last event beside it, answer 5) and Modeling (Rounds, and Payouts with the sale's terms), labeled and opening as section 3 says, with the tests renamed to match. No engine change. A version 8 file's view gains `part` and `tab`; one saved by 11j1a, with neither, opens on Modeling, Payouts (Jordan, 11j1b).
+- **11j2 splits in three** (Jordan, 11j2), each going live on its own:
+  - **11j2a, the Ledger reads a ledger:** the record built by the engine's ledger; version 8 reading a ledger's company, plan, holders' kind and every event; each event on the Ledger with what it moved; a refused event on its card; "Worth checking"; the Ledger's top line saying it's Modeling's (from the 11j1b review); Modeling's trial events starting with any event (Jordan, before 11j2).
+  - **11j2b, the new events entered:** a form for each ledger event, lots by id, the company, the plan and holders' kind, every event's date asked, and the papers each event comes from.
+  - **11j2c, a round as recorded, and a trial into the record:** `recorded_round` and `later_closing` with the worked-out counts beside, and "Record it from its papers" on any trial event.
 - **11j2, the Ledger's events:**
   - every event dated, and the new events under "Add an event"
   - **a round as recorded** (`recorded_round`, `later_closing`), with the worked-out count beside each count it asks for, never filled in (section 2)

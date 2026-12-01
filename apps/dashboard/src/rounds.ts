@@ -5,9 +5,14 @@
 // downstream is unchanged. The events themselves aren't edited here yet
 // (M4j); the cap table they build is shown read-only until someone chooses
 // to edit it directly, which drops them.
+//
+// Since 11j2a the record, a company's events on the Ledger, is built by the
+// engine's ledger (buildLedger, L1 to L24): its own events, its company and
+// plan, and what's worth checking. Modeling's trial rounds are still built by
+// buildCapTables, as rounds always were.
 
-import { D, InputError, UnsupportedTermError, buildCapTables, readInputs } from "spillpoint";
-import type { AntiDilutionAdjustment, CapTable, CapTableAfterEvent, RoundDetails } from "spillpoint";
+import { D, InputError, LedgerRefusal, UnsupportedTermError, buildCapTables, buildLedger, readExit, readInputs } from "spillpoint";
+import type { AntiDilutionAdjustment, CapTable, CapTableAfterEvent, LedgerTable, RoundDetails } from "spillpoint";
 
 import { NotShownYet, checkShown, draftFromExit } from "./draft.ts";
 import type { Draft } from "./draft.ts";
@@ -24,6 +29,96 @@ export interface Rounds {
   events: Json[];
   /** The event whose cap table the exit runs on (C2). */
   after: string;
+  /** A ledger's company record and equity plan (L1, L4; 11j2a): what its checks read. A company's rounds have neither. */
+  company?: Json;
+  plan?: Json;
+}
+
+/** The events `buildCapTables` reads: a company's rounds, as every file before the ledger kept them (C14, R31). */
+const ROUND_EVENTS = new Set(["start", "issue", "issue_percent", "create_pool", "grant_options", "issue_warrants", "safes", "notes", "priced_round"]);
+
+/** What a table after an event gives: the ledger's, or `buildCapTables`' for an earlier file's rounds it won't read. */
+export type TableAfter = LedgerTable | CapTableAfterEvent;
+
+/**
+ * The record's tables (11j2a), as the Ledger shows them: the engine's ledger's, with what's worth checking (L15), when
+ * it reads the record. An earlier file's rounds the ledger won't read, dated out of order say (L2), still build as
+ * they always did, with `buildCapTables`, so they pay as before, and the ledger's refusal is kept to show on its event
+ * (`refusal`). Anything else the engine refuses is thrown, with its path in the record's input (`inputs.events[3]`).
+ */
+export interface RecordTables {
+  tables: TableAfter[];
+  /** Whether the ledger built them, and so their warnings and movements. */
+  ledger: boolean;
+  refusal: LedgerRefusal | InputError | null;
+}
+
+export function recordTables(record: Rounds): RecordTables {
+  const input = { ...(record.company ? { company: record.company } : {}), holders: record.holders, ...(record.plan ? { plan: record.plan } : {}), events: record.events };
+  try {
+    return { tables: buildLedger(input, "inputs"), ledger: true, refusal: null };
+  } catch (e) {
+    if (!(e instanceof LedgerRefusal || e instanceof InputError)) throw e;
+    // Only a company's rounds, as an earlier file has them: no company, plan, holders' kind or ledger event.
+    const rounds = !record.company && !record.plan && record.holders.every((h) => !("kind" in h)) && record.events.every((ev) => ROUND_EVENTS.has(String(ev.type)));
+    if (!rounds) throw e;
+    let tables: CapTableAfterEvent[];
+    try {
+      tables = buildCapTables({ holders: record.holders, events: record.events });
+    } catch {
+      throw e;
+    }
+    return { tables, ledger: false, refusal: e };
+  }
+}
+
+export type FromRecord = { ok: true; tables: RecordTables; draft: Draft } | { ok: false; message: string; error: Error };
+
+/**
+ * The record's tables, and the draft of the one Modeling starts from (11j2a): `fromRounds` for the engine's ledger.
+ * A ledger's table lists only the holders holding something (L21); the payouts list every holder the record names, as
+ * `buildCapTables` does, so a holder who holds nothing can still be you. The rounds an earlier file kept, which the
+ * ledger won't read, go through `fromRounds` as they always did.
+ */
+export function fromRecord(record: Rounds, range: unknown, terms: ExitTerms = {}): FromRecord {
+  let built: RecordTables;
+  try {
+    built = recordTables(record);
+  } catch (e) {
+    if (e instanceof InputError || e instanceof LedgerRefusal) return { ok: false, message: withoutCodes(e.message), error: e };
+    throw e;
+  }
+  if (!built.ledger) {
+    const rounds = fromRounds(record, range, terms);
+    return rounds.ok ? { ok: true, tables: built, draft: rounds.draft } : rounds;
+  }
+  try {
+    if (record.events[0]?.type === "start") checkShown(record.events[0].cap_table);
+    const after = built.tables.find((t) => t.event === record.after);
+    if (!after) throw new InputError("exit.cap_table_after_event", `no event ${record.after} in inputs.events`);
+    const table = capTableJson({ ...after.capTable, holders: record.holders.map((h) => ({ id: String(h.id), name: String(h.name) })) });
+    checkShown(table);
+    // The record is checked on its own, as fromRounds checks rounds: the range and the sale's date are stand-ins that pass.
+    try {
+      readExit({ cap_table: table, range: ["0", "1"], exit_values: [], exit_date: "9999-12-31" }, undefined, "exit.cap_table_after_event");
+    } catch (e) {
+      // The limits a sale puts on the SAFEs and notes still outstanding (X12–X15) belong to the sale, not the record.
+      if (!(e instanceof UnsupportedTermError && e.path.startsWith("exit.cap_table_after_event.cap_table.unconverted_"))) throw e;
+    }
+    const r = range as unknown[];
+    const exit = {
+      cap_table: table,
+      range: [String(r[0]), String(r[1])],
+      ...(terms.carve_out != null ? { carve_out: terms.carve_out } : {}),
+      ...(terms.exit_date != null && terms.exit_date !== "" ? { exit_date: terms.exit_date } : {}),
+      ...(terms.payment_schedules != null ? { payment_schedules: terms.payment_schedules } : {}),
+    };
+    return { ok: true, tables: built, draft: draftFromExit(exit) };
+  } catch (e) {
+    const error = e as Error;
+    if (e instanceof InputError || e instanceof UnsupportedTermError || e instanceof NotShownYet) return { ok: false, message: safesOwnCompanyText(e) ?? withoutCodes(error.message), error };
+    throw e;
+  }
 }
 
 export type FromRounds =
@@ -167,7 +262,8 @@ export function exampleContents(example: { exit: unknown; company?: { holders: u
   if (!example.company) return { draft: draftFromExit(example.exit), rounds: null };
   const exit = example.exit as { cap_table_after_event: string; range: unknown } & ExitTerms;
   const rounds = { holders: example.company.holders as Json[], events: example.company.events as Json[], after: exit.cap_table_after_event };
-  const built = fromRounds(rounds, exit.range, exit);
+  // The example's events are its record, built by the engine's ledger (11j2a).
+  const built = fromRecord(rounds, exit.range, exit);
   // The examples are locked cases the engine builds in its own tests.
   if (!built.ok) throw built.error;
   return { draft: built.draft, rounds };
@@ -241,7 +337,7 @@ function issuedAfter(starting: Starting, convertible: string, series: string): b
 }
 
 /** What the Rounds tab shows for each event: what it did, and the cap table after it. */
-export function eventViews(rounds: Rounds, tables: CapTableAfterEvent[]): EventView[] {
+export function eventViews(rounds: Rounds, tables: TableAfter[]): EventView[] {
   const first = rounds.events[0];
   const startTable = first?.type === "start" ? tables[0]?.capTable : undefined;
   const starting: Starting | null = startTable
@@ -254,7 +350,8 @@ export function eventViews(rounds: Rounds, tables: CapTableAfterEvent[]): EventV
   return tables.map((t, i) => {
     const ev = rounds.events[i]!;
     const ct = t.capTable;
-    const holder = (id: unknown) => ct.holders.find((h) => h.id === id)?.name ?? String(id);
+    // A ledger's table lists only the holders holding something (L21): one who's sold or transferred everything is the record's.
+    const holder = (id: unknown) => ct.holders.find((h) => h.id === id)?.name ?? String(rounds.holders.find((h) => h.id === id)?.name ?? id);
     const security = (id: unknown) => ct.securities.find((s) => s.id === id)?.name ?? String(id);
     // Preferred as converted, and a warrant for a series at that series' ratio (R29).
     const asConverted = (securityId: string, shares: Decimal): Decimal => {
@@ -288,8 +385,12 @@ type Name = (id: unknown) => string;
 /** ", with a 20% discount", or nothing without one. */
 const discountText = (discount: unknown) => (discount != null && !new D(String(discount)).isZero() ? `, with a ${pct(new D(String(discount)))} discount` : "");
 
-function describe(ev: Json, t: CapTableAfterEvent, holder: Name, security: Name, before: CapTableAfterEvent | null, starting: Starting | null): { title: string; lines: Line[] } {
-  const d = t.details;
+function describe(ev: Json, after: TableAfter, holder: Name, security: Name, previous: TableAfter | null, starting: Starting | null): { title: string; lines: Line[] } {
+  // A round's own events are as buildCapTables gives them, in the ledger as out of it.
+  const t = after as CapTableAfterEvent;
+  const before = previous as CapTableAfterEvent | null;
+  const d = after.details;
+  if ("movements" in after && !ROUND_EVENTS.has(d.kind)) return { title: ledgerTitle(ev, security), lines: movementLines(after, holder, security) };
   const items = (key: string) => (ev[key] as Json[] | undefined) ?? [];
   switch (d.kind) {
     case "start":
@@ -348,7 +449,56 @@ function describe(ev: Json, t: CapTableAfterEvent, holder: Name, security: Name,
         title: `${security((ev.series as Json).id)}, a priced round`,
         lines: [...roundLines(ev, d, t, before, holder, security, starting), ...dividendLines(ev, t), ...startingLines(ev, d, t, before, starting)],
       };
+    default:
+      // A ledger's own event, which only the ledger builds (above).
+      return { title: ledgerTitle(ev, security), lines: [] };
   }
+}
+
+/** What a ledger's own event is called, by its kind (11j2a): "Options exercised", "Series A Preferred, recorded as issued". */
+function ledgerTitle(ev: Json, security: Name): string {
+  const series = (ev.series as Json | undefined)?.id ?? ev.series;
+  switch (ev.type) {
+    case "plan_increase":
+      return "Plan reserve increased";
+    case "exercise":
+      return "Exercised";
+    case "cancel":
+      return "Cancelled";
+    case "reprice":
+      return "Options repriced";
+    case "repurchase":
+      return "Stock repurchased";
+    case "transfer":
+      return "Transferred";
+    case "split":
+      return "Stock split";
+    case "end_convertible":
+      return ev.safe != null ? "A SAFE ended" : "A convertible note ended";
+    case "amend_safe":
+      return "A SAFE amended";
+    case "recorded_round":
+      return `${security(series)}, recorded as issued`;
+    case "later_closing":
+      return `${security(series)}, a later closing`;
+    default:
+      return String(ev.type);
+  }
+}
+
+/**
+ * What a ledger's own event moved (L22), one line each: a lot's change in its class and what it holds after, a SAFE's
+ * or note's amount, and the pool's change. The ledger's words for each kind come with its event's own form (11j2b).
+ */
+function movementLines(t: LedgerTable, holder: Name, security: Name): string[] {
+  const signed = (n: Decimal, text: (abs: Decimal) => string) => `${n.isNegative() ? "less" : "plus"} ${text(n.abs())}`;
+  const lines = t.movements.map((m) => {
+    if (m.kind === "lot") return `${holder(m.holder)}, lot ${m.lot}: ${signed(m.shares, count)} ${security(m.security)}, ${count(m.after)} after.`;
+    if (m.kind === "safe") return `${holder(m.holder)}'s SAFE ${m.safe}: ${signed(m.amount, dollars)}, ${dollars(m.after)} after.`;
+    return `${holder(m.holder)}'s note ${m.note}: ${signed(m.principal, dollars)} of principal, ${dollars(m.after)} after.`;
+  });
+  if (!t.poolChange.isZero()) lines.push(`The unissued pool: ${signed(t.poolChange, count)} shares, ${count(t.capTable.unissuedPool)} after.`);
+  return lines.length > 0 ? lines : ["Nothing held changed."];
 }
 
 /**

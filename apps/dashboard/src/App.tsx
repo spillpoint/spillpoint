@@ -22,7 +22,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import { D, buildCapTables, parseExact, solve } from "spillpoint";
-import type { CapTable } from "spillpoint";
+import type { CapTable, LedgerTable as LedgerTableT } from "spillpoint";
 import build from "virtual:build";
 import examples from "virtual:examples";
 
@@ -48,6 +48,7 @@ import type { PartId, TabId, Where } from "./file.ts";
 import { EXPORT_LINE } from "./firstVisit.ts";
 import { ImportReview } from "./ImportReview.tsx";
 import { LedgerTable } from "./LedgerTable.tsx";
+import { WorthChecking, refusedEvent } from "./WorthChecking.tsx";
 import { ModelingStart } from "./ModelingStart.tsx";
 import { recordBase, trialsDraft } from "./modeling.ts";
 import type { ImportUse } from "./ImportReview.tsx";
@@ -61,10 +62,10 @@ import { paid } from "./paid.ts";
 import { ShareSummary } from "./ShareSummary.tsx";
 import { shortDollars, withoutCodes } from "./format.ts";
 import { saleLimitText } from "./saleLimits.ts";
-import { dateText, eventViews, exampleContents, fromRounds } from "./rounds.ts";
-import type { FromRounds, Rounds } from "./rounds.ts";
+import { dateText, eventViews, exampleContents, fromRecord, fromRounds, recordTables } from "./rounds.ts";
+import type { FromRecord, FromRounds, RecordTables, Rounds, TableAfter } from "./rounds.ts";
 import { addEvent, blankRounds, buildRounds, draftFromRounds, draftTitle, eventFieldId, locate, otherBlanks, startingRounds, withStart } from "./roundsDraft.ts";
-import type { Origin, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
+import type { EventType, Origin, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 
 const SCRATCH = "scratch";
 const SCRATCH_ROUNDS = "scratch-rounds";
@@ -98,7 +99,7 @@ function startFrom(id: string): Start {
   if (id === SCRATCH_ROUNDS) {
     // One founder with all the common stock, as one event to build on (M4k).
     const rounds = blankRounds();
-    const built = fromRounds(rounds, ["0", "100000000"]);
+    const built = fromRecord(rounds, ["0", "100000000"]);
     if (!built.ok) throw built.error;
     return { id, label: "Your own company", fictional: false, draft: built.draft, name: "My company", defaultExitValue: "50000000", rounds };
   }
@@ -189,10 +190,10 @@ type Made = { ok: true; first: RoundsDraft; next: RoundsDraft; key: string } | {
  * "Add a round": trial rounds started on a cap table (R31), the table on its own and with a new priced round after it,
  * whose key is given. Or why the table can't start them yet.
  */
-function roundOn(first: RoundsDraft, range: Draft["range"]): Made {
+function roundOn(first: RoundsDraft, range: Draft["range"], type: EventType = "priced_round"): Made {
   const result = fromRounds(buildRounds(first), range);
   if (!result.ok) return { ok: false, message: result.message };
-  const next = addEvent(first, "priced_round", result.tables.at(-1)!.capTable);
+  const next = addEvent(first, type, result.tables.at(-1)!.capTable);
   return { ok: true, first, next, key: next.events.at(-1)!.key };
 }
 
@@ -211,13 +212,18 @@ function onRecord(record: Rounds, trials: RoundsDraft | null): { ok: true; trial
   }
 }
 
-/** The engine's objection to rounds as typed, where it belongs. A blank field: the event's other blanks too, all at once. */
-function problemIn(next: RoundsDraft, rounds: Rounds, range: Draft["range"], result: Extract<FromRounds, { ok: false }>): RoundsProblem {
+/**
+ * The engine's objection to rounds as typed, where it belongs. A blank field: the event's other blanks too, all at once.
+ * `build` is how they're built: the record by the engine's ledger, trial rounds as rounds (11j2a).
+ */
+function problemIn(
+  next: RoundsDraft, rounds: Rounds, range: Draft["range"], result: Extract<FromRounds, { ok: false }>, build: (r: Rounds, range: Draft["range"]) => FromRounds | FromRecord = fromRounds,
+): RoundsProblem {
   const path = (result.error as { path?: string }).path ?? "";
   const problem = locate(next, path, result.message);
   if (!problem.blank || !problem.event) return problem;
   const ask = (r: Rounds) => {
-    const again = fromRounds(r, range);
+    const again = build(r, range);
     return again.ok ? null : { path: (again.error as { path?: string }).path ?? "", message: again.message };
   };
   return { ...problem, blanks: otherBlanks(next, rounds, problem, path, ask) };
@@ -250,8 +256,8 @@ function withTrials(s: Session, next: RoundsDraft): Session {
  */
 function withRecord(s: Session, next: RoundsDraft): Session {
   const rounds = buildRounds(next);
-  const result = fromRounds(rounds, s.draft.range);
-  if (!result.ok) return { ...s, record: next, recordProblem: problemIn(next, rounds, s.draft.range, result) };
+  const result = fromRecord(rounds, s.draft.range);
+  if (!result.ok) return { ...s, record: next, recordProblem: problemIn(next, rounds, s.draft.range, result, fromRecord) };
   const kept = { ...s, record: next, recordGood: rounds, recordProblem: null };
   if (!s.trials) return { ...kept, ...paidOn(s, result.draft) };
   const on = onRecord(rounds, s.trials);
@@ -336,8 +342,10 @@ export function App() {
   // The cap table after each event, for the Rounds tab, from the last record and trial rounds the engine built.
   const record = session.record;
   const recordGood = session.recordGood;
-  const recordTables = useMemo(() => (recordGood ? buildCapTables({ holders: recordGood.holders, events: recordGood.events }) : null), [recordGood]);
-  const recordEvents = useMemo(() => (recordGood && recordTables ? eventViews(recordGood, recordTables) : null), [recordGood, recordTables]);
+  // The record's tables are the engine's ledger's (11j2a), with what's worth checking; an earlier file's rounds it won't
+  // read are buildCapTables', with the ledger's refusal kept to show.
+  const recordBuilt = useMemo(() => (recordGood ? recordTables(recordGood) : null), [recordGood]);
+  const recordEvents = useMemo(() => (recordGood && recordBuilt ? eventViews(recordGood, recordBuilt.tables) : null), [recordGood, recordBuilt]);
   const trials = session.trials;
   const trialsGood = session.trialsGood;
   const trialsTables = useMemo(() => (trialsGood ? buildCapTables({ holders: trialsGood.holders, events: trialsGood.events }) : null), [trialsGood]);
@@ -368,7 +376,7 @@ export function App() {
     if (!yes) return;
     // The table left is no longer the import's, so its date and issue order go with the rounds.
     setSession((s) => {
-      const table = s.trials && s.recordGood ? fromRounds(s.recordGood, s.draft.range) : null;
+      const table = s.trials && s.recordGood ? fromRecord(s.recordGood, s.draft.range) : null;
       const cleared = { ...s, origin: null, record: null, recordGood: null, recordProblem: null, trials: null, trialsGood: null, trialsProblem: null };
       return table?.ok ? { ...cleared, ...paidOn(s, table.draft) } : cleared;
     });
@@ -379,17 +387,17 @@ export function App() {
    * the record's cap table: the record's events up to where Modeling starts, or the cap table entered directly or
    * imported (11j1a). Its key, or null, with the reason, if it can't start there yet.
    */
-  const addRound = (): string | null => {
+  const addRound = (type: EventType = "priced_round"): string | null => {
     if (session.trials) return null;
     let made: Made;
     if (session.record) {
       const on = session.recordGood ? onRecord(session.recordGood, null) : { ok: false as const, message: session.recordProblem?.message ?? "" };
-      made = on.ok ? roundOn(on.trials, session.draft.range) : on;
+      made = on.ok ? roundOn(on.trials, session.draft.range, type) : on;
     } else {
-      made = roundOn(startingRounds(session.draft, session.origin), session.draft.range);
+      made = roundOn(startingRounds(session.draft, session.origin), session.draft.range, type);
     }
     if (!made.ok) {
-      setFileStatus({ kind: "problem", text: `A round can't be added yet. ${made.message}` });
+      setFileStatus({ kind: "problem", text: `${type === "priced_round" ? "A round" : "A trial event"} can't be added yet. ${made.message}` });
       return null;
     }
     // Built once on its own, so the payouts have the starting table while the new round's fields are blank.
@@ -407,7 +415,7 @@ export function App() {
   const backToTable = () => {
     setSession((s) => {
       if (!s.trials) return s;
-      const table = s.record ? (s.recordGood ? fromRounds(s.recordGood, s.draft.range) : null) : null;
+      const table = s.record ? (s.recordGood ? fromRecord(s.recordGood, s.draft.range) : null) : null;
       const draft = s.record ? (table?.ok ? table.draft : null) : s.trials.start;
       if (!draft) return s;
       return { ...s, trials: null, trialsGood: null, trialsProblem: null, ...paidOn(s, draft) };
@@ -647,7 +655,7 @@ export function App() {
         onYouKey={(youKey) => setSession((s) => ({ ...s, youKey }))}
         chosenExitValue={session.exitValue}
         onExitValue={(exitValue) => setSession((s) => ({ ...s, exitValue }))}
-        record={record ? { rounds: record, onRounds: changeRecord, problem: session.recordProblem, tables: recordTables, events: recordEvents } : null}
+        record={record ? { rounds: record, onRounds: changeRecord, problem: session.recordProblem, tables: recordBuilt?.tables ?? null, events: recordEvents, built: recordBuilt } : null}
         trials={{ rounds: trials, onRounds: changeTrials, problem: session.trialsProblem, tables: trialsTables, events: trialsEvents }}
         onEditDirectly={editDirectly}
         onAddRound={addRound}
@@ -723,8 +731,10 @@ interface PartRounds<R extends RoundsDraft | null = RoundsDraft | null> {
   rounds: R;
   onRounds: (next: RoundsDraft) => void;
   problem: RoundsProblem | null;
-  tables: ReturnType<typeof buildCapTables> | null;
+  tables: TableAfter[] | null;
   events: ReturnType<typeof eventViews> | null;
+  /** The record's: whether the engine's ledger built it, and what it refused of an earlier file's rounds (11j2a). */
+  built?: RecordTables | null;
 }
 
 interface WorkspaceProps {
@@ -748,7 +758,7 @@ interface WorkspaceProps {
   trials: PartRounds;
   onEditDirectly: () => void;
   /** Starts Modeling's trial rounds on the record, with a new round; its key, or null if it can't. */
-  onAddRound: () => string | null;
+  onAddRound: (type?: EventType) => string | null;
   /** Takes the payouts back to the record's own: the last trial round removed. */
   onBackToTable: () => void;
   /** Whether a cap table with no rounds came from an import (it has an import's date and issue order). */
@@ -868,8 +878,8 @@ function Workspace(props: WorkspaceProps) {
   };
 
   // "Add a round": straight to the new trial round, open for editing at its first field.
-  const addRound = () => {
-    const key = onAddRound();
+  const addRound = (type?: EventType) => {
+    const key = onAddRound(type);
     if (!key) return;
     setEditingTrials((open) => new Set([...open, key]));
     go("rounds");
@@ -910,9 +920,26 @@ function Workspace(props: WorkspaceProps) {
         ? null
         : { draft, onDraft, error: draftError, start: null };
 
-  const summary = solved.ok
-    ? `At ${shortDollars(exitValue)}, ${yourName} gets ${shortDollars(paid(solved.answer.payout.lines).holderTotals.get(you) ?? new D(0))}.`
-    : "";
+  // The Ledger's top line is Modeling's payout (11j2a; from the 11j1b review): with trial events, it says so and names
+  // them, as a holder's payout on Holders will (answer 7 to 11j0), so a trial's numbers never read as the record's.
+  const trialNames = (trials.rounds?.events.slice(1) ?? []).map((e) => (e.json.type === "priced_round" ? String((e.json.series as { name?: string } | undefined)?.name ?? draftTitle(e.json)) : draftTitle(e.json).replace(/^A /, "a ")));
+  const pays = solved.ok ? `${shortDollars(exitValue)}, ${yourName} gets ${shortDollars(paid(solved.answer.payout.lines).holderTotals.get(you) ?? new D(0))}.` : "";
+  const summary = !solved.ok
+    ? ""
+    : trialNames.length === 0
+      ? `At ${pays}`
+      : `In Modeling, with ${trialNames.length === 1 ? "its trial event" : `its ${trialNames.length} trial events`}, ${listOf(trialNames)}: at ${pays}`;
+  // The record's warnings by event, and an earlier file's event the ledger won't read (11j2a).
+  const recordBuilt = record?.built ?? null;
+  const warnings = useMemo(() => new Map((recordBuilt?.ledger ? (recordBuilt.tables as LedgerTableT[]) : []).map((t) => [t.event, t.warnings])), [built]);
+  const refused = recordBuilt?.refusal && record?.events ? refusedEvent(recordBuilt.refusal, record.events) : null;
+  /** An event on the Ledger, by id: its card, from the "Worth checking" list. */
+  const toEvent = (id: string) => {
+    const key = record?.rounds.events.find((e) => String(e.json.id) === id)?.key;
+    const el = key ? document.getElementById(`round-${key}`) : null;
+    el?.scrollIntoView?.({ block: "center" });
+    el?.focus();
+  };
 
   return (
     <main>
@@ -937,6 +964,7 @@ function Workspace(props: WorkspaceProps) {
             onField={toField}
             record={record ? { events: record.rounds.events.length, onEditDirectly } : null}
           >
+            {record && recordBuilt && record.events && <WorthChecking built={recordBuilt} events={record.events} onEvent={toEvent} />}
             {record && (
               <div className="ledger">
                 {/* One list of events at a time, so their fields' ids are the page's own (11j1a). */}
@@ -956,6 +984,8 @@ function Workspace(props: WorkspaceProps) {
                       onAddRound={null}
                       onBackToTable={onBackToTable}
                       direct={null}
+                      warnings={warnings}
+                      refusal={refused && recordBuilt?.refusal ? { event: refused, message: withoutCodes(recordBuilt.refusal.message) } : null}
                     />
                   )}
                 </div>
@@ -1073,6 +1103,11 @@ const MODELING_TABS: { id: TabId; label: string }[] = [
 ];
 /** The part a tab is in. */
 const partOf = (tab: TabId): PartId => (tab === "ledger" ? "cap_table" : "modeling");
+
+/** "a SAFE and Series B Preferred", "a SAFE, Options granted and Series B Preferred". */
+function listOf(items: string[]): string {
+  return items.length <= 2 ? items.join(" and ") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+}
 
 /** A row of tabs, with the keys screen-reader users expect: arrows to move between them, Home and End for the first and last. */
 function TabList<T extends string>(props: {

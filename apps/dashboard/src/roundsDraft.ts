@@ -19,6 +19,11 @@
 // round" turns into the start of its rounds. That table is held as the cap
 // table editor holds one, and edited on the Cap table tab; its holders lead
 // the list the events name, under the editor's own keys.
+//
+// A ledger (11j2a) carries more: its company record and plan, each holder's
+// kind, and events of its own (exercises, transfers, a round as recorded...).
+// They're kept exactly as loaded, never normalised, until the page has a form
+// for them (11j2b): a recorded price's places are what its check reads (L14).
 
 import { parseExact } from "spillpoint";
 import type { CapTable } from "spillpoint";
@@ -39,6 +44,8 @@ export interface EventDraft {
 /** A holder the events can name. One from the starting table is that table's own: named, and removed, on the Cap table tab. */
 export interface RoundsHolder extends DraftHolder {
   fromStart?: boolean;
+  /** A ledger's holder kind, "person" or "organization" (11j2a), kept as loaded. */
+  kind?: unknown;
 }
 
 export interface RoundsDraft {
@@ -53,7 +60,13 @@ export interface RoundsDraft {
    * the events build it from founding. The start event keeps its id, date and issue order; its cap table is this.
    */
   start: Draft | null;
+  /** A ledger's company record and plan (11j2a), kept as loaded. */
+  company?: Json;
+  plan?: Json;
 }
+
+/** The events the page has forms for: a company's rounds (C14, R31). A ledger's own are kept as loaded (11j2a). */
+const ROUND_TYPES = new Set(["start", "issue", "issue_percent", "create_pool", "grant_options", "issue_warrants", "safes", "notes", "priced_round"]);
 
 /** The list of lines each event type has, and which of their fields name a holder or are percentages. */
 const LISTS: Record<string, string> = {
@@ -99,9 +112,14 @@ export function draftFromRounds(rounds: Rounds): RoundsDraft {
   // The range is the sale's, not the starting table's: a stand-in, never used.
   const start = first?.type === "start" ? draftFromExit({ cap_table: first.cap_table, range: ["0", "1"] }) : null;
   const fromStart = new Set((start?.holders ?? []).map((h) => h.fileId));
+  // A ledger's holder kind, kept as loaded.
+  const kindOf = (id: unknown) => {
+    const h = rounds.holders.find((x) => x.id === id);
+    return h && "kind" in h ? { kind: h.kind } : {};
+  };
   const holders: RoundsHolder[] = [
-    ...(start?.holders ?? []).map((h) => ({ ...h, fromStart: true })),
-    ...rounds.holders.filter((h) => !fromStart.has(String(h.id))).map((h) => ({ key: key(), fileId: String(h.id), name: String(h.name) })),
+    ...(start?.holders ?? []).map((h) => ({ ...h, fromStart: true, ...kindOf(h.fileId) })),
+    ...rounds.holders.filter((h) => !fromStart.has(String(h.id))).map((h) => ({ key: key(), fileId: String(h.id), name: String(h.name), ...kindOf(h.id) })),
   ];
   const keyOf = (id: unknown) => holders.find((h) => h.fileId === id)?.key ?? id;
   const events = rounds.events.map((ev) => {
@@ -109,7 +127,7 @@ export function draftFromRounds(rounds: Rounds): RoundsDraft {
     const { cap_table: _table, ...json } = ev;
     return { key: key(), json };
   });
-  return { holders, events, after: rounds.after, nextKey: n + 1, start };
+  return { holders, events, after: rounds.after, nextKey: n + 1, start, ...(rounds.company ? { company: rounds.company } : {}), ...(rounds.plan ? { plan: rounds.plan } : {}) };
 }
 
 /** The rounds with their starting table as typed: its holders lead the ones the events can name, as it names them. */
@@ -190,9 +208,13 @@ export function buildRounds(d: RoundsDraft): Rounds {
   const own = d.holders.filter((h) => !h.fromStart);
   const ownIds = assignIds(own, "holder", new Set(startIds.values()));
   const ids = new Map([...startIds, ...ownIds]);
+  const kindOf = (key: string) => {
+    const h = d.holders.find((x) => x.key === key);
+    return h && "kind" in h ? { kind: h.kind } : {};
+  };
   const holders = [
-    ...(d.start?.holders ?? []).map((h) => ({ id: startIds.get(h.key)!, name: h.name.trim() })),
-    ...own.map((h) => ({ id: ownIds.get(h.key)!, name: h.name.trim() })),
+    ...(d.start?.holders ?? []).map((h) => ({ id: startIds.get(h.key)!, name: h.name.trim(), ...kindOf(h.key) })),
+    ...own.map((h) => ({ id: ownIds.get(h.key)!, name: h.name.trim(), ...kindOf(h.key) })),
   ];
   const events = d.events.map((e) => {
     if (e.json.type === "start") {
@@ -201,10 +223,12 @@ export function buildRounds(d: RoundsDraft): Rounds {
       const order = table ? issueOrder(given, table) : undefined;
       return { ...(normaliseAll(rest, "") as Json), cap_table: table, ...(order ? { issue_order: order } : {}) };
     }
+    // A ledger's own event, exactly as loaded (11j2a).
+    if (!ROUND_TYPES.has(String(e.json.type))) return structuredClone(e.json);
     const withIds = mapEvent(e.json, (k) => ids.get(String(k)) ?? k, asFraction);
     return normaliseAll(withIds, "") as Json;
   });
-  return { holders, events, after: d.after };
+  return { ...(d.company ? { company: d.company } : {}), holders, ...(d.plan ? { plan: d.plan } : {}), events, after: d.after };
 }
 
 // ---------- edits ----------
@@ -357,8 +381,10 @@ export interface Convertible {
   row: number;
   /** Its holder, by editor key. */
   holder: string;
-  /** The priced round that converts it, by key; null if none does. */
+  /** The priced round that converts it, by key; null if none does. In a ledger, the round as recorded that converts it, or the event that ends it. */
   convertedBy: string | null;
+  /** That event ends it rather than converting it: a ledger's `end_convertible` (L11). */
+  ends?: boolean;
 }
 
 /**
@@ -367,7 +393,8 @@ export interface Convertible {
  * still outstanding unless it says not to (`convert_safes`, default true),
  * and every note still outstanding only when it says so (`convert_notes`,
  * default false; R23, C14). What no round converts is outstanding at a sale
- * (C8, C9).
+ * (C8, C9). In a ledger (11j2a), a round as recorded converts the ones its
+ * conversions name (L13), and `end_convertible` ends one (L11).
  */
 export function convertibles(d: RoundsDraft): Convertible[] {
   const found: Convertible[] = [];
@@ -387,6 +414,21 @@ export function convertibles(d: RoundsDraft): Convertible[] {
     if (type === "priced_round") {
       const converts = { safe: e.json.convert_safes !== false, note: e.json.convert_notes === true };
       for (const c of found) if (c.convertedBy === null && converts[c.kind]) c.convertedBy = e.key;
+    }
+    // A ledger's round as recorded converts the SAFEs and notes its conversions name, and only those (L13; 11j2a).
+    if (type === "recorded_round") {
+      const named = new Set(((e.json.conversions as Json[] | undefined) ?? []).map((x) => (x.safe != null ? `safe:${String(x.safe)}` : `note:${String(x.note)}`)));
+      for (const c of found) if (c.convertedBy === null && named.has(`${c.kind}:${c.id}`)) c.convertedBy = e.key;
+    }
+    // A ledger's end_convertible ends the one it names: repaid or cancelled, it converts into nothing (L11; 11j2a).
+    if (type === "end_convertible") {
+      const ended = e.json.safe != null ? `safe:${String(e.json.safe)}` : `note:${String(e.json.note)}`;
+      for (const c of found) {
+        if (c.convertedBy === null && `${c.kind}:${c.id}` === ended) {
+          c.convertedBy = e.key;
+          c.ends = true;
+        }
+      }
     }
   }
   return found;
@@ -459,6 +501,29 @@ export function draftTitle(json: Json): string {
       return items("notes") === 1 ? "A convertible note" : "Convertible notes";
     case "priced_round":
       return `${String((json.series as Json | undefined)?.name ?? "A new series")}, a priced round`;
+    // The ledger's own events (11j2a), until the engine has built them.
+    case "plan_increase":
+      return "Plan reserve increased";
+    case "exercise":
+      return "Exercised";
+    case "cancel":
+      return "Cancelled";
+    case "reprice":
+      return "Options repriced";
+    case "repurchase":
+      return "Stock repurchased";
+    case "transfer":
+      return "Transferred";
+    case "split":
+      return "Stock split";
+    case "end_convertible":
+      return json.safe != null ? "A SAFE ended" : "A convertible note ended";
+    case "amend_safe":
+      return "A SAFE amended";
+    case "recorded_round":
+      return `${String((json.series as Json | undefined)?.name ?? json.series ?? "A series")}, recorded as issued`;
+    case "later_closing":
+      return `${String(json.series ?? "A series")}, a later closing`;
     default:
       return String(json.type);
   }

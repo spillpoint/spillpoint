@@ -31,10 +31,11 @@
 
 import { useState } from "react";
 import { D } from "spillpoint";
-import type { CapTableAfterEvent } from "spillpoint";
+import type { LedgerWarning } from "spillpoint";
+import type { TableAfter } from "./rounds.ts";
 
 import { EventForm, RoundsHolders } from "./RoundsEditor.tsx";
-import { halfUp, percent } from "./format.ts";
+import { halfUp, percent, withoutCodes } from "./format.ts";
 import { dateText } from "./rounds.ts";
 import type { EventView } from "./rounds.ts";
 import { EVENT_TYPES, addEvent, draftTitle, eventFieldId, moveEvent, outstandingAtSale, removeEvent } from "./roundsDraft.ts";
@@ -52,14 +53,14 @@ interface Props {
   onRounds: (next: RoundsDraft) => void;
   problem: RoundsProblem | null;
   /** The cap table after each event, as last built. */
-  tables: CapTableAfterEvent[] | null;
+  tables: TableAfter[] | null;
   /** Which events are open for editing, by key. */
   editing: ReadonlySet<string>;
   onEditing: (update: (open: ReadonlySet<string>) => ReadonlySet<string>) => void;
   /** Opens the Ledger at the record's cap table, at a field if one is named. */
   onCapTable: (field?: string) => void;
   /** Starts the company's rounds on a cap table entered directly; null when there are rounds. */
-  onAddRound: (() => void) | null;
+  onAddRound: ((type?: EventType) => void) | null;
   /** Takes the cap table back to the one its rounds start from, with no rounds, when the last event after it goes. */
   onBackToTable: () => void;
   /**
@@ -72,7 +73,14 @@ interface Props {
    * and changed. Absent when the record is a cap table entered directly or imported, edited on the Cap table tab.
    */
   onRecord?: () => void;
+  /** The record's: each event's warnings from the engine's ledger, by its id (L15; 11j2a). */
+  warnings?: ReadonlyMap<string, LedgerWarning[]>;
+  /** The record's: an earlier file's event the ledger won't read, by its id, and why (11j2a). Its rounds still pay as before. */
+  refusal?: { event: string; message: string } | null;
 }
+
+/** The events the page has forms for; a ledger's own are shown, moved and removed, and edited from their papers in 11j2b. */
+const FORMS = new Set(["start", ...EVENT_TYPES.map((t) => t.type)]);
 
 /** "Add a round" on a cap table with no rounds, which the Payouts tab's line about its SAFEs and notes goes to. */
 const ADD_ROUND = "rounds-add-round";
@@ -82,7 +90,7 @@ const ZERO = new D(0);
 const ADD_TYPE = "rounds-add-type";
 
 export function RoundsView(props: Props) {
-  const { part, events, you, rounds, onRounds, problem, tables, editing, onEditing, onCapTable, onAddRound, onBackToTable, direct, onRecord } = props;
+  const { part, events, you, rounds, onRounds, problem, tables, editing, onEditing, onCapTable, onAddRound, onBackToTable, direct, onRecord, warnings, refusal } = props;
   // Jordan's answer 4 to 11j0: a round is added in Modeling, never worked out into the record.
   const types = part === "record" ? EVENT_TYPES.filter((t) => t.type !== "priced_round") : EVENT_TYPES;
   const [adding, setAdding] = useState<EventType>(part === "record" ? "grant_options" : "priced_round");
@@ -95,11 +103,7 @@ export function RoundsView(props: Props) {
           Try the company's next round on the record's cap table where Modeling starts. A trial round is Modeling's, never the record's: remove it, and the
           payouts are the record's again.
         </p>
-        {onAddRound && (
-          <button type="button" className="add" id={ADD_ROUND} onClick={onAddRound}>
-            Add a round
-          </button>
-        )}
+        {onAddRound && <StartTrials onAdd={onAddRound} />}
       </section>
     );
   }
@@ -118,9 +122,7 @@ export function RoundsView(props: Props) {
                 : "To model the company's next round on it, add one."}{" "}
               This cap table becomes the one the round starts from. Remove the round, and you're back to this cap table, with no rounds.
             </p>
-            <button type="button" className="add" id={ADD_ROUND} onClick={onAddRound}>
-              Add a round
-            </button>
+            <StartTrials onAdd={onAddRound} />
           </>
         )}
       </section>
@@ -161,11 +163,12 @@ export function RoundsView(props: Props) {
       .filter((c) => c.event === event.key)
       .map((c) => {
         const what = `${holderName(c.holder)}'s ${c.kind === "safe" ? "SAFE" : "convertible note"}`;
-        // 11j1a: the record says what's outstanding where Modeling starts; a trial round after it may convert it.
+        // 11j1a: the record says what's outstanding where Modeling starts; a trial round after it may convert it. In a
+        // ledger (11j2a), a round as recorded converts one and end_convertible ends one, as a priced round converts it.
         if (part === "record") {
           return c.convertedBy === null
             ? `${what} isn't converted by any later round in the record, so it's outstanding where Modeling starts.`
-            : `${what} converts in event ${number(c.convertedBy)}, after where Modeling starts (event ${saleIndex + 1}), so it's outstanding there.`;
+            : `${what} ${c.ends ? "ends" : "converts"} in event ${number(c.convertedBy)}, after where Modeling starts (event ${saleIndex + 1}), so it's outstanding there.`;
         }
         return c.convertedBy === null
           ? `${what} isn't converted by any later round, so it will be outstanding at the sale.`
@@ -264,7 +267,7 @@ export function RoundsView(props: Props) {
           return (
             <li key={event.key} className="card rounds__event">
               <div className="rounds__heading">
-                <h3 id={`round-${event.key}`}>
+                <h3 id={`round-${event.key}`} tabIndex={-1}>
                   <span className="rounds__number">{i + 1}.</span> {title}
                 </h3>
                 <span className="rounds__date">{date ?? "No date"}</span>
@@ -281,6 +284,19 @@ export function RoundsView(props: Props) {
                   </button>
                 )}
               </div>
+              {/* 11j2a: an earlier file's event the engine's ledger won't read. Its rounds still build as they did. */}
+              {refusal?.event === id && (
+                <p className="rounds__refused" role="note">
+                  <strong>The ledger can't read this event yet:</strong> {refusal.message}. The payouts still use the events as they did, but nothing in
+                  them is checked until it's fixed.
+                </p>
+              )}
+              {(warnings?.get(id) ?? []).map((w, k) => (
+                <p key={k} className="rounds__warning">
+                  <span className="tag">Worth checking</span> {withoutCodes(w.text)}
+                  {w.withinRounding && <span className="tag worth-checking__rounding">Within the price's rounding</span>}
+                </p>
+              ))}
               {problem?.event === event.key && (
                 <p className="rounds__problem" role="alert" id={`round-problem-${event.key}`} tabIndex={-1}>
                   <strong>This event has a problem, so the payouts can't update:</strong> {problem.message}
@@ -314,7 +330,11 @@ export function RoundsView(props: Props) {
               )}
               {open && (
                 <div id={formId}>
-                  <EventForm event={event} draft={rounds} onDraft={onRounds} problem={problem} before={before} conversions={made} />
+                  {FORMS.has(String(event.json.type)) ? (
+                    <EventForm event={event} draft={rounds} onDraft={onRounds} problem={problem} before={before} conversions={made} />
+                  ) : (
+                    <p className="field__hint">This event's details can't be changed on the page yet. It can be moved or removed here.</p>
+                  )}
                   <div className="event-form__actions">
                     <button
                       type="button"
@@ -380,6 +400,38 @@ export function RoundsView(props: Props) {
         </p>
       </section>
       <RoundsHolders draft={rounds} onDraft={onRounds} problem={problem} fromRecord={onRecord !== undefined} />
+    </div>
+  );
+}
+
+/**
+ * How Modeling's trial events start (11j2a; Jordan, before 11j2): "Add a round" first, and any other event beside it, so
+ * a bridge SAFE or new grants can be tried without a round, or before one, as trial events can once there are some.
+ */
+function StartTrials({ onAdd }: { onAdd: (type?: EventType) => void }) {
+  const [other, setOther] = useState<EventType>("safes");
+  return (
+    <div className="rounds__start-trials">
+      <button type="button" className="add" id={ADD_ROUND} onClick={() => onAdd()}>
+        Add a round
+      </button>
+      <div className="rounds__add-row">
+        <div className="field">
+          <label htmlFor="rounds-try-type" className="field__label">
+            Or try another event first
+          </label>
+          <select id="rounds-try-type" value={other} onChange={(e) => setOther(e.target.value as EventType)}>
+            {EVENT_TYPES.filter((t) => t.type !== "priced_round").map((t) => (
+              <option key={t.type} value={t.type}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button type="button" className="add" onClick={() => onAdd(other)}>
+          Try it
+        </button>
+      </div>
     </div>
   );
 }

@@ -1,0 +1,292 @@
+// The Ledger reads a ledger (11j2a; notes/plan-2.0.md, section 6), clicked through in a simulated browser.
+//
+// - **Quillfern's ledger** (cases/ledger-01-quillfern), opened as a version 8 file: its company record, its plan, its
+//   holders' kinds and its 18 events, the ledger's own among them, each on the Ledger with what it moved, and its two
+//   warnings in "Worth checking" in the engine's words. Saved again, the record comes back byte for byte.
+// - **A refused event** shows on its event in the engine's words, and the payouts stay on the record before it.
+// - **An earlier file's rounds the ledger won't read,** dated out of order, still pay as they did; the ledger's
+//   refusal shows on the event, and "Worth checking" says nothing is checked until it's fixed.
+// - **A grant beyond the plan's pool** is recorded with a warning (L4): rounds-editor.test.tsx, where it was refused.
+// - **The Ledger's top line** says it's Modeling's payout when trial events are counted, naming them.
+// - **A trial event other than a round** starts Modeling's trial events, with no round first.
+// - **Privacy:** the new fields go nowhere.
+//
+// Nothing here uses today's date.
+
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { LedgerRefusal, buildLedger, readExit } from "spillpoint";
+import type { CapTable } from "spillpoint";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { App } from "../src/App.tsx";
+import { withoutCodes } from "../src/format.ts";
+import { capTableJson } from "../src/rounds.ts";
+import { ANALYSIS_TIMEOUT } from "./analysis.ts";
+import { ledger, openTab, rounds, shown } from "./parts.ts";
+import { exitOf } from "./payouts.ts";
+
+type Json = Record<string, unknown>;
+const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+const choose = (select: HTMLElement, label: string) => type(select, within(select).getByRole("option", { name: label }).getAttribute("value")!);
+const panel = () => document.querySelector<HTMLElement>("[data-tab]:not([hidden])")!;
+const card = (title: RegExp) => within(panel()).getByRole("heading", { level: 3, name: title }).closest("li")!;
+const titles = () => within(panel()).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+const headline = () => screen.getByRole("heading", { level: 1 }).textContent;
+const cases = resolve(import.meta.dirname, "../../../cases");
+/** A cap table as plain strings, so two can be compared exactly. */
+const plain = (ct: CapTable) => JSON.parse(JSON.stringify(ct, (_, v) => (v && typeof v === "object" && "d" in v && "e" in v ? v.toString() : v)));
+
+let downloads: Blob[];
+beforeEach(() => {
+  downloads = [];
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: (blob: Blob) => (downloads.push(blob), "blob:saved") });
+  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: () => {} });
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+});
+afterEach(() => vi.restoreAllMocks());
+const save = async (): Promise<Json> => {
+  click("Save");
+  return JSON.parse(await downloads.at(-1)!.text());
+};
+const openFile = async (name: string, text: string) => {
+  fireEvent.change(screen.getByLabelText("Open a saved cap table"), { target: { files: [new File([text], name, { type: "application/json" })] } });
+  await screen.findByText(`Opened ${name}.`);
+};
+
+/** Quillfern's ledger, ledger-01's inputs as the engine reads them, without the case's own fields. */
+function quillfernLedger(): Json {
+  const { case: _case, description: _description, ...ledgerInput } = JSON.parse(readFileSync(resolve(cases, "ledger-01-quillfern/inputs.json"), "utf8")) as Json;
+  return ledgerInput;
+}
+/** It as a version 8 file: the ledger is the record, Modeling starting after its last event. */
+function quillfernFile(): Json {
+  const l = quillfernLedger();
+  const events = l.events as Json[];
+  return { format: "spillpoint", version: 8, name: "Quillfern Labs, Inc.", ...l, modeling: { from: { after_event: events.at(-1)!.id }, holders: [], rounds: [], range: ["0", "100000000"] } };
+}
+const worth = () => within(ledger()).getByRole("region", { name: "Worth checking" });
+
+describe("Quillfern's ledger, opened as a version 8 file", () => {
+  it("shows its 18 events on the Ledger, the ledger's own among them, and its two warnings in the engine's words", async () => {
+    render(<App />);
+    await openFile("quillfern.json", JSON.stringify(quillfernFile()));
+    expect(shown()).toEqual(["Modeling", "Payouts"]);
+    openTab("Ledger");
+    const tables = buildLedger(quillfernLedger());
+    expect(titles()).toHaveLength(18);
+    expect(titles().slice(2, 4)).toEqual(["3. Stock split", "4. Plan reserve increased"]);
+    expect(titles()[6]).toBe("7. Seed Preferred, recorded as issued");
+    // What an exercise moved, lot by lot: Employee E's options into common stock.
+    expect([...card(/^10\. Exercised/).querySelectorAll(".rounds__lines > li")].map((li) => li.textContent)).toEqual([
+      "Employee E, lot opt-e1: less 50,000 Options ($0.10 strike), 0 after.",
+      "Employee E, lot cs-e1: plus 50,000 Common Stock, 50,000 after.",
+    ]);
+    // Worth checking: each warning, by its event, in the engine's words.
+    const warned = tables.filter((t) => t.warnings.length > 0);
+    expect(warned.map((t) => t.event)).toEqual(["seed", "series_a"]);
+    const items = [...worth().querySelectorAll(".worth-checking__list > li")].map((li) => [li.querySelector("button")!.textContent, [...li.querySelectorAll("ul > li")].map((x) => x.textContent)]);
+    expect(items).toEqual([
+      ["Event 7, Seed Preferred, recorded as issued", [withoutCodes(warned[0]!.warnings[0]!.text)]],
+      ["Event 15, Series A Preferred, recorded as issued", [withoutCodes(warned[1]!.warnings[0]!.text)]],
+    ]);
+    expect(within(worth()).getByText("These check what's entered. They aren't legal advice, and the company's counsel's records decide.")).toBeTruthy();
+    // On each event's card too.
+    expect(card(/^7\. Seed Preferred/).querySelector(".rounds__warning")!.textContent).toBe(`Worth checking ${withoutCodes(warned[0]!.warnings[0]!.text)}`);
+    // Its link goes to the event.
+    fireEvent.click(within(worth()).getByRole("button", { name: "Event 15, Series A Preferred, recorded as issued" }));
+    expect(document.activeElement).toBe(within(ledger()).getByRole("heading", { level: 3, name: /^15\. Series A Preferred/ }));
+    // The cap table after its last event, beside them (answer 5).
+    expect(within(ledger()).getByRole("region", { name: /^The cap table after event 18, Transferred$/ })).toBeTruthy();
+  });
+
+  it("pays out on the ledger's last table, every holder listed, and saves the record back byte for byte", async () => {
+    render(<App />);
+    const file = quillfernFile();
+    await openFile("quillfern.json", JSON.stringify(file));
+    const last = buildLedger(quillfernLedger()).at(-1)!.capTable;
+    const holders = (quillfernLedger().holders as Json[]).map((h) => ({ id: h.id, name: h.name }));
+    const saved = await save();
+    expect(plain(readExit(exitOf(JSON.stringify(saved))).capTable)).toEqual(plain(readExit({ cap_table: capTableJson({ ...last, holders: holders as CapTable["holders"] }), range: ["0", "1"], exit_values: [] }).capTable));
+    for (const key of ["company", "holders", "plan", "events"]) expect(JSON.stringify(saved[key]), key).toBe(JSON.stringify(file[key]));
+    expect(Object.keys(saved)).toEqual(["format", "version", "name", "company", "holders", "plan", "events", "modeling", "view"]);
+  });
+});
+
+describe("a SAFE's line follows the ledger (Jordan, 11j2a review)", () => {
+  const atSale = (title: RegExp) => [...card(title).querySelectorAll(".rounds__at-sale")].map((p) => p.textContent);
+
+  it("says nothing on Quillfern's SAFE, which the Seed recorded as issued converts before where Modeling starts", async () => {
+    render(<App />);
+    await openFile("quillfern.json", JSON.stringify(quillfernFile()));
+    openTab("Ledger");
+    expect(atSale(/^6\. A SAFE/)).toEqual([]);
+  });
+
+  it("names the Seed that converts it when Modeling starts after the SAFE", async () => {
+    render(<App />);
+    const file = quillfernFile();
+    (file.modeling as Json).from = { after_event: "safe_s" };
+    await openFile("quillfern.json", JSON.stringify(file));
+    openTab("Ledger");
+    expect(atSale(/^6\. A SAFE/)).toEqual(["Angel S's SAFE converts in event 7, after where Modeling starts (event 6), so it's outstanding there."]);
+  });
+
+  it("says nothing on a SAFE end_convertible ends before where Modeling starts, and names it after", async () => {
+    const ledgerInput = {
+      holders: [{ id: "founder", name: "Founder" }, { id: "angel", name: "Angel" }],
+      events: [
+        { id: "founding", date: "2022-01-01", type: "issue", security: { id: "common", name: "Common Stock", kind: "common" }, issues: [{ holder: "founder", shares: "10000000" }] },
+        { id: "safe_x", date: "2022-06-01", type: "safes", safes: [{ id: "safe-x", holder: "angel", purchase_amount: "100000", post_money_cap: "5000000" }] },
+        { id: "repaid", date: "2023-01-01", type: "end_convertible", safe: "safe-x", reason: "repaid" },
+      ],
+    };
+    buildLedger(ledgerInput);
+    const fileAfter = (after: string) =>
+      JSON.stringify({ format: "spillpoint", version: 8, name: "Ended", ...ledgerInput, modeling: { from: { after_event: after }, holders: [], rounds: [], range: ["0", "10000000"] } });
+    render(<App />);
+    await openFile("ended.json", fileAfter("repaid"));
+    openTab("Ledger");
+    expect(titles()[2]).toBe("3. A SAFE ended");
+    expect(atSale(/^2\. A SAFE$/)).toEqual([]);
+    await openFile("ended-2.json", fileAfter("safe_x"));
+    openTab("Ledger");
+    expect(atSale(/^2\. A SAFE$/)).toEqual(["Angel's SAFE ends in event 3, after where Modeling starts (event 2), so it's outstanding there."]);
+  });
+});
+
+describe("a refused event", () => {
+  it("shows on its event in the engine's words, and the payouts stay on the record before it", async () => {
+    render(<App />);
+    await openFile("quillfern.json", JSON.stringify(quillfernFile()));
+    const before = headline();
+    openTab("Ledger");
+    fireEvent.click(within(card(/^2\. Common Stock issued/)).getByRole("button", { name: "Edit Common Stock issued" }));
+    // Employee C's stock, dated before the company was incorporated: the ledger refuses it (L1).
+    const changed = quillfernLedger();
+    (changed.events as Json[])[1]!.date = "2021-01-01";
+    let refusal: LedgerRefusal | null = null;
+    try {
+      buildLedger(changed);
+    } catch (e) {
+      refusal = e as LedgerRefusal;
+    }
+    expect(refusal).toBeInstanceOf(LedgerRefusal);
+    type(within(card(/^2\. Common Stock issued/)).getByLabelText("Date"), "2021-01-01");
+    expect(within(card(/^2\. Common Stock issued/)).getByRole("alert").textContent).toBe(
+      `This event has a problem, so the payouts can't update: ${withoutCodes(refusal!.message)}`,
+    );
+    expect(withoutCodes(refusal!.message)).toBe("2021-01-01 is before the company's incorporation on 2021-01-15");
+    openTab("Payouts");
+    expect(screen.getByText(/Your last change to the rounds has a problem, so these payouts are from before it\./)).toBeTruthy();
+    expect(headline()).toBe(before);
+    // Fixed, it builds again.
+    openTab("Ledger");
+    type(within(card(/^2\. Common Stock issued/)).getByLabelText("Date"), "2021-03-01");
+    expect(within(card(/^2\. Common Stock issued/)).queryByRole("alert")).toBeNull();
+  });
+
+  it("on an earlier file's rounds the ledger won't read, dated out of order, pays as before and says nothing is checked", async () => {
+    render(<App />);
+    openTab("Ledger");
+    // Millrace's grants at the pool's creation, dated after its Seed: the ledger keeps events in date order (L2).
+    const grants = within(ledger()).getAllByRole("button", { name: "Edit Options granted" })[0]!;
+    fireEvent.click(grants);
+    type(within(card(/^5\. Options granted/)).getByLabelText("Date"), "2023-01-01");
+    // No problem for the payouts: the rounds build as they did.
+    expect(within(ledger()).queryAllByRole("alert")).toEqual([]);
+    expect(card(/^6\. Seed Preferred/).querySelector(".rounds__refused")!.textContent).toBe(
+      "The ledger can't read this event yet: 2022-06-30 is before 2023-01-01, the date of grants_at_pool_creation above it: a ledger's events are in date order. " +
+        "The payouts still use the events as they did, but nothing in them is checked until it's fixed.",
+    );
+    expect(worth().querySelector(".worth-checking__refused")!.textContent).toBe(
+      "The ledger can't read the record yet, so nothing in it is checked: event 6, Seed Preferred, a priced round says why.",
+    );
+    openTab("Payouts");
+    expect(headline()).toBe("At $100M you get $9.75M");
+  });
+});
+
+describe("the Ledger's top line (from the 11j1b review)", () => {
+  async function importQuillfern() {
+    const zip = new File([readFileSync(resolve(import.meta.dirname, "fixtures", "quillfern-macos.zip"))], "quillfern-macos.zip", { type: "application/zip" });
+    fireEvent.change(screen.getByLabelText(/Open a cap table export/), { target: { files: [zip] } });
+    await screen.findByRole("region", { name: /^Importing / });
+    click("Use this cap table");
+    await screen.findByText(/^Imported Quillfern Labs, Inc\./);
+  }
+  const status = () => document.querySelector(".editor__status")!.textContent;
+
+  it("is the record's payout with no trial events, and says it's Modeling's, naming them, with one", async () => {
+    render(<App />);
+    await importQuillfern();
+    openTab("Ledger");
+    expect(status()).toMatch(/^At \$\S+, Founder A gets \$\S+\. Every change updates the payouts\.$/);
+    openTab("Rounds");
+    click("Add a round");
+    const round = card(/^2\. Series B Preferred, a priced round$/);
+    type(within(round).getByLabelText("Date"), "2026-03-31");
+    type(within(round).getByLabelText("Pre-money valuation ($)"), "40000000");
+    type(within(round).getByLabelText("Amount ($)"), "8000000");
+    await vi.waitFor(() => expect(within(rounds()).queryAllByRole("alert")).toEqual([]), { timeout: ANALYSIS_TIMEOUT });
+    openTab("Ledger");
+    expect(status()).toMatch(/^In Modeling, with its trial event, Series B Preferred: at \$\S+, Founder A gets \$\S+\. Every change updates the payouts\.$/);
+  });
+});
+
+describe("trial events without a round (Jordan, before 11j2)", () => {
+  it("starts with a trial SAFE, no round added first, and the record stays as it was", async () => {
+    render(<App />);
+    const before = await save();
+    openTab("Rounds");
+    choose(within(rounds()).getByLabelText("Or try another event first"), "SAFEs");
+    click("Try it");
+    expect(titles()).toEqual(["1. The record's cap table", "2. A SAFE"]);
+    const safe = within(card(/^2\. A SAFE/)).getByRole("group", { name: /SAFE 1/ });
+    choose(within(safe).getByLabelText("Holder"), "Cobalt Family Office LLC");
+    type(within(safe).getByLabelText("Amount ($)"), "2M");
+    type(within(safe).getByLabelText("Valuation cap ($)"), "200M");
+    await vi.waitFor(() => expect(within(rounds()).queryAllByRole("alert")).toEqual([]), { timeout: ANALYSIS_TIMEOUT });
+    const file = await save();
+    expect(((file.modeling as Json).rounds as Json[]).map((e) => e.type)).toEqual(["safes"]);
+    expect(JSON.stringify([file.holders, file.events])).toBe(JSON.stringify([before.holders, before.events]));
+    // "Add a round" stays first once there are trial events: a round after the SAFE converts it.
+    choose(within(rounds()).getByLabelText("Type of event"), "A priced round");
+    click("Add it at the end");
+    expect(titles()).toEqual(["1. The record's cap table", "2. A SAFE", "3. Series C Preferred, a priced round"]);
+  });
+
+  it("offers every event but a round beside \"Add a round\", on a cap table entered directly too", () => {
+    render(<App />);
+    fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "edge-04-participating-capped" } });
+    openTab("Rounds");
+    const offered = within(within(rounds()).getByLabelText("Or try another event first")).getAllByRole("option").map((o) => o.textContent);
+    expect(offered).toEqual(["Shares issued", "Shares issued for a percentage of the company", "An option pool", "Options granted", "Warrants issued", "SAFEs", "Convertible notes"]);
+    // After "Where Modeling starts" and its link to the sale's terms.
+    expect(within(rounds()).getAllByRole("button").map((b) => b.textContent).slice(1, 3)).toEqual(["Add a round", "Try it"]);
+  });
+});
+
+describe("a ledger stays on this computer", () => {
+  it("sends nothing anywhere, puts nothing in the address, and keeps nothing in browser storage, with a company, a plan and holders' kinds", async () => {
+    const sent: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => (sent.push(String(input)), Promise.reject(new Error("no requests"))));
+    vi.spyOn(XMLHttpRequest.prototype, "open").mockImplementation(function (_method: string, url: string | URL) {
+      sent.push(String(url));
+    });
+    const address = window.location.href;
+    render(<App />);
+    await openFile("quillfern.json", JSON.stringify(quillfernFile()));
+    openTab("Ledger");
+    fireEvent.click(within(worth()).getByRole("button", { name: /^Event 7/ }));
+    const saved = await save();
+    expect(saved.company).toEqual(quillfernLedger().company);
+    expect(sent).toEqual([]);
+    expect(window.location.href).toBe(address);
+    expect([window.location.search, window.location.hash]).toEqual(["", ""]);
+    expect([localStorage.length, sessionStorage.length]).toEqual([0, 0]);
+  });
+});
