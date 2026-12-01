@@ -23,9 +23,11 @@
 // Since 11j1a it shows one of two parts (notes/plan-2.0.md, "Changed before
 // 11j"). The record is what happened: a company's events, where a worked-out
 // round already there can be edited or removed but no new one added (Jordan's
-// answer 4 to 11j0), and the event Modeling starts after is chosen. The trial
-// rounds are Modeling's, on the record's cap table where it starts, and are
-// added with "Add a round"; nothing in them changes the record.
+// answer 4 to 11j0). The trial rounds are Modeling's, on the record's cap table
+// where it starts, and are added with "Add a round"; nothing in them changes
+// the record. Since 11j1b the record's events are the Ledger's, in the Cap
+// table part, and the trial rounds are Modeling's Rounds tab, which also says
+// where Modeling starts and where the sale's terms are (ModelingStart.tsx).
 
 import { useState } from "react";
 import { D } from "spillpoint";
@@ -54,9 +56,7 @@ interface Props {
   /** Which events are open for editing, by key. */
   editing: ReadonlySet<string>;
   onEditing: (update: (open: ReadonlySet<string>) => ReadonlySet<string>) => void;
-  /** Opens the Cap table tab at its Exit terms card. */
-  onExitTerms: () => void;
-  /** Opens the Cap table tab, at a field if one is named. */
+  /** Opens the Ledger at the record's cap table, at a field if one is named. */
   onCapTable: (field?: string) => void;
   /** Starts the company's rounds on a cap table entered directly; null when there are rounds. */
   onAddRound: (() => void) | null;
@@ -82,7 +82,7 @@ const ZERO = new D(0);
 const ADD_TYPE = "rounds-add-type";
 
 export function RoundsView(props: Props) {
-  const { part, events, you, rounds, onRounds, problem, tables, editing, onEditing, onExitTerms, onCapTable, onAddRound, onBackToTable, direct, onRecord } = props;
+  const { part, events, you, rounds, onRounds, problem, tables, editing, onEditing, onCapTable, onAddRound, onBackToTable, direct, onRecord } = props;
   // Jordan's answer 4 to 11j0: a round is added in Modeling, never worked out into the record.
   const types = part === "record" ? EVENT_TYPES.filter((t) => t.type !== "priced_round") : EVENT_TYPES;
   const [adding, setAdding] = useState<EventType>(part === "record" ? "grant_options" : "priced_round");
@@ -108,7 +108,7 @@ export function RoundsView(props: Props) {
     const outstanding = direct?.outstanding ?? null;
     return (
       <section className="card" aria-labelledby="rounds-heading">
-        <h2 id="rounds-heading">Rounds</h2>
+        <h2 id="rounds-heading">Trial rounds</h2>
         <p>This cap table was {direct?.imported ? "imported" : "entered directly"}, not built from the company's rounds, so there are no rounds to show.</p>
         {onAddRound && (
           <>
@@ -211,7 +211,7 @@ export function RoundsView(props: Props) {
   return (
     <div className="rounds">
       <section className="card" aria-labelledby="rounds-heading">
-        <h2 id="rounds-heading">{part === "record" ? "How the cap table was built" : "Trial rounds"}</h2>
+        <h2 id="rounds-heading">{part === "record" ? "The company's events" : "Trial rounds"}</h2>
         {part === "record" ? (
           <p>
             {rounds.events.length === 1 ? "1 event" : `${rounds.events.length} events`}, in order. Open any event's cap table to see who held what after it,
@@ -223,9 +223,11 @@ export function RoundsView(props: Props) {
             Open any event's cap table to see who held what after it, or edit an event to change it.
           </p>
         )}
+        {/* 11j1b: where Modeling starts is chosen in Modeling (ModelingStart.tsx); the trial rounds' payouts here. */}
+        {part === "trials" && (
         <div className="field">
           <label htmlFor="rounds-after" className="field__label">
-            {part === "record" ? "Modeling starts after" : "The payouts use the cap table after"}
+            The payouts use the cap table after
           </label>
           <select id="rounds-after" value={rounds.after} onChange={(e) => onRounds({ ...rounds, after: e.target.value })}>
             {rounds.events.map((e, i) => (
@@ -237,14 +239,7 @@ export function RoundsView(props: Props) {
           </select>
           <span className="field__hint">The last event, unless you choose an earlier one: then events added later don't change it.</span>
         </div>
-        {/* The sale's terms aren't events: they're on the Cap table tab, editable here too (M5 plan, item 13). */}
-        <p className="rounds__terms">
-          The sale's terms (date, management carve-out, earnout or escrow) are on the Cap table tab, under{" "}
-          <button type="button" className="link-button" onClick={onExitTerms}>
-            Exit terms
-          </button>
-          .
-        </p>
+        )}
       </section>
       {problem && !problem.event && (
         <p className="notice notice--problem" role="alert" id="round-problem-rounds" tabIndex={-1}>
@@ -293,7 +288,7 @@ export function RoundsView(props: Props) {
                     <>
                       {" "}
                       <button type="button" className="link-button" onClick={() => onCapTable(problem.fields[0])}>
-                        Fix it on the Cap table tab
+                        Fix it on the Ledger
                       </button>
                     </>
                   )}
@@ -310,9 +305,9 @@ export function RoundsView(props: Props) {
               )}
               {start && !onRecord && (
                 <p className="rounds__start">
-                  Its cap table is edited on the{" "}
+                  Its cap table is the record's, edited at the top of the{" "}
                   <button type="button" className="link-button" onClick={() => onCapTable()}>
-                    Cap table tab
+                    Ledger
                   </button>
                   . It stays the first event.
                 </p>
@@ -440,6 +435,19 @@ function Built({ view: e, previous, you, atSale }: { view: EventView; previous: 
       <AtSale lines={atSale} />
       <details className="rounds__table">
         <summary>The cap table after it</summary>
+        <CapTableAfter view={e} />
+      </details>
+    </>
+  );
+}
+
+/**
+ * The cap table after an event, as last built: each holder's shares in each class and fully diluted share, the
+ * unissued pool, and what's not yet converted. The Ledger shows the one after the record's last event (11j1b).
+ */
+export function CapTableAfter({ view: e }: { view: EventView }) {
+  return (
+    <>
         <div className="table-scroll">
           <table className="payouts">
             <thead>
@@ -489,7 +497,6 @@ function Built({ view: e, previous, you, atSale }: { view: EventView; previous: 
         </div>
         <p className="footnote">Fully diluted: every share, option and preferred share as converted, and the unissued option pool.</p>
         {e.outstanding.length > 0 && <p className="rounds__outstanding">Not yet converted: {e.outstanding.join("; ")}.</p>}
-      </details>
     </>
   );
 }

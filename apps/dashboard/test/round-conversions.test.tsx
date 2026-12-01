@@ -10,14 +10,13 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App.tsx";
+import { openTab, shown } from "./parts.ts";
 import { manySafesAndStrikes } from "../../../packages/engine/test/support/many-safes.ts";
 
 const cases = resolve(import.meta.dirname, "../../../cases");
 const caseJson = (name: string, file: string) => JSON.parse(readFileSync(resolve(cases, name, file), "utf8"));
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
-const openTab = (name: "Payouts" | "Cap table" | "Rounds") => fireEvent.click(screen.getByRole("tab", { name }));
-const selected = () => screen.getAllByRole("tab").find((t) => t.getAttribute("aria-selected") === "true")!.textContent;
 const rounds = () => document.getElementById("panel-rounds")!;
 const payouts = () => document.getElementById("panel-payouts")!;
 /** Who gets what, as the Payouts tab shows it, read while another tab is open. */
@@ -89,7 +88,7 @@ describe("an import: Larkspur, its two SAFEs and its note", () => {
       "Two SAFEs and a convertible note are outstanding on this cap table. To see what they would convert into at the next round, add one on the Rounds tab.",
     );
     fireEvent.click(within(line).getByRole("button", { name: "Rounds tab" }));
-    expect(selected()).toBe("Rounds");
+    expect(shown()).toEqual(["Modeling", "Rounds"]);
     expect(within(rounds()).getByText(/^This cap table was imported, not built from the company's rounds/)).toBeTruthy();
     expect(within(rounds()).getByText(/^To see what its two SAFEs and its convertible note convert into, add the next round\./).textContent).toBe(
       "To see what its two SAFEs and its convertible note convert into, add the next round. Its summary here gives each one's cap price and discount price, " +
@@ -244,8 +243,8 @@ describe("a company built from its rounds", () => {
     expect(within(payouts()).queryByText(/outstanding on this cap table/)).toBeNull();
   });
 
-  it("has three tabs, the SAFEs tab gone", () => {
+  it("has two parts, Cap table with its Ledger and Modeling with its Rounds and Payouts, the SAFEs tab gone (11j1b)", () => {
     render(<App />);
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Payouts", "Cap table", "Rounds"]);
+    expect(screen.getAllByRole("tab", { hidden: true }).map((t) => t.textContent)).toEqual(["Cap table", "Modeling", "Ledger", "Rounds", "Payouts"]);
   });
 });

@@ -1,6 +1,7 @@
 // M5l: the Exit terms card, on cap tables entered directly and built from
 // rounds (M5 plan, item 13), and Paid over time on the Payouts tab (item 14),
-// with X8's warning on a payment that lowers a running total.
+// with X8's warning on a payment that lowers a running total. Since 11j1b
+// the card is Modeling's, on the Payouts tab beside the payouts it changes.
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -12,11 +13,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App.tsx";
 import { shortDollars } from "../src/format.ts";
+import { openTab, shown } from "./parts.ts";
 
 const casesDir = resolve(import.meta.dirname, "../../../cases");
 const caseExit = (name: string) => JSON.parse(readFileSync(resolve(casesDir, name, "inputs.json"), "utf8")).exit;
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
-const openTab = (name: "Payouts" | "Cap table" | "Rounds") => fireEvent.click(screen.getByRole("tab", { name }));
 const headline = () => screen.getByRole("heading", { level: 1 }).textContent;
 const terms = () => screen.getByRole("heading", { name: "Exit terms" }).closest("section")!;
 const paidOverTime = () => screen.getByRole("heading", { name: "Paid over time", level: 2 }).closest("section")!;
@@ -46,17 +47,15 @@ describe("a carve-out on Millrace, built from its rounds (M5l review)", () => {
     return `At $100M you get ${shortDollars(totals.get("ana")!)}`;
   }
 
-  it("adds one in the Exit terms card, though the cap table can't be edited, and the payouts take it in", () => {
+  it("adds one in the Exit terms card, on the Payouts tab beside the payouts it changes, and the payouts take it in", () => {
     render(<App />);
-    openTab("Cap table");
-    // The cap table itself is the rounds': locked. The sale's terms aren't.
-    expect(screen.getByText(/so it can't be edited here/)).toBeTruthy();
+    // The cap table is the record's, its events on the Ledger. The sale's terms are Modeling's (11j1b).
+    openTab("Payouts");
     const card = terms();
     expect(within(card).getByRole("button", { name: "Add a carve-out" }).matches(":disabled")).toBe(false);
     fireEvent.click(within(card).getByRole("button", { name: "Add a carve-out" }));
     type(within(card).getByLabelText("Percent of the exit value in it (%)"), "5");
     choose(within(card).getByLabelText("Recipient 1"), "Dev Patel");
-    openTab("Payouts");
     expect(screen.queryByText(/has a problem/)).toBeNull();
     expect(headline()).toBe(anaWithCarveOut("5"));
     expect(headline()).not.toBe("At $100M you get $9.75M");
@@ -64,19 +63,18 @@ describe("a carve-out on Millrace, built from its rounds (M5l review)", () => {
 
   it("keeps it when the rounds change, and saves it with the sale's terms (file version 5; Modeling's since version 8)", async () => {
     render(<App />);
-    openTab("Cap table");
+    openTab("Payouts");
     fireEvent.click(within(terms()).getByRole("button", { name: "Add a carve-out" }));
     type(within(terms()).getByLabelText("Percent of the exit value in it (%)"), "5");
     choose(within(terms()).getByLabelText("Recipient 1"), "Dev Patel");
-    // A change to the Series B: the cap table is built again, and the carve-out stays, still Dev's.
-    openTab("Rounds");
+    // A change to the Series B, in the record: the cap table is built again, and the carve-out stays, still Dev's.
+    openTab("Ledger");
     fireEvent.click(screen.getByRole("button", { name: "Edit Series B Preferred, a priced round" }));
-    const seriesB = within(document.getElementById("panel-rounds")!).getByRole("heading", { level: 3, name: /Series B Preferred/ }).closest("li")!;
+    const seriesB = within(document.getElementById("panel-ledger")!).getByRole("heading", { level: 3, name: /Series B Preferred/ }).closest("li")!;
     type(within(within(seriesB).getByRole("group", { name: /Investor 1/ })).getByLabelText("Amount ($)"), "12M");
-    expect(within(document.getElementById("panel-rounds")!).queryAllByRole("alert")).toEqual([]);
-    openTab("Cap table");
-    expect((within(terms()).getByLabelText("Recipient 1") as HTMLSelectElement).selectedOptions[0]!.textContent).toBe("Dev Patel");
+    expect(within(document.getElementById("panel-ledger")!).queryAllByRole("alert")).toEqual([]);
     openTab("Payouts");
+    expect((within(terms()).getByLabelText("Recipient 1") as HTMLSelectElement).selectedOptions[0]!.textContent).toBe("Dev Patel");
     const changed = (examples[0]!.company!.events as Record<string, unknown>[]).map((e) =>
       e.id === "series_b" ? { ...e, investments: [{ holder: "cobalt", amount: "12000000" }] } : e,
     );
@@ -93,13 +91,13 @@ describe("a carve-out on Millrace, built from its rounds (M5l review)", () => {
 });
 
 describe("the Rounds tab points to the sale's terms (M5l review)", () => {
-  it("says where they are, and its link opens the Cap table tab at the Exit terms card", async () => {
+  it("says where they are, and its link opens the Payouts tab at the Exit terms card (11j1b)", async () => {
     render(<App />);
     openTab("Rounds");
     const line = screen.getByText(/^The sale's terms/);
-    expect(line.textContent).toBe("The sale's terms (date, management carve-out, earnout or escrow) are on the Cap table tab, under Exit terms.");
+    expect(line.textContent).toBe("The sale's terms (date, management carve-out, earnout or escrow) are on the Payouts tab, under Exit terms.");
     fireEvent.click(within(line).getByRole("button", { name: "Exit terms" }));
-    expect(screen.getByRole("tab", { name: "Cap table" }).getAttribute("aria-selected")).toBe("true");
+    expect(shown()).toEqual(["Modeling", "Payouts"]);
     await vi.waitFor(() => expect(document.activeElement).toBe(terms()));
   });
 });
@@ -128,13 +126,11 @@ describe("paid over time (M5 plan, item 14)", () => {
     render(<App />);
     const exit = caseExit("edge-06b-forced-class");
     await openFile({ format: "spillpoint", version: 4, name: "Case 6b", cap_table: exit.cap_table, range: exit.range });
-    openTab("Cap table");
     fireEvent.click(within(terms()).getByRole("button", { name: "Add a payment schedule" }));
     const schedule = within(terms()).getByRole("group", { name: "Schedule 1" });
     type(within(schedule).getAllByLabelText("Amount ($)")[0]!, "29M");
     type(within(schedule).getAllByLabelText("Amount ($)")[1]!, "2M");
     expect(within(schedule).getByText("In all, $31,000,000.")).toBeTruthy();
-    openTab("Payouts");
     const section = paidOverTime();
     // At $29M the group stays preferred; at $31M in all it converts, so the founders give some of the closing back.
     expect(within(section).getByRole("note").textContent).toBe(

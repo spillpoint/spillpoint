@@ -6,11 +6,11 @@ import { D } from "spillpoint";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App.tsx";
+import { openTab } from "./parts.ts";
 import { exitOf, lockedMillraceExit, payoutsAtBreakpoints } from "./payouts.ts";
 
 const headline = () => screen.getByRole("heading", { level: 1 }).textContent;
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
-const openTab = (name: "Payouts" | "Cap table") => fireEvent.click(screen.getByRole("tab", { name }));
 const series = (name: string) => screen.getByRole("group", { name });
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 /** Millrace is built from its rounds; editing its cap table means dropping them, which asks first. */
@@ -72,7 +72,7 @@ describe("saving Millrace and opening it again", () => {
 
   it("keeps the exact prices of fields nobody edited, not the six places on screen", async () => {
     render(<App />);
-    openTab("Cap table");
+    openTab("Ledger");
     editDirectly();
     expect((within(series("Series A Preferred")).getByLabelText("Original issue price ($ a share)") as HTMLInputElement).value).toBe("2.075472");
     click("Save");
@@ -90,7 +90,7 @@ describe("saving Millrace and opening it again", () => {
 
   it("names the file after the cap table", () => {
     render(<App />);
-    openTab("Cap table");
+    openTab("Ledger");
     type(screen.getByLabelText("Name of this cap table"), "Founders' table, v2");
     click("Save");
     expect(downloads[0]!.name).toBe("founders-table-v2.json");
@@ -108,7 +108,8 @@ describe("the view: where you were looking", () => {
     expect(before).toMatch(/^At \$62\.4M you get /);
     click("Save");
     const file = await saved(0);
-    expect(JSON.parse(file).view).toEqual({ exit_value: "62400000", you: "cobalt" });
+    // Since 11j1b, with the part and tab it was saved on.
+    expect(JSON.parse(file).view).toEqual({ part: "modeling", tab: "payouts", exit_value: "62400000", you: "cobalt" });
 
     // Move on: someone else, somewhere else. Then open the file.
     fireEvent.change(screen.getByLabelText(/You are/), { target: { value: "ana" } });
@@ -145,7 +146,7 @@ describe("the view: where you were looking", () => {
 describe("what isn't saved, and what can't be opened", () => {
   it("won't save a cap table with a problem, and says why", () => {
     render(<App />);
-    openTab("Cap table");
+    openTab("Ledger");
     editDirectly();
     type(within(series("Series A Preferred")).getByLabelText("Cap (× the issue price, preference included)"), "1");
     click("Save");
@@ -167,7 +168,7 @@ describe("unsaved changes", () => {
   it("are marked, and leaving the page asks first until they're saved", () => {
     render(<App />);
     expect(leavingAsks()).toBe(false);
-    openTab("Cap table");
+    openTab("Ledger");
     type(screen.getByLabelText("Name of this cap table"), "Millrace, cap cut");
     expect(screen.getByText("Not saved")).toBeTruthy();
     expect(leavingAsks()).toBe(true);
@@ -183,7 +184,7 @@ describe("unsaved changes", () => {
     click("Open a saved file");
     expect(confirm).not.toHaveBeenCalled();
     expect(picker).toHaveBeenCalledTimes(1);
-    openTab("Cap table");
+    openTab("Ledger");
     type(screen.getByLabelText("Name of this cap table"), "Changed");
     click("Open a saved file");
     expect(confirm).toHaveBeenCalledWith("Open a saved file? Your unsaved changes to this cap table will be lost.");
@@ -193,7 +194,7 @@ describe("unsaved changes", () => {
   it("are no longer unsaved once saved, so starting over doesn't ask", () => {
     const confirm = vi.spyOn(window, "confirm");
     render(<App />);
-    openTab("Cap table");
+    openTab("Ledger");
     type(screen.getByLabelText("Name of this cap table"), "Changed");
     click("Save");
     fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "edge-04-participating-capped" } });

@@ -13,7 +13,11 @@
 // before 11j"). The record is what happened: the company's events, or a cap
 // table entered directly or imported. Modeling's trial rounds are a company of
 // their own on the record's cap table where Modeling starts, and nothing done
-// to them changes the record. The Rounds tab shows each apart.
+// to them changes the record. Since 11j1b they're the page's two parts
+// (notes/plan-2.0.md, section 3): "Cap table", whose Ledger holds the record,
+// and "Modeling", whose Rounds tab holds the trial rounds and whose Payouts tab
+// holds the payouts and the sale's terms. A file opens where it was saved, an
+// earlier one on Modeling, Payouts, as it always has.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
@@ -25,7 +29,7 @@ import examples from "virtual:examples";
 import { FORM_URL, HEADER, REPO_URL, SIGN_UP } from "../../site/links.ts";
 
 import { BreakpointList } from "./BreakpointList.tsx";
-import { CapTableEditor } from "./CapTableEditor.tsx";
+import { CapTableEditor, SaleTerms } from "./CapTableEditor.tsx";
 import type { DraftError } from "./CapTableEditor.tsx";
 import { ExitSlider } from "./ExitSlider.tsx";
 import { FounderView } from "./FounderView.tsx";
@@ -39,9 +43,11 @@ import { defaultHolder } from "./capTable.ts";
 import { changeAt, nodeAt, seriesNodes } from "./curves.ts";
 import { NotShownYet, buildExit, carryExitTerms, checkBuilt, fieldId, scratchDraft } from "./draft.ts";
 import type { Built, Checked, Draft } from "./draft.ts";
-import { fileName, fileText, readFile } from "./file.ts";
+import { PAYOUTS, fileName, fileText, readFile } from "./file.ts";
+import type { PartId, TabId, Where } from "./file.ts";
 import { EXPORT_LINE } from "./firstVisit.ts";
 import { ImportReview } from "./ImportReview.tsx";
+import { LedgerTable } from "./LedgerTable.tsx";
 import { ModelingStart } from "./ModelingStart.tsx";
 import { recordBase, trialsDraft } from "./modeling.ts";
 import type { ImportUse } from "./ImportReview.tsx";
@@ -83,6 +89,8 @@ interface Start {
   trials?: Rounds | null;
   /** An import's date and issue order, kept for "Add a round". */
   origin?: Origin;
+  /** Where it opens: a file where it was saved; otherwise Modeling, Payouts (11j1b). */
+  where?: Where;
 }
 
 function startFrom(id: string): Start {
@@ -155,6 +163,8 @@ interface Session {
   origin: Origin | null;
   /** An event to open on the Rounds tab as the workspace starts, by key: the round an import was used to add. */
   opening: string | null;
+  /** The part and tab you're on (11j1b), which a save keeps. */
+  where: Where;
 }
 
 function newSession(start: Start, n: number): Session {
@@ -169,6 +179,7 @@ function newSession(start: Start, n: number): Session {
     trials: start.trials ? draftFromRounds(start.trials) : null, trialsGood: start.trials ?? null, trialsProblem: null,
     origin: start.origin ?? null,
     opening: null,
+    where: start.where ?? PAYOUTS,
   };
 }
 
@@ -350,7 +361,7 @@ export function App() {
         : `The cap table itself stays exactly as it is now, and ${instead}. `;
     const dropped = tried ? `, and the ${tried === 1 ? "trial round" : `${tried} trial rounds`} on them` : "";
     const yes = window.confirm(
-      `Edit the cap table directly? This drops the ${record.events.length} events that build it, and what each one worked out on the Rounds tab${dropped}. ` +
+      `Edit the cap table directly? This drops the ${record.events.length} events that build it, and what each one worked out on the Ledger${dropped}. ` +
         `${stays}A save will keep the cap table, not the rounds. ` +
         `To get the rounds back, ${back}.`,
     );
@@ -388,7 +399,7 @@ export function App() {
   };
   /**
    * Removing the last trial round (11c2): the payouts go back to the record's own, as they were before "Add a round".
-   * A cap table entered directly or imported is the one the round started from, edits to it on the Cap table tab kept
+   * A cap table entered directly or imported is the one the round started from, edits to it on the Ledger kept
    * (R31); a company's events pay out on their cap table where Modeling starts. The sale's terms and the range stay as
    * typed, an import's date and issue order with them, and you stay the same holder. The holders added for the trial
    * rounds go with them.
@@ -423,7 +434,7 @@ export function App() {
     }
     const name = fileName(session.name);
     // The view goes in too, so the file reopens where you were.
-    const view = { exitValue: insideRange(session.exitValue, checked.exit.range).toString(), you: youIn(built, checked.exit.capTable, session.youKey) };
+    const view = { exitValue: insideRange(session.exitValue, checked.exit.range).toString(), you: youIn(built, checked.exit.capTable, session.youKey), where: session.where };
     download(name, fileText(session.name, session.draft, view, session.recordGood, session.origin, session.trialsGood));
     setUnsaved(false);
     setFileStatus({ kind: "done", text: `Saved as ${name}, in your downloads.` });
@@ -449,6 +460,7 @@ export function App() {
       rounds: result.rounds,
       trials: result.trials,
       ...(result.origin ? { origin: result.origin } : {}),
+      ...(result.view?.where ? { where: result.view.where } : {}),
     };
     begin(start, { kind: "done", text: `Opened ${file.name}.` });
   };
@@ -509,7 +521,7 @@ export function App() {
     begin(start, null);
     changeTrials(made.first);
     changeTrials(made.next);
-    setSession((s) => ({ ...s, opening: made.key }));
+    setSession((s) => ({ ...s, opening: made.key, where: { part: "modeling", tab: "rounds" } }));
     setFileStatus({
       kind: "done",
       text: `Imported ${use.name} from ${use.source}, with a round to convert its SAFEs and notes. It isn't saved yet: Save keeps it as a spillpoint file.`,
@@ -641,7 +653,10 @@ export function App() {
         onAddRound={addRound}
         onBackToTable={backToTable}
         imported={session.origin !== null}
+        tableDate={trials ? String(trials.events[0]?.json.date ?? "") : (session.origin?.date ?? "")}
         opening={session.opening}
+        where={session.where}
+        onWhere={(where) => setSession((s) => ({ ...s, where }))}
       />}
       {/* Which engine made these numbers: the page runs the engine as of this commit, which can be ahead of the published version. */}
       <footer className="page-footer">
@@ -703,10 +718,6 @@ interface Good {
   checked: Extract<Checked, { ok: true }>;
 }
 
-type Tab = "payouts" | "editor" | "rounds";
-/** What the Rounds tab shows of a record built from events (11j1a): the record's events, or Modeling's trial rounds. */
-type Part = "record" | "trials";
-
 /** One part's rounds, as typed and as last built: the record's events, or Modeling's trial rounds (11j1a). */
 interface PartRounds<R extends RoundsDraft | null = RoundsDraft | null> {
   rounds: R;
@@ -742,13 +753,18 @@ interface WorkspaceProps {
   onBackToTable: () => void;
   /** Whether a cap table with no rounds came from an import (it has an import's date and issue order). */
   imported: boolean;
+  /** The date a cap table entered directly or imported stands at, or "": where Modeling starts on it. */
+  tableDate: string;
   /** An event to open on the Rounds tab as the workspace starts, by key. */
   opening: string | null;
+  /** The part and tab you're on (11j1b). Moving isn't an unsaved change, though a save keeps it. */
+  where: Where;
+  onWhere: (where: Where) => void;
 }
 
 function Workspace(props: WorkspaceProps) {
   const { start, draft, name, built, checked, edited, unsaved, onDraft, onName, youKey, onYouKey, chosenExitValue, onExitValue: setExitValue } = props;
-  const { record, trials, onEditDirectly, onAddRound, onBackToTable, imported, opening } = props;
+  const { record, trials, onEditDirectly, onAddRound, onBackToTable, imported, tableDate, opening, where, onWhere } = props;
   // The rounds' problem the payouts mention: the record's first, as the trial rounds start from it.
   const roundsProblem = record?.problem ?? trials.problem;
   const lastGood = useRef<Good | null>(null);
@@ -793,27 +809,40 @@ function Workspace(props: WorkspaceProps) {
   }, [ready, you]);
   const yours = useMemo(() => changes.map((c) => c !== null), [changes]);
 
-  const [tab, setTab] = useState<Tab>(opening ? "rounds" : "payouts");
-  // "Fix it" on the payouts tab opens the editor at the field the engine named.
+  // Where you are: a part and one of its tabs (11j1b), kept in the session so a save keeps it.
+  const tab = where.tab;
+  const go = (next: TabId) => onWhere({ part: partOf(next), tab: next });
+  // Each part goes back to the tab it was last on.
+  const lastTab = useRef<Record<PartId, TabId>>({ cap_table: "ledger", modeling: "payouts" });
+  lastTab.current[where.part] = where.tab;
+  const toPart = (part: PartId) => go(lastTab.current[part]);
+  // "Fix it" and the links between tabs open the tab a field is on, then the field.
   const focusAfterSwitch = useRef<string | null>(null);
   useEffect(() => {
-    if (tab === "editor" && focusAfterSwitch.current) {
+    if (focusAfterSwitch.current) {
       document.getElementById(focusAfterSwitch.current)?.focus();
       focusAfterSwitch.current = null;
     }
   }, [tab]);
-  const fixIt = () => {
-    focusAfterSwitch.current = draftError?.field ?? null;
-    setTab("editor");
+  /**
+   * Opens a field where it is: the record's cap table on the Ledger, or the sale's terms on Payouts (11j1b). Both are
+   * always on the page, hidden or not, so the field says which tab it's on. With no field, the record's table, if the
+   * Ledger has one.
+   */
+  const toField = (field: string | null) => {
+    const on = field ? document.getElementById(field)?.closest<HTMLElement>("[data-tab]")?.dataset.tab : undefined;
+    const target = (on as TabId | undefined) ?? (record ? "payouts" : "ledger");
+    if (target === tab) {
+      if (field) document.getElementById(field)?.focus();
+      return;
+    }
+    focusAfterSwitch.current = field;
+    go(target);
   };
-  // The Rounds tab's link to the sale's terms: the Cap table tab, at its Exit terms card.
-  const toExitTerms = () => {
-    focusAfterSwitch.current = fieldId.exitTerms;
-    setTab("editor");
-  };
-  // On a record built from events, which part the Rounds tab shows: the trial rounds, if there are any (11j1a).
-  const [part, setPart] = useState<Part>(trials.rounds || opening ? "trials" : "record");
-  // Which events are open for editing on the Rounds tab, by key, in each part.
+  const fixIt = () => toField(draftError?.field ?? null);
+  // The link to the sale's terms: Payouts, at its Exit terms card.
+  const toExitTerms = () => toField(fieldId.exitTerms);
+  // Which events are open for editing, by key: the record's on the Ledger, the trial rounds' on Rounds.
   const [editingRecord, setEditingRecord] = useState<ReadonlySet<string>>(() => new Set());
   const [editingTrials, setEditingTrials] = useState<ReadonlySet<string>>(() => new Set(opening ? [opening] : []));
   // An event opened as the workspace starts gets the keyboard at its first field.
@@ -823,16 +852,14 @@ function Workspace(props: WorkspaceProps) {
   }, []);
   const fixRounds = () => {
     if (!roundsProblem) return;
-    // R31: a problem in the starting table is fixed where it's edited, on the Cap table tab.
+    // R31: a problem in the starting table is fixed where it's edited, on the Ledger.
     if (roundsProblem.onTable) {
-      focusAfterSwitch.current = roundsProblem.fields[0] ?? null;
-      setTab("editor");
+      toField(roundsProblem.fields[0] ?? null);
       return;
     }
-    const which: Part = record?.problem ? "record" : "trials";
+    const which = record?.problem ? "record" : "trials";
     if (roundsProblem.event) (which === "record" ? setEditingRecord : setEditingTrials)((open) => new Set([...open, roundsProblem.event!]));
-    setPart(which);
-    setTab("rounds");
+    go(which === "record" ? "ledger" : "rounds");
     // The field once the event's form has rendered: the one the engine named, or the nearest one above it.
     setTimeout(() => {
       const field = roundsProblem.fields.map((f) => document.getElementById(f)).find((el) => el);
@@ -845,42 +872,43 @@ function Workspace(props: WorkspaceProps) {
     const key = onAddRound();
     if (!key) return;
     setEditingTrials((open) => new Set([...open, key]));
-    setPart("trials");
-    setTab("rounds");
+    go("rounds");
     setTimeout(() => document.getElementById(eventFieldId(key, "date"))?.focus(), 0);
   };
-  const toCapTable = (field?: string) => {
-    focusAfterSwitch.current = field ?? null;
-    setTab("editor");
-  };
+  const toCapTable = (field?: string) => (field ? toField(field) : go("ledger"));
   // A cap table entered directly or imported, with SAFEs or notes outstanding (11c2): what they are, for the Payouts
   // tab's line and the Rounds tab's, which say a round added there shows what they convert into.
   const convertibles = !record && !trials.rounds && good ? outstandingWords(good.checked.exit.capTable) : null;
   // The Payouts tab's line goes to the Rounds tab, at its "Add a round".
   const toAddRound = () => {
-    setPart("trials");
-    setTab("rounds");
+    go("rounds");
     setTimeout(() => document.getElementById("rounds-add-round")?.focus(), 0);
   };
-  // R31: the cap table a company starts from, edited on the Cap table tab; the rounds after it are built again on each
-  // change. It's the record's: its first event, or, for a cap table entered directly or imported, the table the trial
-  // rounds start from. A record's table where its trial rounds start is its events', and isn't edited there (11j1a).
+  // The record's cap table, edited on the Ledger (11j1b): a cap table entered directly or imported, the table its trial
+  // rounds start from once there are some (R31), or the cap table a company's events start from. A company's events
+  // from founding have none: they're listed below it. Whatever's built on it is built again on each change.
+  const tried = trials.rounds ? trials.rounds.events.length - 1 : 0;
   const owner = record ?? (trials.rounds ? (trials as PartRounds<RoundsDraft>) : null);
   const rounds = owner?.rounds ?? null;
   const startEvent = rounds?.events[0]?.json.type === "start" ? rounds.events[0] : undefined;
-  const after = rounds?.events.find((e) => String(e.json.id) === rounds.after);
-  const startTable =
+  const later = record ? record.rounds.events.length - 1 : tried;
+  const builtOn =
+    later === 0
+      ? null
+      : record
+        ? `${later === 1 ? "The event after it, below, is" : `The ${later} events after it, below, are`} built on it. Change it here and ${later === 1 ? "it's" : "they're"} built again.`
+        : `${later === 1 ? "The trial round" : `The ${later} trial rounds`} in Modeling ${later === 1 ? "is" : "are"} built on it. Change it here and ${later === 1 ? "it's" : "they're"} built again.`;
+  const table =
     owner && rounds?.start && startEvent
       ? {
           draft: rounds.start,
-          onDraft: (table: Draft) => owner.onRounds(withStart(rounds, table)),
+          onDraft: (next: Draft) => owner.onRounds(withStart(rounds, next)),
           error: owner.problem?.onTable ? { field: owner.problem.fields[0] ?? null, message: owner.problem.message } : null,
-          date: typeof startEvent.json.date === "string" && startEvent.json.date ? dateText(startEvent.json.date) : null,
-          after: after && after !== startEvent ? draftTitle(after.json) : null,
+          start: { date: typeof startEvent.json.date === "string" && startEvent.json.date ? dateText(startEvent.json.date) : null, built: builtOn },
         }
-      : null;
-  // How many trial rounds there are, after the table they start from.
-  const tried = trials.rounds ? trials.rounds.events.length - 1 : 0;
+      : record
+        ? null
+        : { draft, onDraft, error: draftError, start: null };
 
   const summary = solved.ok
     ? `At ${shortDollars(exitValue)}, ${yourName} gets ${shortDollars(paid(solved.answer.payout.lines).holderTotals.get(you) ?? new D(0))}.`
@@ -895,115 +923,55 @@ function Workspace(props: WorkspaceProps) {
         {edited && start.id !== SCRATCH && start.id !== SCRATCH_ROUNDS ? ", with your changes" : ""}
         {unsaved && <span className="tag tag--quiet example-label__unsaved">Not saved</span>}
       </p>
-      <Tabs tab={tab} onTab={setTab} />
+      {/* The page's two parts (11j1b; notes/plan-2.0.md, section 3): the record, and Modeling on it, never in it. */}
+      <TabList className="parts" label="Part" items={PARTS} current={where.part} onPick={toPart} tabId={(p) => `part-${p}`} panelId={(p) => `part-panel-${p}`} />
 
-      <div role="tabpanel" id="panel-payouts" aria-labelledby="tab-payouts" hidden={tab !== "payouts"}>
-        {good && exit && pc ? (
-          <>
-          {roundsProblem && (
-            <div className="notice notice--problem" role="status">
-              <strong>Your last change to the rounds has a problem, so these payouts are from before it.</strong> {roundsProblem.message}{" "}
-              <button type="button" className="link-button" onClick={fixRounds}>
-                Fix it
-              </button>
-            </div>
-          )}
-          {draftError && (
-            <div className="notice notice--problem" role="status">
-              <strong>Your last change to the cap table has a problem, so these payouts are from before it.</strong> {draftError.message}{" "}
-              <button type="button" className="link-button" onClick={fixIt}>
-                Fix it
-              </button>
-            </div>
-          )}
-          {/* 11c2: on a cap table entered directly or imported, the SAFEs and notes outstanding, and where to see what they convert into. */}
-          {convertibles && (
-            <p className="notice notice--pointer">
-              {convertibles.what} {convertibles.many ? "are" : "is"} outstanding on this cap table. To see what {convertibles.many ? "they" : "it"} would
-              convert into at the next round, add one on the{" "}
-              <button type="button" className="link-button" onClick={toAddRound}>
-                Rounds tab
-              </button>
-              .
-            </p>
-          )}
-          {solved.ok ? (
-            <FounderView pc={pc} range={exit.range} answer={solved.answer} exitValue={exitValue} you={you} onChooseYou={(id) => onYouKey(keyOf(id))} breakpoints={analysis} />
-          ) : (
-            <p className="card card--quiet">
-              The engine couldn't settle on an answer at {shortDollars(exitValue)}: {solved.message}
-            </p>
-          )}
-          <ExitSlider range={exit.range} value={exitValue} onChange={setExitValue} breakpoints={ready ? ready.breakpoints : []} />
-          {analysis.status === "computing" && <p className="card card--quiet">Working out the curves and breakpoints…</p>}
-          {analysis.status === "error" && <p className="card card--quiet">Couldn't work out the curves and breakpoints: {withoutCodes(analysis.message)}</p>}
-          {ready && (
-            <PayoffChart
-              // A new range starts the chart over at the whole range.
-              key={`${exit.range[0].toString()}-${exit.range[1].toString()}`}
-              pc={pc}
-              curve={ready.curve}
-              breakpoints={ready.breakpoints.map((b) => new D(b.exitValue))}
-              yours={yours}
-              range={exit.range}
-              exitValue={exitValue}
-              onExitValue={setExitValue}
-              you={you}
-            />
-          )}
-          {solved.ok && <PayoutTable pc={pc} answer={solved.answer} exitValue={exitValue} you={you} />}
-          {exit.paymentSchedules && <PaymentsView pc={pc} schedules={exit.paymentSchedules} you={you} />}
-          {ready && <BreakpointList breakpoints={ready.breakpoints} changes={changes} yourName={yourName} exitValue={exitValue} onExitValue={setExitValue} />}
-          </>
-        ) : (
-          <NoPayoutsYet problem={(!checked.ok && saleLimitText(checked.error, built.json.cap_table)) || (draftError?.message ?? "")} rounds={roundsProblem} onFixRounds={fixRounds} />
-        )}
+      <div role="tabpanel" id="part-panel-cap_table" aria-labelledby="part-cap_table" hidden={where.part !== "cap_table"}>
+        <TabList className="tabs" label="Cap table" items={CAP_TABLE_TABS} current={tab} onPick={go} tabId={(t) => `tab-${t}`} panelId={(t) => `panel-${t}`} />
+        <div role="tabpanel" id="panel-ledger" data-tab="ledger" aria-labelledby="tab-ledger" hidden={tab !== "ledger"}>
+          <CapTableEditor
+            name={name}
+            onName={onName}
+            table={table}
+            status={table ? { error: table.error, summary } : null}
+            onField={toField}
+            record={record ? { events: record.rounds.events.length, onEditDirectly } : null}
+          >
+            {record && (
+              <div className="ledger">
+                {/* One list of events at a time, so their fields' ids are the page's own (11j1a). */}
+                <div className="ledger__events">
+                  {tab === "ledger" && (
+                    <RoundsView
+                      part="record"
+                      events={record.events}
+                      you={you}
+                      rounds={record.rounds}
+                      onRounds={record.onRounds}
+                      problem={record.problem}
+                      tables={record.tables}
+                      editing={editingRecord}
+                      onEditing={setEditingRecord}
+                      onCapTable={toCapTable}
+                      onAddRound={null}
+                      onBackToTable={onBackToTable}
+                      direct={null}
+                    />
+                  )}
+                </div>
+                <LedgerTable events={record.events} />
+              </div>
+            )}
+          </CapTableEditor>
+        </div>
       </div>
 
-      <div role="tabpanel" id="panel-editor" aria-labelledby="tab-editor" hidden={tab !== "editor"}>
-        <CapTableEditor
-          draft={draft}
-          onDraft={onDraft}
-          name={name}
-          onName={onName}
-          error={draftError}
-          summary={summary}
-          rounds={owner ? { events: owner.rounds.events.length, trials: record ? tried : 0, onEditDirectly: record ? onEditDirectly : null, start: startTable } : null}
-          onAddRound={record || trials.rounds ? null : addRound}
-        />
-      </div>
-
-      <div role="tabpanel" id="panel-rounds" aria-labelledby="tab-rounds" hidden={tab !== "rounds"}>
-        {record ? (
-          <>
-            <ModelingStart record={record.rounds} onRecord={record.onRounds} />
-            {/* The record and Modeling's trial rounds, one at a time (11j1a): a trial round is never one of the record's events. */}
-            <div className="toggle rounds__parts" role="group" aria-label="Show">
-              <button type="button" aria-pressed={part === "record"} onClick={() => setPart("record")}>
-                The record
-              </button>
-              <button type="button" aria-pressed={part === "trials"} onClick={() => setPart("trials")}>
-                Trial rounds{tried > 0 ? ` (${tried})` : ""}
-              </button>
-            </div>
-            {part === "record" ? (
-              <RoundsView
-                part="record"
-                events={record.events}
-                you={you}
-                rounds={record.rounds}
-                onRounds={record.onRounds}
-                problem={record.problem}
-                tables={record.tables}
-                editing={editingRecord}
-                onEditing={setEditingRecord}
-                onExitTerms={toExitTerms}
-                onCapTable={toCapTable}
-                onAddRound={null}
-                onBackToTable={onBackToTable}
-                direct={null}
-              />
-            ) : (
+      <div role="tabpanel" id="part-panel-modeling" aria-labelledby="part-modeling" hidden={where.part !== "modeling"}>
+        <TabList className="tabs" label="Modeling" items={MODELING_TABS} current={tab} onPick={go} tabId={(t) => `tab-${t}`} panelId={(t) => `panel-${t}`} />
+        <div role="tabpanel" id="panel-rounds" data-tab="rounds" aria-labelledby="tab-rounds" hidden={tab !== "rounds"}>
+          {tab === "rounds" && (
+            <>
+              <ModelingStart record={record ? { rounds: record.rounds, onRounds: record.onRounds } : null} table={record ? null : { date: tableDate, imported }} onExitTerms={toExitTerms} />
               <RoundsView
                 part="trials"
                 events={trials.events}
@@ -1014,67 +982,131 @@ function Workspace(props: WorkspaceProps) {
                 tables={trials.tables}
                 editing={editingTrials}
                 onEditing={setEditingTrials}
-                onExitTerms={toExitTerms}
                 onCapTable={toCapTable}
                 onAddRound={trials.rounds ? null : addRound}
                 onBackToTable={onBackToTable}
-                direct={null}
-                onRecord={() => setPart("record")}
+                direct={record || trials.rounds ? null : { imported, outstanding: convertibles?.its ?? null, many: convertibles?.many ?? false }}
+                {...(record ? { onRecord: () => go("ledger") } : {})}
+              />
+            </>
+          )}
+        </div>
+
+        <div role="tabpanel" id="panel-payouts" data-tab="payouts" aria-labelledby="tab-payouts" hidden={tab !== "payouts"}>
+          {good && exit && pc ? (
+            <>
+            {roundsProblem && (
+              <div className="notice notice--problem" role="status">
+                <strong>Your last change to the rounds has a problem, so these payouts are from before it.</strong> {roundsProblem.message}{" "}
+                <button type="button" className="link-button" onClick={fixRounds}>
+                  Fix it
+                </button>
+              </div>
+            )}
+            {draftError && (
+              <div className="notice notice--problem" role="status">
+                <strong>Your last change to the cap table has a problem, so these payouts are from before it.</strong> {draftError.message}{" "}
+                <button type="button" className="link-button" onClick={fixIt}>
+                  Fix it
+                </button>
+              </div>
+            )}
+            {/* 11c2: on a cap table entered directly or imported, the SAFEs and notes outstanding, and where to see what they convert into. */}
+            {convertibles && (
+              <p className="notice notice--pointer">
+                {convertibles.what} {convertibles.many ? "are" : "is"} outstanding on this cap table. To see what {convertibles.many ? "they" : "it"} would
+                convert into at the next round, add one on the{" "}
+                <button type="button" className="link-button" onClick={toAddRound}>
+                  Rounds tab
+                </button>
+                .
+              </p>
+            )}
+            {solved.ok ? (
+              <FounderView pc={pc} range={exit.range} answer={solved.answer} exitValue={exitValue} you={you} onChooseYou={(id) => onYouKey(keyOf(id))} breakpoints={analysis} />
+            ) : (
+              <p className="card card--quiet">
+                The engine couldn't settle on an answer at {shortDollars(exitValue)}: {solved.message}
+              </p>
+            )}
+            <ExitSlider range={exit.range} value={exitValue} onChange={setExitValue} breakpoints={ready ? ready.breakpoints : []} />
+            {analysis.status === "computing" && <p className="card card--quiet">Working out the curves and breakpoints…</p>}
+            {analysis.status === "error" && <p className="card card--quiet">Couldn't work out the curves and breakpoints: {withoutCodes(analysis.message)}</p>}
+            {ready && (
+              <PayoffChart
+                // A new range starts the chart over at the whole range.
+                key={`${exit.range[0].toString()}-${exit.range[1].toString()}`}
+                pc={pc}
+                curve={ready.curve}
+                breakpoints={ready.breakpoints.map((b) => new D(b.exitValue))}
+                yours={yours}
+                range={exit.range}
+                exitValue={exitValue}
+                onExitValue={setExitValue}
+                you={you}
               />
             )}
-          </>
-        ) : (
-          <RoundsView
-            part="trials"
-            events={trials.events}
-            you={you}
-            rounds={trials.rounds}
-            onRounds={trials.onRounds}
-            problem={trials.problem}
-            tables={trials.tables}
-            editing={editingTrials}
-            onEditing={setEditingTrials}
-            onExitTerms={toExitTerms}
-            onCapTable={toCapTable}
-            onAddRound={trials.rounds ? null : addRound}
-            onBackToTable={onBackToTable}
-            direct={trials.rounds ? null : { imported, outstanding: convertibles?.its ?? null, many: convertibles?.many ?? false }}
-          />
-        )}
+            {solved.ok && <PayoutTable pc={pc} answer={solved.answer} exitValue={exitValue} you={you} />}
+            {exit.paymentSchedules && <PaymentsView pc={pc} schedules={exit.paymentSchedules} you={you} />}
+            {ready && <BreakpointList breakpoints={ready.breakpoints} changes={changes} yourName={yourName} exitValue={exitValue} onExitValue={setExitValue} />}
+            </>
+          ) : (
+            <NoPayoutsYet problem={(!checked.ok && saleLimitText(checked.error, built.json.cap_table)) || (draftError?.message ?? "")} rounds={roundsProblem} onFixRounds={fixRounds} />
+          )}
+          {/* The sale's terms are Modeling's (11j1b): its date, carve-out and payment schedules, and the range, beside the payouts. */}
+          <SaleTerms draft={draft} onDraft={onDraft} error={draftError} />
+        </div>
       </div>
     </main>
   );
 }
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: "payouts", label: "Payouts" },
-  { id: "editor", label: "Cap table" },
-  { id: "rounds", label: "Rounds" },
+const PARTS: { id: PartId; label: string }[] = [
+  { id: "cap_table", label: "Cap table" },
+  { id: "modeling", label: "Modeling" },
 ];
+/** The Cap table part's tabs: the Ledger, and the Table and Holders in 11l. */
+const CAP_TABLE_TABS: { id: TabId; label: string }[] = [{ id: "ledger", label: "Ledger" }];
+const MODELING_TABS: { id: TabId; label: string }[] = [
+  { id: "rounds", label: "Rounds" },
+  { id: "payouts", label: "Payouts" },
+];
+/** The part a tab is in. */
+const partOf = (tab: TabId): PartId => (tab === "ledger" ? "cap_table" : "modeling");
 
-/** The tabs, with the keys screen-reader users expect: arrows to move between them, Home and End for the first and last. */
-function Tabs({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
+/** A row of tabs, with the keys screen-reader users expect: arrows to move between them, Home and End for the first and last. */
+function TabList<T extends string>(props: {
+  className: string;
+  label: string;
+  items: { id: T; label: string }[];
+  current: T;
+  onPick: (id: T) => void;
+  tabId: (id: T) => string;
+  panelId: (id: T) => string;
+}) {
+  const { className, label, items, current, onPick, tabId, panelId } = props;
   const onKeyDown = (e: React.KeyboardEvent) => {
-    const at = TABS.findIndex((t) => t.id === tab);
-    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    const at = items.findIndex((t) => t.id === current);
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: items.length - 1 }[e.key];
     if (to === undefined) return;
     e.preventDefault();
-    const next = TABS[(to + TABS.length) % TABS.length]!.id;
-    onTab(next);
-    document.getElementById(`tab-${next}`)?.focus();
+    const next = items[(to + items.length) % items.length]!.id;
+    onPick(next);
+    // Once the tab it opens is shown.
+    setTimeout(() => document.getElementById(tabId(next))?.focus(), 0);
   };
   return (
-    <div className="tabs" role="tablist" aria-label="View">
-      {TABS.map((t) => (
+    <div className={className} role="tablist" aria-label={label}>
+      {items.map((t) => (
         <button
           key={t.id}
           type="button"
           role="tab"
-          id={`tab-${t.id}`}
-          aria-selected={tab === t.id}
-          aria-controls={`panel-${t.id}`}
-          tabIndex={tab === t.id ? 0 : -1}
-          onClick={() => onTab(t.id)}
+          id={tabId(t.id)}
+          aria-selected={current === t.id}
+          aria-controls={panelId(t.id)}
+          tabIndex={current === t.id ? 0 : -1}
+          onClick={() => onPick(t.id)}
           onKeyDown={onKeyDown}
         >
           {t.label}

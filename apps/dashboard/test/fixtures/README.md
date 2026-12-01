@@ -37,3 +37,17 @@ as 0.6.0 did, `<series>_shadow`, which 0.7.0 calls `<series>_safes`. Fictional n
 - `results-0.6.0.json`: what 0.6.0's engine paid on each file as the page opened it: every breakpoint, with its exact
   exit value and its reasons' codes and subjects, and every holder's and class's payout, to 40 digits, at each
   breakpoint and at six round exit values.
+
+# Files saved by the page at 11j1a
+
+Saved with the page as main had it at `b549281` (11j1a, #159), clicked through by a scratch test like
+`test/modeling.test.tsx`, deleted once run, for `test/modeling.test.tsx`'s "version 8 files saved by 11j1a" (11j1b).
+Each is version 8 with no part in its view, which 11j1a didn't write. Fictional names only.
+
+- `millrace-saved-11j1a.json`: the Millrace example, its ten events the record, with a trial Series C on it, Modeling
+  starting after the Series B: Fund Z's $20,000,000 at a $100,000,000 pre-money on 2026-06-30, Fund Z a holder only
+  the trial round names. Saved with Cobalt Family Office LLC as you, at $100M.
+- `quillfern-saved-11j1a.json`: Quillfern's export (`quillfern-macos.zip`), imported and saved as it opens: its cap
+  table the record's one event, dated Dec 31, 2025 with its issue order.
+- `results-11j1a.json`: what the 11j1a page paid on each file: its breakpoints, and every holder's and class's payout
+  at each, to the cent.

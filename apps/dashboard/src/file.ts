@@ -55,6 +55,11 @@
 // Nothing in `modeling` is ever written into `events`. A version 7 file opens
 // as it always has: its rounds are the record, starting where its payouts ran,
 // or its cap table, with the date and issue order kept beside it, is.
+//
+// Since 11j1b a version 8 file's view says where it was saved, the page's part
+// and its tab, and opens there: {"part": "cap_table", "tab": "ledger", ...}.
+// One with neither, as 11j1a saved them, opens on Modeling, Payouts, where
+// every earlier file opens.
 
 import { InputError, UnsupportedTermError, parseExact, readExit } from "spillpoint";
 import type { ExitInput } from "spillpoint";
@@ -79,11 +84,25 @@ const FIELDS_7 = [
 const FIELDS_8 = ["format", "version", "name", "holders", "events", "modeling", "view"];
 const MODELING_FIELDS = ["from", "holders", "rounds", "range", "exit_date", "carve_out", "payment_schedules"];
 const VIEW_FIELDS = ["exit_value", "you"];
+/** Version 8's view: where you were, the part and its tab (11j1b), before the exit value and the holder you are. */
+const VIEW_FIELDS_8 = ["part", "tab", "exit_value", "you"];
 
-/** Where you were looking: the exit value, exact, and the holder you are, by id. */
+/** The page's two parts (11j1b; notes/plan-2.0.md, section 3), and each one's tabs. */
+export type PartId = "cap_table" | "modeling";
+export type TabId = "ledger" | "rounds" | "payouts";
+export const TABS_OF: Record<PartId, TabId[]> = { cap_table: ["ledger"], modeling: ["rounds", "payouts"] };
+/** Where a file opens that doesn't say: Modeling, Payouts, where every earlier one opened. */
+export const PAYOUTS: Where = { part: "modeling", tab: "payouts" };
+export interface Where {
+  part: PartId;
+  tab: TabId;
+}
+
+/** Where you were looking: the exit value, exact, and the holder you are, by id; since 11j1b, the part and tab. */
 export interface View {
   exitValue: string;
   you: string;
+  where?: Where;
 }
 
 /**
@@ -114,7 +133,7 @@ export function fileText(name: string, draft: Draft, view?: View, record?: Round
       ...(json.carve_out ? { carve_out: json.carve_out } : {}),
       ...(json.payment_schedules ? { payment_schedules: json.payment_schedules } : {}),
     },
-    ...(view ? { view: { exit_value: view.exitValue, you: view.you } } : {}),
+    ...(view ? { view: { ...(view.where ? { part: view.where.part, tab: view.where.tab } : {}), exit_value: view.exitValue, you: view.you } } : {}),
   };
   return `${JSON.stringify(file, null, 2)}\n`;
 }
@@ -248,7 +267,7 @@ export function readFile(text: string): Opened {
   const name = typeof file.name === "string" && file.name.trim() ? file.name.trim() : "Untitled cap table";
   const opened = version === 8 ? openRecord(file) : openVersion7(file);
   if ("message" in opened) return { ok: false, message: opened.message };
-  const view = file.view == null ? null : readView(file.view, opened.read);
+  const view = file.view == null ? null : readView(file.view, opened.read, version === 8 ? VIEW_FIELDS_8 : VIEW_FIELDS);
   if (typeof view === "string") return { ok: false, message: view };
   return { ok: true, name, draft: opened.draft, view, rounds: opened.rounds, origin: opened.origin, trials: opened.trials };
 }
@@ -430,10 +449,10 @@ function openBuilt(rounds: Rounds, range: unknown, terms: ExitTerms, what: strin
 }
 
 /** The saved view, checked against the cap table it was saved with; or why it can't be used. */
-function readView(value: unknown, exit: ExitInput): View | string {
+function readView(value: unknown, exit: ExitInput, fields: string[]): View | string {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return "Its view, where you were looking, isn't readable.";
   const v = value as Record<string, unknown>;
-  const unknown = Object.keys(v).filter((k) => !VIEW_FIELDS.includes(k));
+  const unknown = Object.keys(v).filter((k) => !fields.includes(k));
   if (unknown.length > 0) return `Its view has ${unknown.length === 1 ? "a field" : "fields"} spillpoint doesn't read: ${unknown.join(", ")}.`;
   if (typeof v.exit_value !== "string" || typeof v.you !== "string") return "Its view needs both an exit value and the holder you are.";
   if (!exit.capTable.holders.some((h) => h.id === v.you)) return `Its view says you are ${v.you}, who isn't in its cap table.`;
@@ -445,5 +464,11 @@ function readView(value: unknown, exit: ExitInput): View | string {
   }
   const [lo, hi] = exit.range;
   if (x.lt(lo) || x.gt(hi)) return `Its view's exit value, ${shortDollars(x)}, is outside its range, ${shortDollars(lo)} to ${shortDollars(hi)}.`;
-  return { exitValue: x.toString(), you: v.you };
+  // 11j1b: the part and tab it was saved on, both or neither. A file saved by 11j1a has neither, and opens where it did.
+  if (v.part == null && v.tab == null) return { exitValue: x.toString(), you: v.you };
+  if (v.part == null || v.tab == null) return "Its view needs both the part and the tab it was saved on, or neither.";
+  if (typeof v.part !== "string" || !(v.part in TABS_OF)) return `Its view's part, ${JSON.stringify(v.part)}, isn't one of the page's: cap_table or modeling.`;
+  const tabs = TABS_OF[v.part as PartId];
+  if (typeof v.tab !== "string" || !tabs.includes(v.tab as TabId)) return `Its view's tab, ${JSON.stringify(v.tab)}, isn't one of ${v.part}'s: ${tabs.join(" or ")}.`;
+  return { exitValue: x.toString(), you: v.you, where: { part: v.part as PartId, tab: v.tab as TabId } };
 }

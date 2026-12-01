@@ -1,22 +1,24 @@
 // The cap table editor, clicked through as a founder would, in a simulated
 // browser: building a case from scratch, editing an example, the engine's
 // messages next to the fields they name, and not losing edits by accident.
+// Since 11j1b the table is the Ledger's, in the Cap table part, and the sale's
+// terms and the range are on Modeling's Payouts tab.
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { D } from "spillpoint";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App.tsx";
 import { dollarsAndCents } from "../src/format.ts";
 import { analysed } from "./analysis.ts";
+import { openTab, shown } from "./parts.ts";
 import { nearCaseTotal, paidOnCase } from "./payouts.ts";
 
 const headline = () => screen.getByRole("heading", { level: 1 }).textContent;
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
-const openTab = (name: "Payouts" | "Cap table") => fireEvent.click(screen.getByRole("tab", { name }));
 const card = (heading: string) => screen.getByRole("heading", { name: heading }).closest("section")!;
 const status = () => document.querySelector(".editor__status")!.textContent;
 const series = (name: string) => screen.getByRole("group", { name });
@@ -35,7 +37,7 @@ describe("building case 6b from scratch", () => {
   function build() {
     render(<App />);
     startFrom("scratch");
-    openTab("Cap table");
+    openTab("Ledger");
     const holders = card("Holders");
     type(within(holders).getByRole("textbox", { name: "Holder name" }), "Founder A");
     for (const name of ["Founder B", "Investor X", "Investor Y"]) {
@@ -64,7 +66,10 @@ describe("building case 6b from scratch", () => {
     const group = card("Series that convert together");
     fireEvent.click(within(group).getByRole("checkbox", { name: "Seed-1 Preferred" }));
     fireEvent.click(within(group).getByRole("checkbox", { name: "Seed-2 Preferred" }));
+    // The range is Modeling's, on the Payouts tab (11j1b).
+    openTab("Payouts");
     type(within(card("Exit values to explore")).getByRole("textbox", { name: "To" }), "40M");
+    openTab("Ledger");
   }
 
   it("takes every term the case needs, and the engine accepts it", () => {
@@ -116,7 +121,7 @@ describe("editing an example", () => {
     render(<App />);
     startFrom("edge-04-participating-capped");
     expect(headline()).toBe("At $40M you get $23.3M");
-    openTab("Cap table");
+    openTab("Ledger");
     type(within(series("Seed Preferred")).getByLabelText("Cap (× the issue price, preference included)"), "2");
     // Capped at $6M, Seed converts instead: 2 of 10 million shares of $40M is $8M. Founder A has 6 of the 10 million.
     expect(status()).toBe("At $40M, Founder A gets $24M. Every change updates the payouts.");
@@ -127,7 +132,10 @@ describe("editing an example", () => {
 
   it("shows how the payments are ordered, and keeps participating preferred out of a conversion group", () => {
     render(<App />);
-    openTab("Cap table");
+    // Millrace's record is its events (11j1b): its table, as they build it, is edited once it's the record instead.
+    openTab("Ledger");
+    yesToEditDirectly();
+    editDirectly();
     expect(
       within(card("Who is paid first")).getByText(
         "Paid first: Series B Preferred. Then: Series A Preferred. Then, side by side: Seed Preferred and Seed Preferred (from SAFEs).",
@@ -139,9 +147,8 @@ describe("editing an example", () => {
 
   it("keeps the exit value inside a narrower range", () => {
     render(<App />);
-    openTab("Cap table");
-    type(within(card("Exit values to explore")).getByRole("textbox", { name: "To" }), "50M");
     openTab("Payouts");
+    type(within(card("Exit values to explore")).getByRole("textbox", { name: "To" }), "50M");
     expect(headline()).toMatch(/^At \$50M you get /);
   });
 });
@@ -150,7 +157,7 @@ describe("prices", () => {
   it("show as decimals, with no fractions on screen until you type one", () => {
     yesToEditDirectly();
     render(<App />);
-    openTab("Cap table");
+    openTab("Ledger");
     editDirectly();
     const seriesA = series("Series A Preferred");
     const issue = within(seriesA).getByLabelText("Original issue price ($ a share)") as HTMLInputElement;
@@ -168,7 +175,7 @@ describe("when the engine says no", () => {
   it("puts its message next to the field, and keeps the payouts from before the change", () => {
     yesToEditDirectly();
     render(<App />);
-    openTab("Cap table");
+    openTab("Ledger");
     editDirectly();
     const cap = within(series("Series A Preferred")).getByLabelText("Cap (× the issue price, preference included)");
     type(cap, "1");
@@ -192,7 +199,7 @@ describe("when the engine says no", () => {
   it("names the cell when a share count is wrong", () => {
     yesToEditDirectly();
     render(<App />);
-    openTab("Cap table");
+    openTab("Ledger");
     editDirectly();
     const cell = screen.getByRole("textbox", { name: "Ana Ortiz, Common Stock" });
     type(cell, "5,500,000.5");
@@ -203,7 +210,7 @@ describe("when the engine says no", () => {
   it("refuses a price that isn't a number, in the engine's words", () => {
     yesToEditDirectly();
     render(<App />);
-    openTab("Cap table");
+    openTab("Ledger");
     editDirectly();
     const price = within(series("Seed Preferred")).getByLabelText("Original issue price ($ a share)");
     type(price, "about a dollar");
@@ -217,7 +224,7 @@ describe("not losing edits by accident", () => {
   it("asks before removing a holder with shares, and removes the shares with them", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(true).mockReturnValueOnce(false).mockReturnValueOnce(true);
     render(<App />);
-    openTab("Cap table");
+    openTab("Ledger");
     editDirectly();
     const remove = within(card("Holders")).getByRole("button", { name: "Remove Ana Ortiz" });
     fireEvent.click(remove);
@@ -237,7 +244,7 @@ describe("not losing edits by accident", () => {
     startFrom("edge-04-participating-capped");
     expect(confirm).not.toHaveBeenCalled();
     startFrom("millrace");
-    openTab("Cap table");
+    openTab("Ledger");
     editDirectly();
     type(within(card("Holders")).getAllByRole("textbox", { name: "Holder name" })[0]!, "Ana O.");
     startFrom("edge-04-participating-capped");
@@ -262,7 +269,7 @@ describe("SAFEs and notes still outstanding (M5k)", () => {
   function company() {
     render(<App />);
     startFrom("scratch");
-    openTab("Cap table");
+    openTab("Ledger");
     const holders = card("Holders");
     type(within(holders).getByRole("textbox", { name: "Holder name" }), "Founder A");
     for (const name of ["Founder B", "Employee C", "Investor X"]) {
@@ -369,7 +376,7 @@ describe("warrants and cumulative dividends (M5k2)", () => {
   function seedCompany(holders: string[], seedPrice: string) {
     render(<App />);
     startFrom("scratch");
-    openTab("Cap table");
+    openTab("Ledger");
     const card_ = card("Holders");
     type(within(card_).getByRole("textbox", { name: "Holder name" }), holders[0]!);
     for (const name of holders.slice(1)) {
@@ -444,7 +451,7 @@ describe("a management carve-out (M5k3)", () => {
   it("takes case 10b's carve-out, typed in, and pays what the case expects, curve and all", () => {
     render(<App />);
     startFrom("scratch");
-    openTab("Cap table");
+    openTab("Ledger");
     const holders = card("Holders");
     type(within(holders).getByRole("textbox", { name: "Holder name" }), "Founder A");
     for (const name of ["Founder B", "Investor X", "Manager M"]) {
@@ -458,6 +465,8 @@ describe("a management carve-out (M5k3)", () => {
     type(screen.getByRole("textbox", { name: "Founder A, Common Stock" }), "4,500,000");
     type(screen.getByRole("textbox", { name: "Founder B, Common Stock" }), "1,500,000");
     type(screen.getByRole("textbox", { name: "Investor X, Series A Preferred" }), "4,000,000");
+    // The range and the carve-out are the sale's, on the Payouts tab (11j1b).
+    openTab("Payouts");
     type(screen.getByLabelText("To"), "50M");
 
     // 10% of the first $10M and 5% of the next $10M, alongside the preferences, 60% to Founder A and 40% to Manager M.
@@ -504,42 +513,47 @@ describe("a management carve-out (M5k3)", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(true);
     render(<App />);
     startFrom("scratch");
-    openTab("Cap table");
+    openTab("Ledger");
     fireEvent.click(within(card("Holders")).getByRole("button", { name: "Add a holder" }));
+    openTab("Payouts");
     const carve = card("Management carve-out");
     fireEvent.click(within(carve).getByRole("button", { name: "Add a carve-out" }));
     const recipient = within(carve).getByLabelText("Recipient 1") as HTMLSelectElement;
     fireEvent.change(recipient, { target: { value: (within(recipient).getByRole("option", { name: "New holder" }) as HTMLOptionElement).value } });
+    openTab("Ledger");
     fireEvent.click(within(card("Holders")).getByRole("button", { name: "Remove New holder" }));
     expect(confirm).toHaveBeenCalledWith("Remove New holder? Its share of the carve-out goes too.");
     expect(within(carve).queryByLabelText("Recipient 1")).toBeNull();
   });
 });
 
-describe("the tabs", () => {
-  it("switch with the arrow keys", () => {
+describe("the parts and their tabs (11j1b)", () => {
+  const tab = (name: string) => screen.getByRole("tab", { name });
+
+  it("switch with the arrow keys: a part's tabs, then the parts", async () => {
     render(<App />);
-    const payouts = screen.getByRole("tab", { name: "Payouts" });
-    fireEvent.keyDown(payouts, { key: "ArrowRight" });
-    expect(screen.getByRole("tab", { name: "Cap table" }).getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Cap table" }));
+    expect(shown()).toEqual(["Modeling", "Payouts"]);
+    fireEvent.keyDown(tab("Payouts"), { key: "ArrowRight" });
+    expect(shown()).toEqual(["Modeling", "Rounds"]);
+    await waitFor(() => expect(document.activeElement).toBe(tab("Rounds")));
+    fireEvent.keyDown(tab("Modeling"), { key: "ArrowRight" });
+    expect(shown()).toEqual(["Cap table", "Ledger"]);
+    await waitFor(() => expect(document.activeElement).toBe(tab("Cap table")));
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
   });
 
-  it("go back with the left arrow, and to the first and last with Home and End", () => {
+  it("go back with the left arrow, and to the first and last with Home and End; a part opens on the tab it was last on", async () => {
     render(<App />);
-    const tab = (name: string) => screen.getByRole("tab", { name });
-    const selected = () => screen.getAllByRole("tab").find((t) => t.getAttribute("aria-selected") === "true")!.textContent;
-    fireEvent.keyDown(tab("Payouts"), { key: "End" });
-    expect(selected()).toBe("Rounds");
-    fireEvent.keyDown(tab("Rounds"), { key: "ArrowLeft" });
-    expect(selected()).toBe("Cap table");
-    fireEvent.keyDown(tab("Cap table"), { key: "ArrowLeft" });
-    expect(selected()).toBe("Payouts");
+    fireEvent.keyDown(tab("Payouts"), { key: "Home" });
+    expect(shown()).toEqual(["Modeling", "Rounds"]);
+    fireEvent.keyDown(tab("Rounds"), { key: "End" });
+    expect(shown()).toEqual(["Modeling", "Payouts"]);
     fireEvent.keyDown(tab("Payouts"), { key: "ArrowLeft" });
-    expect(selected()).toBe("Rounds");
-    fireEvent.keyDown(tab("Rounds"), { key: "Home" });
-    expect(selected()).toBe("Payouts");
-    expect(document.activeElement).toBe(tab("Payouts"));
+    expect(shown()).toEqual(["Modeling", "Rounds"]);
+    fireEvent.keyDown(tab("Modeling"), { key: "Home" });
+    expect(shown()).toEqual(["Cap table", "Ledger"]);
+    fireEvent.keyDown(tab("Cap table"), { key: "End" });
+    expect(shown()).toEqual(["Modeling", "Rounds"]);
+    await waitFor(() => expect(document.activeElement).toBe(tab("Modeling")));
   });
 });

@@ -244,6 +244,28 @@ describe("version 8: the record and the modeling apart (11j1a)", () => {
     expect(refusal(tried)).toMatch(/^Its trial rounds can't be built\. inputs\.events\[1\]\./);
   });
 
+  it("writes and reads the part and tab a file was saved on, both or neither (11j1b)", () => {
+    const view = { exitValue: "100000000", you: "ana" };
+    for (const where of [{ part: "cap_table", tab: "ledger" }, { part: "modeling", tab: "rounds" }, { part: "modeling", tab: "payouts" }] as const) {
+      const text = fileText("Millrace", millraceTable, { ...view, where }, millraceRounds);
+      expect(JSON.parse(text).view).toEqual({ part: where.part, tab: where.tab, exit_value: "100000000", you: "ana" });
+      const opened = readFile(text);
+      expect(opened.ok && opened.view).toEqual({ ...view, where });
+    }
+    // Saved by 11j1a, with neither: no part to open on.
+    const plain = readFile(fileText("Millrace", millraceTable, view, millraceRounds));
+    expect(plain.ok && plain.view).toEqual(view);
+    const viewed = (v: Record<string, unknown>) => refusal({ ...millraceFile(), view: { exit_value: "100000000", you: "ana", ...v } });
+    expect(viewed({ part: "modeling" })).toBe("Its view needs both the part and the tab it was saved on, or neither.");
+    expect(viewed({ part: "ledger", tab: "ledger" })).toBe('Its view\'s part, "ledger", isn\'t one of the page\'s: cap_table or modeling.');
+    expect(viewed({ part: "cap_table", tab: "payouts" })).toBe('Its view\'s tab, "payouts", isn\'t one of cap_table\'s: ledger.');
+    expect(viewed({ part: "modeling", tab: "ledger" })).toBe('Its view\'s tab, "ledger", isn\'t one of modeling\'s: rounds or payouts.');
+    // A version 7 file's view has neither: a part there is a field it doesn't read.
+    expect(refusal({ ...JSON.parse(version7Text("Millrace", millraceTable)), view: { exit_value: "100000000", you: "ana", part: "modeling", tab: "payouts" } })).toBe(
+      "Its view has fields spillpoint doesn't read: part, tab.",
+    );
+  });
+
   it("opens trial rounds on Millrace's record, their own holders apart, paying out on the table after them", () => {
     const file = millraceFile();
     file.modeling.holders = [{ id: "fund_z", name: "Fund Z" }];

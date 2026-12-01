@@ -287,7 +287,7 @@ It says what the SAFE's text gives at that price by spillpoint's reading (R4, R2
 
 **How it builds:**
 - **Where it starts:** the record as of Modeling's date, `ledgerAsOf(ledger, date)`. That's its cap table, grants past their expiry out (L18), and the order its series, SAFEs and notes were issued in. An earlier file starts after an event instead (section 4): the one its payouts used, or a table's `start`. Its table is that event's in `buildLedger`, with its issue order.
-- **Its trial rounds:** priced rounds, by their price per share or their pre-money, as "Add a round" takes them today (R32). Each is dated on or after the date Modeling starts from.
+- **Its trial rounds:** priced rounds, by their price per share or their pre-money, as "Add a round" takes them today (R32), and any other event "Add an event" offers: a bridge SAFE before the round is a trial too (Jordan, 11j1a review). Each is dated on or after the date Modeling starts from.
 - **Built together:** `buildCapTables` on a `start` event holding that table and its issue order (R31, C17), then the trial rounds. That's the path an import takes to "Add a round" today, and 11h's split test holds a ledger's tables to `buildCapTables`' from any table. The payouts run on the last table, or on the record's own when there's no trial.
 - **Never saved into the record:** the trial rounds are saved in the file's `modeling`, apart from the ledger's events (section 4). Adding, changing or removing one changes nothing in `events`, and a test holds every event byte for byte.
 - **The record's warnings stay the record's.** A trial round gets none of the ledger's: it isn't recorded, so `worked_out_round` would say nothing new. Its own summary says what it is.
@@ -320,13 +320,13 @@ It says what the SAFE's text gives at that price by spillpoint's reading (R4, R2
 
 | What's opened | What it becomes | Opens on |
 |---|---|---|
-| A version 8 file | as saved | where it was saved (`view.part`, `view.tab`), else Cap table, Ledger |
+| A version 8 file | as saved | where it was saved (`view.part`, `view.tab`). One with no part in its view, as 11j1a saved them, opens on Modeling, Payouts, as it did (Jordan, 11j1b) |
 | An earlier file with rounds | its holders and events are the record, each worked-out round flagged, those after the event its payouts used too (Jordan, answer 3 to 11j0). Its sale's terms are Modeling's, starting after the event its payouts used | Modeling, Payouts, as it opened before, with the same payouts |
 | A cap table entered directly: an earlier file without rounds, or "Enter a cap table" | the record's starting table, undated until the founder dates it. Modeling starts after it | Modeling, Payouts, as before |
 | An import, OCF or OCX | the record's starting table, dated as of the export, with its issue order (O14). Modeling starts after it | Modeling, Payouts, after the import's review, as now |
 | A new record from the company's papers (11k) | the record, event by event | Cap table, Ledger |
 
-Each earlier kind opens where it does today, with the payouts it gives today. Only a version 8 file, or a record started from the papers, opens on the Ledger.
+Each earlier kind opens where it does today, with the payouts it gives today. Only a version 8 file saved on the Ledger, or a record started from the papers, opens there.
 
 ## 4. The file
 
@@ -475,7 +475,7 @@ Each is one branch and one PR, a review note, then a stop. **The SAFE view comes
     - the Rounds tab shows the record's events, where no round is added (answer 4), apart from the trial rounds, which "Add a round" starts, and says where Modeling starts (answer 6)
     - the engine's issue order
     - **Its tests:** the list above but answer 5, which is the Ledger's.
-  - **11j1b, the two parts:** the same pieces regrouped as Cap table (Ledger, its table after the last event beside it, answer 5) and Modeling (Rounds, and Payouts with the sale's terms), labeled and opening as section 3 says, with the tests renamed to match.
+  - **11j1b, the two parts:** the same pieces regrouped as Cap table (Ledger, its table after the last event beside it, answer 5) and Modeling (Rounds, and Payouts with the sale's terms), labeled and opening as section 3 says, with the tests renamed to match. No engine change. A version 8 file's view gains `part` and `tab`; one saved by 11j1a, with neither, opens on Modeling, Payouts (Jordan, 11j1b).
 - **11j2, the Ledger's events:**
   - every event dated, and the new events under "Add an event"
   - **a round as recorded** (`recorded_round`, `later_closing`), with the worked-out count beside each count it asks for, never filled in (section 2)
