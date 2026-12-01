@@ -5,35 +5,45 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { D } from "../../src/decimal.ts";
+import { D, parseExact } from "../../src/decimal.ts";
 import type { CapTable, LedgerMovement, LedgerTable, LedgerWarning } from "../../src/index.ts";
 import { CASES_DIR } from "./cases.ts";
 import { capTableJson } from "./write.ts";
 
 type Json = Record<string, unknown>;
 
-/**
- * The ledger cases the engine runs. ledger-04 and ledger-05 are recorded rounds' checks (L14), which 11i builds; until
- * then they're left out here, as every other case runner leaves out all of `ledger-` (`support/cases.ts`).
- */
-export const LEDGER_CASES = ["ledger-01-quillfern", "ledger-02-refused", "ledger-03-warnings"];
-
-/**
- * The codes a recorded round's check gives (L12, L14), which 11i builds. Until then ledger-01 to ledger-03's warnings
- * are compared without them, here and only here. 11i removes this, and every ledger case is compared exactly.
- */
-export const CHECK_CODES_11I = new Set(["recorded_differs", "conversion_preference_above_price", "conversion_price_without_anti_dilution", "later_closing_past_90_days"]);
-export const without11i = <T extends { code: string }>(warnings: T[]): T[] => warnings.filter((w) => !CHECK_CODES_11I.has(w.code));
+/** The ledger cases the engine runs, every one (11i). Every other case runner leaves out all of `ledger-` (`support/cases.ts`). */
+export const LEDGER_CASES = ["ledger-01-quillfern", "ledger-02-refused", "ledger-03-warnings", "ledger-04-millrace-recorded", "ledger-05-checks"];
 
 export function readLedgerCase(name: string, file: string): Json {
   return JSON.parse(readFileSync(join(CASES_DIR, name, file), "utf8")) as Json;
 }
 
-/** The ledger itself from a case's inputs: its company, holders, plan and events, without the case file's own fields. */
+/**
+ * The ledger itself from a case's inputs: its company, holders, plan and events, without the case file's own fields,
+ * `case`, `description`, and a generated case's `locked_case`, `locked_after_event` and `price_places` (C21).
+ */
 export function ledgerOf(inputs: Json): Json {
   const out: Json = {};
   for (const k of ["company", "holders", "plan", "events"]) if (k in inputs) out[k] = inputs[k];
   return out;
+}
+
+/**
+ * C21: a locked case's table with its prices rounded half up to `price_places`, as a ledger case built from it writes
+ * them: each series' issue and conversion price, and the conversion ratio left to follow from them.
+ */
+export function withPricesAt(table: Json, places: number | undefined): Json {
+  if (places == null) return table;
+  const round = (v: unknown) => parseExact(v, "price").toDecimalPlaces(places, D.ROUND_HALF_UP).toFixed();
+  return {
+    ...table,
+    securities: (table.securities as Json[]).map((x) => {
+      if (x.kind !== "preferred") return x;
+      const { conversion_ratio: _, ...rest } = x;
+      return { ...rest, original_issue_price: round(x.original_issue_price), conversion_price: round(x.conversion_price ?? x.original_issue_price) };
+    }),
+  };
 }
 
 export function fixtureNames(name: string): string[] {
@@ -138,7 +148,8 @@ export function comparableTable(table: Json): Json {
   const drop = (x: Json) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== null));
   const out: Json = {
     holders: [...(t.holders as Json[])].sort(byJson),
-    securities: [...(t.securities as Json[])].map((s) => ({ ...s, cap_multiple: s.cap_multiple ?? null })).sort(byJson),
+    // C1: `approx` is for reading only; a conversion ratio follows from the issue and conversion prices (C12).
+    securities: [...(t.securities as Json[])].map(({ approx: _, conversion_ratio: __, ...s }) => ({ ...s, cap_multiple: s.cap_multiple ?? null })).sort(byJson),
     seniority: t.seniority,
     positions: [...(t.positions as Json[])].sort(byJson),
     unissued_pool: t.unissued_pool ?? "0",
@@ -164,7 +175,7 @@ export function comparableMovements(list: unknown[]): Json[] {
 }
 
 export function warningJson(w: LedgerWarning): Json {
-  return { code: w.code, event: w.event, subject: w.subject, text: w.text };
+  return { code: w.code, event: w.event, subject: w.subject, text: w.text, ...(w.withinRounding ? { within_rounding: true } : {}) };
 }
 
 /** Warnings in no order, `within_rounding` false left out (C21). */
@@ -184,14 +195,14 @@ export function ledgerTableJson(t: LedgerTable): Json {
   };
 }
 
-/** An expected table in the same form, 11i's codes left out. */
+/** An expected table in the same form. */
 export function expectedTableJson(t: Json): Json {
   return {
     after_event: t.after_event,
     date: t.date,
     movements: comparableMovements(t.movements as unknown[]),
     pool_change: new D(t.pool_change as number).toFixed(),
-    warnings: comparableWarnings(without11i(t.warnings as { code: string }[]) as Json[]),
+    warnings: comparableWarnings(t.warnings as Json[]),
     cap_table: comparableTable(t.cap_table as Json),
   };
 }

@@ -34,6 +34,8 @@ import {
   warrantSecurityId,
 } from "./rounds.ts";
 import type { EventDetails, RoundDetails } from "./rounds.ts";
+import { checkPurchase, checkRecordedRound } from "./ledger-check.ts";
+import type { LaterClosing, RecordedConversion, RecordedPurchase } from "./ledger-check.ts";
 import type { LedgerWarningCode } from "./stable-names.ts";
 
 type Json = Record<string, unknown>;
@@ -80,6 +82,8 @@ export interface LedgerWarning {
   event: string;
   subject: string;
   text: string;
+  /** L14: a `recorded_differs` the stated price's own rounding explains. Left out otherwise. */
+  withinRounding?: true;
 }
 
 /** What each event worked out: today's events' details as `buildCapTables` gives them, and the ledger's own by kind. */
@@ -244,6 +248,12 @@ function dollars(x: Decimal): string {
   return `$${grouped(new D(whole))}.${cents}`;
 }
 const percent = (f: Decimal) => `${f.times(100).toFixed()}%`;
+/** A count that can have part of a share, as common counting preferred as converted can: whole, or to two places. */
+function shareCount(x: Decimal): string {
+  if (x.isInteger()) return grouped(x);
+  const [whole, frac] = x.toDecimalPlaces(2, D.ROUND_HALF_UP).toFixed(2).split(".") as [string, string];
+  return `${grouped(new D(whole))}.${frac}`;
+}
 /** "a, b and c". */
 function listWords(items: string[]): string {
   return items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
@@ -312,7 +322,11 @@ class Builder {
   /** L17: each note's maturity. */
   private readonly maturity = new Map<string, string>();
   /** L12: each recorded round, by its event: its series and its stated price. */
-  private readonly recorded = new Map<string, { series: string; price: Decimal }>();
+  private readonly recorded = new Map<string, { series: string; price: Decimal; written: string }>();
+  /** L14: the check's warnings that sit on a later closing, the round's own comparisons on its last (11g). */
+  private readonly pending = new Map<string, LedgerWarning[]>();
+  /** L12: each recorded round's later closings, by the round's id, read ahead so the round is checked on its whole size. */
+  private readonly closings = new Map<string, { index: number; ev: Json }[]>();
   /** L16: the classes seen, for `no_authorized`, and those over their authorized now, for `over_authorized`. */
   private readonly seenClasses = new Set<string>();
   private readonly overNow = new Set<string>();
@@ -327,6 +341,9 @@ class Builder {
   constructor(ledger: Ledger, path: string) {
     this.ledger = ledger;
     this.path = path;
+    ledger.events.forEach((ev, index) => {
+      if (ev.type === "later_closing" && typeof ev.round === "string") this.closings.set(ev.round, [...(this.closings.get(ev.round) ?? []), { index, ev }]);
+    });
     this.company = new Company(ledger.holders.map((h) => ({ id: h.id, name: h.name })));
   }
 
@@ -345,7 +362,7 @@ class Builder {
 
     const warnings: LedgerWarning[] = [];
     const movements: LedgerMovement[] = [];
-    const ctx: Ctx = { id, at, warnings, movements };
+    const ctx: Ctx = { id, at, index: i, warnings, movements };
     const date = this.readDate(ev, ctx);
     this.lines = new Map();
 
@@ -939,6 +956,7 @@ class Builder {
     // conversion, and named by its id on any other conversion in the round that goes into it too (L23; ledger-04).
     const rawConversions = (ev.conversions == null ? [] : array(ev.conversions, `${at}.conversions`)).map((v, k) => object(v, `${at}.conversions[${k}]`));
     const ownSeries: PreferredSeries[] = [];
+    const ownWritten = new Map<string, string>();
     rawConversions.forEach((c, k) => {
       if (typeof c.series !== "object" || c.series === null) return;
       const cat = `${at}.conversions[${k}].series`;
@@ -947,6 +965,7 @@ class Builder {
       const id = text(o.id, `${cat}.id`);
       if (o.authorized_shares != null) this.ledgerAuthorized.set(id, wholeShares(o.authorized_shares, `${cat}.authorized_shares`));
       const oip = positive(o.original_issue_price, `${cat}.original_issue_price`);
+      ownWritten.set(id, String(o.original_issue_price));
       const existing = ownSeries.find((s) => s.id === id);
       if (existing) {
         if (!existing.originalIssuePrice.eq(oip) || existing.name !== o.name) throw new InputError(cat, `${id} is given twice with different terms`);
@@ -971,10 +990,18 @@ class Builder {
       return { c, k, which, into, shares: wholeShares(c.shares, `${cat}.shares`) };
     });
     const outstandingBefore = [...this.company.safes.map((f) => f.id), ...this.company.notes.map((n) => n.id)];
+    // L14: the check reads the table before the round, as the ledger has it.
+    const before = this.company.clone();
+    const priceWritten = typeof ev.price_per_share === "number" ? String(ev.price_per_share) : (ev.price_per_share as string);
+    const newSeries = priced(price, {}, `${at}.series`);
+    const recordedPurchases: RecordedPurchase[] = [];
+    const recordedConversions: RecordedConversion[] = [];
 
-    this.company.securities.push(priced(price, {}, `${at}.series`), ...ownSeries);
+    this.company.securities.push(newSeries, ...ownSeries);
     for (const { p, k, holder, shares } of purchases) {
-      this.openLot(ctx, this.lotId(p.lot, ctx, holder, `purchases[${k}].lot`), holder, seriesId, shares, "stock", false, null);
+      const lot = this.lotId(p.lot, ctx, holder, `purchases[${k}].lot`);
+      this.openLot(ctx, lot, holder, seriesId, shares, "stock", false, null);
+      recordedPurchases.push({ event: ctx.id, lot, holder, amount: positive(p.amount, `${at}.purchases[${k}].amount`), shares });
     }
     for (const { c, k, which, into, shares } of conversions) {
       if ("purchaseAmount" in which) {
@@ -988,6 +1015,17 @@ class Builder {
       }
       const lot = c.lot != null ? this.newLotId(text(c.lot, `${at}.conversions[${k}].lot`), ctx, `conversions[${k}].lot`) : this.newLotId(`${ctx.id}:${which.id}`, ctx, `conversions[${k}].lot`);
       this.openLot(ctx, lot, which.holder, into, shares, "stock", false, null);
+      const own = ownSeries.find((x) => x.id === into);
+      recordedConversions.push({
+        kind: "purchaseAmount" in which ? "safe" : "note",
+        id: which.id,
+        holder: which.holder,
+        lot,
+        shares,
+        into: own
+          ? { id: own.id, name: own.name, originalIssuePrice: own.originalIssuePrice, written: ownWritten.get(own.id)!, own: true }
+          : { id: seriesId, name: newSeries.name, originalIssuePrice: price, written: priceWritten, own: false },
+      });
     }
     if (ev.plan_shares_reserved != null) this.planIncrease(ev.plan_shares_reserved, "plan_shares_reserved", ctx, "plan_shares_reserved");
     // L13: each earlier series' conversion price after the round, as recorded; its preference doesn't change (SPEC, anti-dilution).
@@ -1002,9 +1040,60 @@ class Builder {
       }
     }
     this.company.seniority = readSeniority(this.company, ev.seniority, `${at}.seniority`, { series: seriesId, conversions: ownSeries.map((s) => s.id) });
-    this.recorded.set(ctx.id, { series: seriesId, price });
+    this.recorded.set(ctx.id, { series: seriesId, price, written: priceWritten });
     for (const id of outstandingBefore) this.notConverted(ctx, id);
+
+    // L14 (11i): the round worked out again at its stated price, on its whole size, and compared with the record.
+    const given = ev.conversion_prices == null ? {} : (ev.conversion_prices as Json);
+    const { round, later } = checkRecordedRound({
+      event: ctx.id,
+      date: (ev.date as string | null) ?? null,
+      before,
+      rights,
+      seriesId,
+      seriesName: newSeries.name,
+      multiple: newSeries.preferenceMultiple,
+      price,
+      priceWritten,
+      purchases: recordedPurchases,
+      conversions: recordedConversions,
+      laterClosings: this.laterClosingsOf(ctx),
+      poolAfter: this.balance.isNegative() ? ZERO : this.balance,
+      conversionPrices: before.securities
+        .filter((x): x is PreferredSeries => x.kind === "preferred")
+        .map((x) => ({
+          series: x,
+          before: x.conversionPrice,
+          after: (this.company.security(x.id) as PreferredSeries).conversionPrice,
+          written: given[x.id] != null ? String(given[x.id]) : x.conversionPrice.toString(),
+          given: given[x.id] != null,
+        })),
+      preMoney: ev.pre_money == null ? null : positive(ev.pre_money, `${at}.pre_money`),
+      poolTarget: ev.pool_target_unissued_percent_post == null ? null : String(ev.pool_target_unissued_percent_post),
+      toggles: Object.fromEntries(
+        ["anti_dilution_shares_in_post", "anti_dilution_include_unissued_pool_in_a", "anti_dilution_exempts_conversions", "anti_dilution_cp2_rounding"].filter((k) => ev[k] != null).map((k) => [k, ev[k]]),
+      ),
+      name: (holder) => this.name(holder),
+    });
+    ctx.warnings.push(...round);
+    for (const [event, ws] of later) this.pending.set(event, [...(this.pending.get(event) ?? []), ...ws]);
     return { kind: "recorded_round" };
+  }
+
+  /** L12: the round's later closings in the ledger, read ahead for its check. One that won't read is refused on its own event. */
+  private laterClosingsOf(ctx: Ctx): LaterClosing[] {
+    const out: LaterClosing[] = [];
+    for (const { index, ev } of this.closings.get(ctx.id) ?? []) {
+      if (index <= ctx.index || !Array.isArray(ev.purchases)) continue;
+      try {
+        const purchases = (ev.purchases as Json[]).map((p, k) => ({ holder: text(p.holder, `purchases[${k}].holder`), amount: positive(p.amount, `purchases[${k}].amount`) }));
+        if (ev.date != null) dayNumber(ev.date, "date");
+        out.push({ event: String(ev.id), date: (ev.date as string | null) ?? null, purchases });
+      } catch (e) {
+        if (!(e instanceof InputError)) throw e;
+      }
+    }
+    return out;
   }
 
   /** L12: more of a recorded round's series, at its price; nothing else. Its check is 11i's (L14). */
@@ -1018,8 +1107,14 @@ class Builder {
       onlyKnownFields(p, ["lot", "holder", "amount", "shares"], pat);
       const holder = this.holder(p.holder, `purchases[${k}].holder`, ctx);
       positive(p.amount, `${pat}.amount`);
-      this.openLot(ctx, this.lotId(p.lot, ctx, holder, `purchases[${k}].lot`), holder, round!.series, wholeShares(p.shares, `${pat}.shares`), "stock", false, null);
+      const lot = this.lotId(p.lot, ctx, holder, `purchases[${k}].lot`);
+      const shares = wholeShares(p.shares, `${pat}.shares`);
+      this.openLot(ctx, lot, holder, round!.series, shares, "stock", false, null);
+      // L12: each purchase checked as its round's are, at the round's stated price and band, on this event.
+      const w = checkPurchase({ event: ctx.id, lot, holder, amount: positive(p.amount, `${pat}.amount`), shares }, round!.price, round!.written, this.name(holder));
+      if (w) ctx.warnings.push(w);
     });
+    ctx.warnings.push(...(this.pending.get(ctx.id) ?? []));
     return { kind: "later_closing" };
   }
 
@@ -1028,7 +1123,7 @@ class Builder {
   /** L18, L17: grants past their expiry out of the table, counted as cancelled, and notes past their maturity, each with its warning. */
   asOf(date: string): LedgerWarning[] {
     const warnings: LedgerWarning[] = [];
-    const ctx: Ctx = { id: "", at: this.path, warnings, movements: [] };
+    const ctx: Ctx = { id: "", at: this.path, index: -1, warnings, movements: [] };
     for (const lot of this.lots.values()) {
       if (lot.kind !== "grant" || lot.expires == null || !(lot.expires < date) || lot.shares.isZero()) continue;
       warnings.push({
@@ -1204,7 +1299,7 @@ class Builder {
             : "A charter usually authorizes enough of each series for every share issued in it.";
         this.warn(
           ctx, "over_authorized", s.id,
-          `${s.name}'s ${grouped(count)} shares${counting.length ? `, counting ${listWords(counting)},` : ""} are more than its ${grouped(authorized)} authorized. ${usually} If it authorizes more, record that number.`,
+          `${s.name}'s ${shareCount(count)} shares${counting.length ? `, counting ${listWords(counting)},` : ""} are more than its ${grouped(authorized)} authorized. ${usually} If it authorizes more, record that number.`,
         );
       }
       if (over) this.overNow.add(s.id);
@@ -1288,6 +1383,7 @@ class Builder {
 interface Ctx {
   id: string;
   at: string;
+  index: number;
   warnings: LedgerWarning[];
   movements: LedgerMovement[];
 }

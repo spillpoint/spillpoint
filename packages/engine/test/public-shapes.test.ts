@@ -250,7 +250,7 @@ const LEDGER_TABLE = fieldsOf<LedgerTable>()(["event", "date", "capTable", "deta
 const LOT_MOVEMENT = fieldsOf<LotMovement>()(["kind", "lot", "holder", "security", "shares", "after"]);
 const SAFE_MOVEMENT = fieldsOf<SafeMovement>()(["kind", "safe", "holder", "amount", "after"]);
 const NOTE_MOVEMENT = fieldsOf<NoteMovement>()(["kind", "note", "holder", "principal", "after"]);
-const WARNING = fieldsOf<LedgerWarning>()(["code", "event", "subject", "text"]);
+const WARNING = fieldsOf<LedgerWarning>()(["code", "event", "subject", "text", "withinRounding"]);
 const AS_OF = fieldsOf<LedgerAsOf>()(["asOf", "event", "capTable", "warnings"]);
 
 function expectLedgerTable(t: LedgerTable, what: string): void {
@@ -258,7 +258,7 @@ function expectLedgerTable(t: LedgerTable, what: string): void {
   expectCapTable(t.capTable, `${what}: the cap table`);
   expectDetails(t.details as EventDetails, `${what}: the details`);
   for (const m of t.movements) expectFields(m, m.kind === "lot" ? LOT_MOVEMENT : m.kind === "safe" ? SAFE_MOVEMENT : NOTE_MOVEMENT, `${what}: a movement`);
-  for (const w of t.warnings) expectFields(w, WARNING, `${what}: a warning ${w.code}`);
+  for (const w of t.warnings) expectFields(w, WARNING, `${what}: a warning ${w.code}`, ["withinRounding"]);
 }
 
 describe("a ledger", () => {

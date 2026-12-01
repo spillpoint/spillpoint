@@ -300,7 +300,8 @@ earnout: $10000000.00, $20000000.00 so far (converts: seed)
 - **The plan's pool** is the shares the plan reserves, less grants outstanding, shares delivered from it, and cancelled or repurchased shares that don't go back. The `plan` says whether they go back (`returns_to_pool`), from the plan document: spillpoint never presets it.
 - **Warnings, not refusals.** A grant beyond what the plan has left is recorded, with the pool at 0, and a warning. So is an event with no date, a class over its authorized shares, a SAFE with no cap and no discount, and the rest listed under [`LedgerWarningCode`](#ledgerwarningcode). Each warning says what was entered, what usually holds, and what to record if it happened. These check what's entered. They aren't legal advice, and the company's counsel's records decide.
 - **What's refused** is what leaves no cap table: dates out of order, an event before the company's incorporation, more exercised, cancelled, transferred or repurchased than there is, a lot, SAFE, note or holder that doesn't exist, and the splits and transfers spillpoint doesn't model. A `LedgerRefusal` names the event and its field.
-- **A round recorded as issued** (`recorded_round`) is built from its closing papers: the price per share the purchase agreement states, and the shares each investor, SAFE and note got. A later closing (`later_closing`) adds more of its series at its price. Checking a recorded round against its terms at that price isn't in this version yet.
+- **A round recorded as issued** (`recorded_round`) is built from its closing papers: the price per share the purchase agreement states, and the shares each investor, SAFE and note got. A later closing (`later_closing`) adds more of its series at its price.
+- **A recorded round is checked** against its terms: spillpoint works the same round out at the stated price, on its whole size, every closing in it, and gives each difference with both numbers. Its `withinRounding` says when the price's own rounding explains it, as when $1.0821 can issue a share or two more than $1.0821 exactly. An earlier series' conversion price counts only the closings within 90 days of the first.
 - **As of a date,** `ledgerAsOf(ledger, date)` gives the cap table after the last event dated on or before it, with grants past their expiry out of it, and the warnings that depend on the date.
 
 The rules behind each event are in [`docs/ASSUMPTIONS.md`](https://github.com/spillpoint/spillpoint/blob/main/docs/ASSUMPTIONS.md), L1 to L23.
@@ -950,6 +951,11 @@ What a ledger's warning, `warnings[i].code`, is about *(1.1.0)*. Each warning al
 - `mfn_later_terms`: an MFN SAFE is outstanding when a later SAFE comes with a higher discount, a lower post-money cap, or a cap where it has none.
 - `not_converted_in_round`: a SAFE or note is still outstanding after a priced round.
 - `worked_out_round`: a round is worked out from its terms, not recorded from its closing papers.
+- `recorded_differs`: a recorded round's count or price differs from what its terms give at its stated price. `withinRounding` is true when the price's rounding explains it.
+- `conversion_preference_above_price`: a SAFE's or note's shares carry a preference above the price it converts at by its terms.
+- `conversion_price_without_anti_dilution`: a series' conversion price is recorded as changing in a round, with no anti-dilution recorded.
+- `later_closing_past_90_days`: a later closing more than 90 days after its round's first, whose effect on an earlier series' conversion price isn't checked.
+- `check_not_worked_out`: a recorded round can't be worked out at its stated price, so it isn't checked; its table is what's recorded.
 - `grant_past_expiry`: as of a date, a grant is past its expiry, so it's out of the cap table.
 - `note_past_maturity`: as of a date, a note is past its maturity, still outstanding.
 
