@@ -66,7 +66,7 @@ describe("saving Millrace and opening it again", () => {
     const second = await saved(1);
     expect(second).toBe(first);
     // The file keeps the rounds, and they build what Millrace's locked cap table pays.
-    expect(JSON.parse(first)).toMatchObject({ version: 7, cap_table_after_event: "series_b" });
+    expect(JSON.parse(first)).toMatchObject({ version: 8, modeling: { from: { after_event: "series_b" } } });
     expect(payoutsAtBreakpoints(exitOf(second))).toEqual(payoutsAtBreakpoints(lockedMillraceExit()));
   });
 
@@ -76,7 +76,8 @@ describe("saving Millrace and opening it again", () => {
     editDirectly();
     expect((within(series("Series A Preferred")).getByLabelText("Original issue price ($ a share)") as HTMLInputElement).value).toBe("2.075472");
     click("Save");
-    const seriesA = JSON.parse(await saved(0)).cap_table.securities.find((s: { id: string }) => s.id === "series_a");
+    // Version 8: the cap table entered directly is the record's starting table.
+    const seriesA = JSON.parse(await saved(0)).events[0].cap_table.securities.find((s: { id: string }) => s.id === "series_a");
     // The engine's 40-digit price, built from the rounds: the locked case's fraction to within one part in 10^30.
     expect(closeTo(seriesA.original_issue_price, "3900000", "1879091")).toBe(true);
     // Typing in the field, even back to the same digits, saves what was typed: delete the last digit, then put it back.
@@ -84,7 +85,7 @@ describe("saving Millrace and opening it again", () => {
     type(issue, "2.07547");
     type(issue, "2.075472");
     click("Save");
-    expect(JSON.parse(await saved(1)).cap_table.securities.find((s: { id: string }) => s.id === "series_a").original_issue_price).toBe("2.075472");
+    expect(JSON.parse(await saved(1)).events[0].cap_table.securities.find((s: { id: string }) => s.id === "series_a").original_issue_price).toBe("2.075472");
   });
 
   it("names the file after the cap table", () => {

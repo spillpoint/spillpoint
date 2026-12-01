@@ -47,7 +47,7 @@ describe("Millrace, built from its rounds", () => {
 });
 
 describe("the Rounds tab", () => {
-  it("lists the ten events in order, with their dates, and marks the one the payouts use", () => {
+  it("lists the ten events in order, with their dates, and marks the one Modeling starts after (11j1a)", () => {
     render(<App />);
     openTab("Rounds");
     const titles = within(roundsPanel()).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
@@ -66,10 +66,11 @@ describe("the Rounds tab", () => {
     expect([...roundsPanel().querySelectorAll(".rounds__date")].map((d) => d.textContent)).toEqual([
       "Feb 1, 2021", "Jun 1, 2021", "Sep 15, 2021", "Oct 1, 2021", "Oct 1, 2021", "Jun 30, 2022", "No date", "Sep 30, 2023", "No date", "Mar 31, 2025",
     ]);
-    const after = within(roundsPanel()).getByLabelText("The payouts use the cap table after") as HTMLSelectElement;
+    // With no trial rounds, the payouts use the record's cap table there.
+    const after = within(roundsPanel()).getByLabelText("Modeling starts after") as HTMLSelectElement;
     expect(after.value).toBe("series_b");
     expect(within(after).getByRole("option", { selected: true }).textContent).toBe("10. Series B Preferred, a priced round (the last event)");
-    expect(within(event(/Series B Preferred/)).getByText("The payouts use the cap table after this event.")).toBeTruthy();
+    expect(within(event(/Series B Preferred/)).getByText("Modeling starts after this event.")).toBeTruthy();
     expect(roundsPanel().querySelectorAll(".rounds__used")).toHaveLength(1);
   });
 
@@ -213,7 +214,7 @@ describe("saving and opening rounds", () => {
     render(<App />);
     click("Save");
     const file = JSON.parse(await downloads[0]!.text());
-    expect(file).toMatchObject({ version: 7, cap_table_after_event: "series_b" });
+    expect(file).toMatchObject({ version: 8, modeling: { from: { after_event: "series_b" }, rounds: [] } });
     expect(file.cap_table).toBeUndefined();
     expect(file.events).toEqual(examples[0]!.company!.events);
 
@@ -238,7 +239,9 @@ describe("saving and opening rounds", () => {
     click("Edit the cap table directly");
     click("Save");
     const file = JSON.parse(await downloads[0]!.text());
-    expect(Object.keys(file)).toEqual(["format", "version", "name", "cap_table", "range", "view"]);
+    // Version 8: the cap table is the record's one event, the table the company starts from (C17).
+    expect(Object.keys(file)).toEqual(["format", "version", "name", "holders", "events", "modeling", "view"]);
+    expect(file.events.map((e: { type: string }) => e.type)).toEqual(["start"]);
   });
 });
 

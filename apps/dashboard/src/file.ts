@@ -38,6 +38,23 @@
 // common holder. The version field (C13) lets files saved by older versions
 // keep opening: each older version is migrated forward; a newer one is
 // refused.
+//
+// Version 8 (11j1a; notes/plan-2.0.md, section 4) keeps the record and the
+// modeling apart. The record is what happened: the holders and events, a
+// ledger as the engine reads it, a cap table entered directly or imported
+// being its one event, the starting table (R31, C17), dated and ordered as its
+// import gave it. Modeling is the page's: the event it starts after, its trial
+// rounds and the holders only they name, and the sale's terms, which version 7
+// kept at the top:
+//
+//   {"format": "spillpoint", "version": 8, "name": ..., "holders": [...], "events": [...],
+//    "modeling": {"from": {"after_event": "series_b"}, "holders": [...], "rounds": [...],
+//                 "range": [...], "exit_date": ..., "carve_out": {...}, "payment_schedules": [...]},
+//    "view": {...}}
+//
+// Nothing in `modeling` is ever written into `events`. A version 7 file opens
+// as it always has: its rounds are the record, starting where its payouts ran,
+// or its cap table, with the date and issue order kept beside it, is.
 
 import { InputError, UnsupportedTermError, parseExact, readExit } from "spillpoint";
 import type { ExitInput } from "spillpoint";
@@ -45,17 +62,22 @@ import type { ExitInput } from "spillpoint";
 import { NotShownYet, buildExit, checkShown, draftFromExit } from "./draft.ts";
 import type { Draft } from "./draft.ts";
 import { shortDollars, withoutCodes } from "./format.ts";
+import { recordBase, tableRecord, trialPart, trialsOn } from "./modeling.ts";
 import { fromRounds } from "./rounds.ts";
-import type { Rounds } from "./rounds.ts";
+import type { ExitTerms, Rounds } from "./rounds.ts";
 import type { Origin } from "./roundsDraft.ts";
 
 export const FORMAT = "spillpoint";
-export const VERSION = 7;
+export const VERSION = 8;
 
-const FIELDS = [
+/** Version 7's fields, as a file of version 1 to 7 is read once migrated. */
+const FIELDS_7 = [
   "format", "version", "name", "cap_table", "as_of", "issue_order", "holders", "events", "cap_table_after_event", "carve_out", "range", "exit_date",
   "payment_schedules", "view",
 ];
+/** Version 8's (11j1a). The plan's `company`, `plan` and `documents` come with the steps that use them (11j2, 11k). */
+const FIELDS_8 = ["format", "version", "name", "holders", "events", "modeling", "view"];
+const MODELING_FIELDS = ["from", "holders", "rounds", "range", "exit_date", "carve_out", "payment_schedules"];
 const VIEW_FIELDS = ["exit_value", "you"];
 
 /** Where you were looking: the exit value, exact, and the holder you are, by id. */
@@ -65,27 +87,43 @@ export interface View {
 }
 
 /**
- * The file a cap table saves as, ready to download. Only a table the engine
- * accepts is saved, so the file always opens. A cap table built from rounds
- * saves its rounds, not the table they build. An imported cap table keeps the
- * import's date and issue order beside it; with rounds they're in the first
- * event (R31).
+ * The file a cap table saves as, ready to download (version 8). Only a table the engine accepts is saved, so the file
+ * always opens. `draft` is the cap table the payouts use, which gives the sale's terms and the range.
+ * - **The record:** a company's events, `record`, with Modeling starting after the event it names. Or else a cap
+ *   table entered directly or imported: the trial rounds' starting table if there are any, or `draft`'s, dated and
+ *   ordered as `origin` says.
+ * - **Modeling:** the trial rounds, `trials`, a company of their own whose first event is the record's table where
+ *   Modeling starts. Only what's theirs is saved: their events after it, and the holders only they name.
  */
-export function fileText(name: string, draft: Draft, view?: View, rounds?: Rounds | null, origin?: Origin | null): string {
+export function fileText(name: string, draft: Draft, view?: View, record?: Rounds | null, origin?: Origin | null, trials?: Rounds | null): string {
   const { json } = buildExit(draft);
-  const kept = !rounds && origin ? { ...(origin.date ? { as_of: origin.date } : {}), ...(origin.issueOrder ? { issue_order: origin.issueOrder } : {}) } : {};
+  const kept: Rounds = record ?? (trials ? tableOf(trials) : tableRecord(json.cap_table as Json, origin ?? null));
+  const tried = trials ? trialPart(trials) : { holders: [], events: [] };
   const file = {
     format: FORMAT,
     version: VERSION,
     name: name.trim() || "Untitled cap table",
-    ...(rounds ? { holders: rounds.holders, events: rounds.events, cap_table_after_event: rounds.after } : { cap_table: json.cap_table, ...kept }),
-    range: json.range,
-    ...(json.exit_date ? { exit_date: json.exit_date } : {}),
-    ...(json.carve_out ? { carve_out: json.carve_out } : {}),
-    ...(json.payment_schedules ? { payment_schedules: json.payment_schedules } : {}),
+    holders: kept.holders,
+    events: kept.events,
+    modeling: {
+      from: { after_event: kept.after },
+      holders: tried.holders,
+      rounds: tried.events,
+      range: json.range,
+      ...(json.exit_date ? { exit_date: json.exit_date } : {}),
+      ...(json.carve_out ? { carve_out: json.carve_out } : {}),
+      ...(json.payment_schedules ? { payment_schedules: json.payment_schedules } : {}),
+    },
     ...(view ? { view: { exit_value: view.exitValue, you: view.you } } : {}),
   };
   return `${JSON.stringify(file, null, 2)}\n`;
+}
+
+/** A cap table entered directly or imported, with trial rounds on it: the record is their starting table alone (R31). */
+function tableOf(trials: Rounds): Rounds {
+  const start = trials.events[0]!;
+  const listed = new Set(((start.cap_table as Json).holders as Json[]).map((h) => String(h.id)));
+  return { holders: trials.holders.filter((h) => listed.has(String(h.id))), events: [start], after: String(start.id) };
 }
 
 /** "Millrace Robotics (fictional)" → "millrace-robotics-fictional.json". */
@@ -97,8 +135,13 @@ export function fileName(name: string): string {
   return `${slug || "cap-table"}.json`;
 }
 
+/**
+ * A file as the page opens it. `rounds` is the record when it's a company's events, `after` naming where Modeling
+ * starts; null when the record is a cap table entered directly or imported, `origin` holding its date and issue order.
+ * `trials` is Modeling's trial rounds on the record, null when there are none. `draft` is the cap table the payouts use.
+ */
 export type Opened =
-  | { ok: true; name: string; draft: Draft; view: View | null; rounds: Rounds | null; origin: Origin | null }
+  | { ok: true; name: string; draft: Draft; view: View | null; rounds: Rounds | null; origin: Origin | null; trials: Rounds | null }
   | { ok: false; message: string };
 
 /**
@@ -195,21 +238,104 @@ export function readFile(text: string): Opened {
       message: `It was saved by a newer version of spillpoint (file version ${version}); this page reads files up to version ${VERSION}. Open it with the newer version.`,
     };
   }
-  for (let v = version; v < VERSION; v++) file = MIGRATIONS[v]!(file);
+  for (let v = version; v < 7; v++) file = MIGRATIONS[v]!(file);
 
-  const unknown = Object.keys(file).filter((k) => !FIELDS.includes(k));
+  const unknown = Object.keys(file).filter((k) => !(version === 8 ? FIELDS_8 : FIELDS_7).includes(k));
   if (unknown.length > 0) {
     // C12: an unknown field is refused, so a misspelt one can't be ignored.
     return { ok: false, message: `It has ${unknown.length === 1 ? "a field" : "fields"} spillpoint doesn't read: ${unknown.join(", ")}.` };
   }
   const name = typeof file.name === "string" && file.name.trim() ? file.name.trim() : "Untitled cap table";
-  const opened = file.holders != null || file.events != null || file.cap_table_after_event != null ? openRounds(file) : openCapTable(file);
+  const opened = version === 8 ? openRecord(file) : openVersion7(file);
   if ("message" in opened) return { ok: false, message: opened.message };
-  const origin = readOrigin(file, opened.rounds != null);
-  if (typeof origin === "string") return { ok: false, message: origin };
   const view = file.view == null ? null : readView(file.view, opened.read);
   if (typeof view === "string") return { ok: false, message: view };
-  return { ok: true, name, draft: opened.draft, view, rounds: opened.rounds, origin };
+  return { ok: true, name, draft: opened.draft, view, rounds: opened.rounds, origin: opened.origin, trials: opened.trials };
+}
+
+type Opening = { read: ExitInput; draft: Draft; rounds: Rounds | null; origin: Origin | null; trials: Rounds | null } | { message: string };
+
+/**
+ * A file of version 7 or before, once migrated, as it always opened: its rounds are the record, Modeling starting
+ * after the event its payouts used, or its cap table is, with the import's date and issue order beside it. It has no
+ * trial rounds, so its payouts are what they were.
+ */
+function openVersion7(file: Json): Opening {
+  const opened = file.holders != null || file.events != null || file.cap_table_after_event != null ? openRounds(file) : openCapTable(file);
+  if ("message" in opened) return opened;
+  const origin = readOrigin(file, opened.rounds != null);
+  if (typeof origin === "string") return { message: origin };
+  return { ...opened, origin, trials: null };
+}
+
+/**
+ * A version 8 file (11j1a): the record, then Modeling on it. The record is checked as the engine reads it, a company's
+ * events or a cap table's starting table, before anything is built on it, so a problem says which part it's in.
+ */
+function openRecord(file: Json): Opening {
+  const { holders, events, modeling } = file;
+  if (!Array.isArray(holders) || !Array.isArray(events) || events.length === 0) {
+    return { message: "Its record needs its holders and its events: a cap table entered directly is one event, the cap table the company starts from." };
+  }
+  if (typeof modeling !== "object" || modeling === null || Array.isArray(modeling)) return { message: "It needs its modeling: where it starts, and the sale's terms." };
+  const m = modeling as Json;
+  const unknown = Object.keys(m).filter((k) => !MODELING_FIELDS.includes(k));
+  if (unknown.length > 0) return { message: `Its modeling has ${unknown.length === 1 ? "a field" : "fields"} spillpoint doesn't read: ${unknown.join(", ")}.` };
+  const from = m.from as Json | null | undefined;
+  if (from != null && typeof from === "object" && "as_of" in from) {
+    // Modeling as of a date comes with the cap table as of a date (11l). Until then it starts after an event.
+    return { message: "Its modeling starts as of a date, which this page can't do yet: it starts after one of the record's events." };
+  }
+  if (from == null || typeof from !== "object" || Object.keys(from).join() !== "after_event" || typeof from.after_event !== "string") {
+    return { message: 'Its modeling needs where it starts: {"after_event": "<an event\'s id>"}.' };
+  }
+  const tried = { holders: m.holders ?? [], events: m.rounds ?? [] };
+  if (!Array.isArray(tried.holders) || !Array.isArray(tried.events)) return { message: "Its trial rounds need to be lists: the holders only they name, and their events." };
+  if (m.exit_date != null && typeof m.exit_date !== "string") return { message: "Its sale date isn't readable: it should be a date, like 2026-06-30." };
+  const terms: ExitTerms = { exit_date: m.exit_date, carve_out: m.carve_out, payment_schedules: m.payment_schedules };
+  const record: Rounds = { holders: holders as Json[], events: events as Json[], after: from.after_event };
+  const trials = tried.events.length > 0 ? tried : null;
+
+  // A cap table entered directly or imported: the record is its one event, the table the company starts from (C17).
+  const first = events[0] as Json;
+  if (events.length === 1 && first?.type === "start") {
+    if (record.after !== String(first.id)) return { message: `Its modeling starts after ${record.after}, which isn't one of the record's events.` };
+    const origin = typeof first.date === "string" || Array.isArray(first.issue_order) ? { date: typeof first.date === "string" ? first.date : "", issueOrder: Array.isArray(first.issue_order) ? (first.issue_order as string[]) : null } : null;
+    if (!trials) {
+      // The table first, so a problem in it is named where it is, the sale's terms with it.
+      const table = openCapTable({ cap_table: first.cap_table, range: m.range, ...terms }, "file.events[0]");
+      if ("message" in table) return table;
+      const checked = buildRecord(record, "record");
+      return checked ? { message: checked } : { ...table, rounds: null, origin, trials: null };
+    }
+    // With trial rounds, the sale's terms are checked on the table after them, which the payouts use: the table they
+    // start from may be one no sale can use yet, its SAFEs and notes converted by the round (05b3b).
+    const checked = buildRecord(record, "record");
+    if (checked) return { message: checked };
+    const company = { holders: [...record.holders, ...(trials.holders as Json[])], events: [first, ...(trials.events as Json[])], after: String((trials.events as Json[]).at(-1)?.id) };
+    const opened = openBuilt(company, m.range, terms, "trial rounds");
+    return "message" in opened ? opened : { ...opened, rounds: null, origin, trials: company };
+  }
+
+  // A company's events: Modeling starts after one of them, with the trial rounds on the record's table there. The
+  // sale's terms are the table the payouts use, so with trial rounds they're checked on theirs, not the record's.
+  if (!trials) {
+    const opened = openBuilt(record, m.range, terms, "record");
+    return "message" in opened ? opened : { ...opened, origin: null, trials: null };
+  }
+  const checked = buildRecord(record, "record");
+  if (checked) return { message: checked };
+  const base = recordBase(record);
+  if ("problem" in base) return { message: `Its trial rounds can't be built. ${base.problem}` };
+  const company = trialsOn(base, { holders: trials.holders as Json[], events: trials.events as Json[] });
+  const modeled = openBuilt(company, m.range, terms, "trial rounds");
+  return "message" in modeled ? modeled : { ...modeled, rounds: record, origin: null, trials: company };
+}
+
+/** A record the engine won't read as a company's events, in its words; or null. */
+function buildRecord(record: Rounds, what: string): string | null {
+  const built = fromRounds(record, ["0", "1"]);
+  return built.ok ? null : built.error instanceof NotShownYet ? built.message : `Its ${what} can't be built. ${built.message}`;
 }
 
 /**
@@ -229,8 +355,11 @@ function readOrigin(file: Record<string, unknown>, rounds: boolean): Origin | nu
 
 type Contents = { read: ExitInput; draft: Draft; rounds: Rounds | null } | { message: string };
 
-/** A cap table entered directly. */
-function openCapTable(file: Record<string, unknown>): Contents {
+/**
+ * A cap table entered directly. The engine names a field by where it is in the file: `at` is where the cap table is,
+ * and the sale's terms are beside it until version 8 puts them in `modeling`.
+ */
+function openCapTable(file: Record<string, unknown>, at = "file"): Contents {
   // C6: the carve-out is a term of the sale, on the exit beside its date and payment schedules.
   const exit = {
     cap_table: file.cap_table,
@@ -240,12 +369,14 @@ function openCapTable(file: Record<string, unknown>): Contents {
     ...(file.carve_out != null ? { carve_out: file.carve_out } : {}),
     ...(file.payment_schedules != null ? { payment_schedules: file.payment_schedules } : {}),
   };
+  // Version 8: the cap table is the record's starting table, and the sale's terms are Modeling's.
+  const where = (message: string) => (at === "file" ? message : message.replace(/^file\.cap_table\b/, `${at}.cap_table`).replace(/^file\.(range|exit_date|carve_out|payment_schedules)\b/, "file.modeling.$1"));
   let read: ExitInput;
   try {
     read = readExit(exit, undefined, "file");
   } catch (e) {
     // A term the engine doesn't model yet: its message says when.
-    if (e instanceof UnsupportedTermError) return { message: `Its cap table can't be used. ${withoutCodes(e.message)}` };
+    if (e instanceof UnsupportedTermError) return { message: `Its cap table can't be used. ${where(withoutCodes(e.message))}` };
     if (e instanceof InputError) {
       // Anything the page can't show comes before the engine's other complaints, such as a missing exit date for dividends.
       try {
@@ -254,7 +385,7 @@ function openCapTable(file: Record<string, unknown>): Contents {
         if (!(shown instanceof NotShownYet)) throw shown;
         if (shown.known) return { message: shown.message };
       }
-      return { message: `Its cap table can't be used. ${withoutCodes(e.message)}` };
+      return { message: `Its cap table can't be used. ${where(withoutCodes(e.message))}` };
     }
     throw e;
   }
@@ -275,15 +406,24 @@ function openRounds(file: Record<string, unknown>): Contents {
   }
   const rounds: Rounds = { holders: holders as Rounds["holders"], events: events as Rounds["events"], after };
   if (file.exit_date != null && typeof file.exit_date !== "string") return { message: "Its sale date isn't readable: it should be a date, like 2026-06-30." };
-  const built = fromRounds(rounds, file.range, { exit_date: file.exit_date, carve_out: file.carve_out, payment_schedules: file.payment_schedules });
-  if (!built.ok) return { message: built.error instanceof NotShownYet ? built.message : `Its rounds can't be built. ${built.message}` };
+  return openBuilt(rounds, file.range, { exit_date: file.exit_date, carve_out: file.carve_out, payment_schedules: file.payment_schedules }, "rounds");
+}
+
+/**
+ * Events built by the engine, as the page shows them, the payouts on the table after `rounds.after`. `what` names them
+ * in a refusal: version 7's rounds, or version 8's record or trial rounds; the sale's terms are at `file`'s top until
+ * version 8.
+ */
+function openBuilt(rounds: Rounds, range: unknown, terms: ExitTerms, what: string): Contents {
+  const built = fromRounds(rounds, range, terms);
+  if (!built.ok) return { message: built.error instanceof NotShownYet ? built.message : `Its ${what} can't be built. ${built.message}` };
   try {
-    return { read: readExit(buildExit(built.draft).json, undefined, "file"), draft: built.draft, rounds };
+    return { read: readExit(buildExit(built.draft).json, undefined, what === "rounds" ? "file" : "file.modeling"), draft: built.draft, rounds };
   } catch (e) {
     // The rounds are fine; what's left is the range or one of the sale's terms.
     if (e instanceof InputError || e instanceof UnsupportedTermError) {
-      const what = /exit_date/.test(e.path) ? "sale date" : /carve_out/.test(e.path) ? "carve-out" : /payment_schedules/.test(e.path) ? "payment schedule" : "range";
-      return { message: `Its ${what} can't be used. ${withoutCodes(e.message)}` };
+      const term = /exit_date/.test(e.path) ? "sale date" : /carve_out/.test(e.path) ? "carve-out" : /payment_schedules/.test(e.path) ? "payment schedule" : "range";
+      return { message: `Its ${term} can't be used. ${withoutCodes(e.message)}` };
     }
     throw e;
   }

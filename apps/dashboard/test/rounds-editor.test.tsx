@@ -4,6 +4,9 @@
 // pay-to-play, and what a save keeps; and since M5k, SAFEs and notes still
 // outstanding, from the events as typed. Since 03i, SAFEs and notes in a round
 // that triggers anti-dilution: each piece's line, and the settings that apply.
+// Since 11j1a a company's events are its record, which adds no round (Jordan's
+// answer 4 to 11j0): a new round is a trial round, Modeling's, under "Trial
+// rounds", and the record's select is where Modeling starts.
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -29,6 +32,8 @@ const ownText = (li: Element) => [...li.childNodes].filter((n) => n.nodeType ===
 const lines = (title: RegExp) => [...card(title).querySelectorAll(".rounds__lines li")].map(ownText);
 const group = (title: RegExp, name: RegExp) => within(card(title)).getByRole("group", { name });
 const edit = (title: string) => click(`Edit ${title}`);
+/** Shows the record's events or the trial rounds on the Rounds tab (11j1a). */
+const show = (part: "The record" | RegExp) => fireEvent.click(within(panel()).getByRole("button", { name: part }));
 /** Adds an event of this type at the end of the list. */
 const addEvent = (label: string) => {
   const select = within(panel()).getByLabelText("Type of event");
@@ -275,7 +280,8 @@ describe("adding, moving and removing events (M4k)", () => {
     expect(within(pool).getByText((_, el) => el?.textContent === "Not built yet: the engine builds it once this event's problem is fixed.")).toBeTruthy();
     type(within(pool).getByLabelText("Percent of the fully diluted shares after it"), "10");
     expect(within(pool).queryByRole("alert")).toBeNull();
-    for (const label of ["Shares issued", "Shares issued for a percentage of the company", "Options granted", "SAFEs", "Convertible notes", "A priced round"]) addEvent(label);
+    // A priced round isn't among them: it's tried in Modeling (11j1a).
+    for (const label of ["Shares issued", "Shares issued for a percentage of the company", "Options granted", "SAFEs", "Convertible notes"]) addEvent(label);
     expect(titles()).toEqual([
       "1. Common Stock issued",
       "2. Option pool created",
@@ -284,7 +290,6 @@ describe("adding, moving and removing events (M4k)", () => {
       "5. Options granted",
       "6. A SAFE",
       "7. A convertible note",
-      "8. Series A Preferred, a priced round",
     ]);
   });
 
@@ -292,7 +297,8 @@ describe("adding, moving and removing events (M4k)", () => {
     render(<App />);
     fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch-rounds" } });
     openTab("Rounds");
-    addEvent("A priced round");
+    show(/^Trial rounds/);
+    click("Add a round");
     const round = card(/Series A Preferred, a priced round/);
     const invalid = () => within(round).queryAllByRole("textbox").filter((el) => el.getAttribute("aria-invalid") === "true").map((el) => (el as HTMLInputElement).labels?.[0]?.textContent);
     // The pre-money valuation and the investment are needed; the pool target, blank for no top-up, isn't.
@@ -313,7 +319,7 @@ describe("adding, moving and removing events (M4k)", () => {
     // Now last, it can't move later: the keyboard is left on "Move earlier".
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move Options granted earlier" })), { timeout: ANALYSIS_TIMEOUT });
     // The payouts followed the last event, now the grants.
-    const after = within(panel()).getByLabelText("The payouts use the cap table after") as HTMLSelectElement;
+    const after = within(panel()).getByLabelText("Modeling starts after") as HTMLSelectElement;
     expect(within(after).getByRole("option", { selected: true }).textContent).toBe("10. Options granted (the last event)");
     openTab("Payouts");
     expect(headline()).toBe(anaAfter((events) => [...events.slice(0, 8), events[9]!, events[8]!], "grants_a_to_b"));
@@ -351,9 +357,9 @@ describe("adding, moving and removing events (M4k)", () => {
   it("uses an earlier event's cap table when chosen, and keeps it when events are added", () => {
     render(<App />);
     openTab("Rounds");
-    const after = within(panel()).getByLabelText("The payouts use the cap table after") as HTMLSelectElement;
+    const after = within(panel()).getByLabelText("Modeling starts after") as HTMLSelectElement;
     fireEvent.change(after, { target: { value: "series_a" } });
-    expect(within(card(/Series A Preferred/)).getByText("The payouts use the cap table after this event.")).toBeTruthy();
+    expect(within(card(/Series A Preferred/)).getByText("Modeling starts after this event.")).toBeTruthy();
     openTab("Payouts");
     const atSeriesA = anaAfter((events) => events, "series_a");
     expect(headline()).toBe(atSeriesA);
@@ -369,12 +375,19 @@ describe("adding, moving and removing events (M4k)", () => {
 describe("SAFEs and notes in the rounds (M5k)", () => {
   const unbuilt = (title: RegExp) => card(title).querySelector(".rounds__unbuilt")?.textContent;
 
-  it("shows a round's SAFEs-and-notes section while an earlier note can't be built yet, and names the event each unbuilt one waits on", async () => {
-    render(<App />);
+  // 11j1a: the round is a trial round, and the note is tried before it, among the trial rounds.
+  const roundAfterNote = () => {
     fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch-rounds" } });
     openTab("Rounds");
+    show(/^Trial rounds/);
+    click("Add a round");
     addEvent("Convertible notes");
-    addEvent("A priced round");
+    click("Move A convertible note earlier");
+  };
+
+  it("shows a round's SAFEs-and-notes section while an earlier note can't be built yet, and names the event each unbuilt one waits on", async () => {
+    render(<App />);
+    roundAfterNote();
     // The note is blank, so the engine stops there; the round still offers to convert it, ticked to begin with.
     const round = card(/Series A Preferred, a priced round/);
     expect((within(round).getByLabelText("Converts the convertible notes still outstanding") as HTMLInputElement).checked).toBe(true);
@@ -388,10 +401,7 @@ describe("SAFEs and notes in the rounds (M5k)", () => {
 
   it("says on a note's event that it will be outstanding at the sale when no round converts it", () => {
     render(<App />);
-    fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch-rounds" } });
-    openTab("Rounds");
-    addEvent("Convertible notes");
-    addEvent("A priced round");
+    roundAfterNote();
     const atSale = () => card(/A convertible note/).querySelector(".rounds__at-sale")?.textContent ?? null;
     expect(atSale()).toBeNull();
     fireEvent.click(within(card(/Series A Preferred, a priced round/)).getByLabelText("Converts the convertible notes still outstanding"));
@@ -401,10 +411,11 @@ describe("SAFEs and notes in the rounds (M5k)", () => {
   it("says on Millrace's SAFEs that they'll be outstanding at a sale on a cap table from before the Seed, and pays them", async () => {
     render(<App />);
     openTab("Rounds");
-    fireEvent.change(within(panel()).getByLabelText("The payouts use the cap table after"), { target: { value: "option_pool" } });
+    // 11j1a: on the record, what's outstanding where Modeling starts; with no trial rounds, the payouts use that table.
+    fireEvent.change(within(panel()).getByLabelText("Modeling starts after"), { target: { value: "option_pool" } });
     expect([...card(/3\. SAFEs/).querySelectorAll(".rounds__at-sale")].map((p) => p.textContent)).toEqual([
-      "Priya Shah's SAFE converts in event 6, after the cap table the payouts use (event 4), so it will be outstanding at the sale.",
-      "Marcus Lee's SAFE converts in event 6, after the cap table the payouts use (event 4), so it will be outstanding at the sale.",
+      "Priya Shah's SAFE converts in event 6, after where Modeling starts (event 4), so it's outstanding there.",
+      "Marcus Lee's SAFE converts in event 6, after where Modeling starts (event 4), so it's outstanding there.",
     ]);
     openTab("Payouts");
     const payouts = document.getElementById("panel-payouts")!;
@@ -456,7 +467,7 @@ describe("warrants and dividends in the rounds (M5k2)", () => {
     expect((within(line).getByLabelText("It buys") as HTMLSelectElement).value).toBe("common");
     expect(within(panel()).queryAllByRole("alert")).toEqual([]);
     expect(lines(/Warrants issued/)).toEqual(["Lena Fischer: warrants for 500,000 common shares at $1.00 a share, not from the pool."]);
-    expect(within(warrants).getByText("The payouts use the cap table after this event.")).toBeTruthy();
+    expect(within(warrants).getByText("Modeling starts after this event.")).toBeTruthy();
     openTab("Payouts");
     const expected = anaAt((events) => [...events, { id: "warrants", date: null, type: "issue_warrants", warrants: [{ holder: "lena", shares: "500000", strike: "1", underlying: "common" }] }], "warrants");
     expect(headline()).toBe(expected);

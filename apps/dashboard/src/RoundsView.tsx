@@ -19,6 +19,13 @@
 // says what each SAFE and note it converts gets, and why (conversions.ts),
 // and removing the last round after a starting table takes the cap table back
 // to that one, with no rounds.
+//
+// Since 11j1a it shows one of two parts (notes/plan-2.0.md, "Changed before
+// 11j"). The record is what happened: a company's events, where a worked-out
+// round already there can be edited or removed but no new one added (Jordan's
+// answer 4 to 11j0), and the event Modeling starts after is chosen. The trial
+// rounds are Modeling's, on the record's cap table where it starts, and are
+// added with "Add a round"; nothing in them changes the record.
 
 import { useState } from "react";
 import { D } from "spillpoint";
@@ -32,6 +39,8 @@ import { EVENT_TYPES, addEvent, draftTitle, eventFieldId, moveEvent, outstanding
 import type { EventDraft, EventType, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 
 interface Props {
+  /** The record's events, or Modeling's trial rounds on it (11j1a). */
+  part: "record" | "trials";
   /** What each event did, as last built; null when the cap table was entered directly. */
   events: EventView[] | null;
   /** The holder you are, by id. */
@@ -58,6 +67,11 @@ interface Props {
    * outstanding on it in words ("its two SAFEs and its convertible note"), if any. Null when there are rounds.
    */
   direct: { imported: boolean; outstanding: string | null; many: boolean } | null;
+  /**
+   * Trial rounds on a record built from events: the part that shows the record, where their starting table is built
+   * and changed. Absent when the record is a cap table entered directly or imported, edited on the Cap table tab.
+   */
+  onRecord?: () => void;
 }
 
 /** "Add a round" on a cap table with no rounds, which the Payouts tab's line about its SAFEs and notes goes to. */
@@ -67,8 +81,28 @@ const count = (n: D) => halfUp(n, 0).toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g,
 const ZERO = new D(0);
 const ADD_TYPE = "rounds-add-type";
 
-export function RoundsView({ events, you, rounds, onRounds, problem, tables, editing, onEditing, onExitTerms, onCapTable, onAddRound, onBackToTable, direct }: Props) {
-  const [adding, setAdding] = useState<EventType>("priced_round");
+export function RoundsView(props: Props) {
+  const { part, events, you, rounds, onRounds, problem, tables, editing, onEditing, onExitTerms, onCapTable, onAddRound, onBackToTable, direct, onRecord } = props;
+  // Jordan's answer 4 to 11j0: a round is added in Modeling, never worked out into the record.
+  const types = part === "record" ? EVENT_TYPES.filter((t) => t.type !== "priced_round") : EVENT_TYPES;
+  const [adding, setAdding] = useState<EventType>(part === "record" ? "grant_options" : "priced_round");
+  if ((!events || !rounds) && onRecord) {
+    // 11j1a: no trial rounds yet on a record built from events.
+    return (
+      <section className="card" aria-labelledby="rounds-heading">
+        <h2 id="rounds-heading">Trial rounds</h2>
+        <p>
+          Try the company's next round on the record's cap table where Modeling starts. A trial round is Modeling's, never the record's: remove it, and the
+          payouts are the record's again.
+        </p>
+        {onAddRound && (
+          <button type="button" className="add" id={ADD_ROUND} onClick={onAddRound}>
+            Add a round
+          </button>
+        )}
+      </section>
+    );
+  }
   if (!events || !rounds) {
     // 11c2: a round added here is how a founder sees what the SAFEs and notes convert into, and removing it undoes it.
     const outstanding = direct?.outstanding ?? null;
@@ -127,6 +161,12 @@ export function RoundsView({ events, you, rounds, onRounds, problem, tables, edi
       .filter((c) => c.event === event.key)
       .map((c) => {
         const what = `${holderName(c.holder)}'s ${c.kind === "safe" ? "SAFE" : "convertible note"}`;
+        // 11j1a: the record says what's outstanding where Modeling starts; a trial round after it may convert it.
+        if (part === "record") {
+          return c.convertedBy === null
+            ? `${what} isn't converted by any later round in the record, so it's outstanding where Modeling starts.`
+            : `${what} converts in event ${number(c.convertedBy)}, after where Modeling starts (event ${saleIndex + 1}), so it's outstanding there.`;
+        }
         return c.convertedBy === null
           ? `${what} isn't converted by any later round, so it will be outstanding at the sale.`
           : `${what} converts in event ${number(c.convertedBy)}, after the cap table the payouts use (event ${saleIndex + 1}), so it will be outstanding at the sale.`;
@@ -152,28 +192,40 @@ export function RoundsView({ events, you, rounds, onRounds, problem, tables, edi
   };
   const remove = (event: EventDraft, n: number) => {
     const next = removeEvent(rounds, event.key);
-    // 11c2: the last event after a starting table takes the cap table back to that one, with no rounds (R31).
-    const back = next.start !== null && next.events.length === 1;
-    const what = back
-      ? "What it did goes, and you're back to the cap table the round started from, with no rounds."
-      : "What it did goes, and the events after it are built again without it.";
+    // 11c2: the last trial round after a starting table takes the cap table back to that one, with no rounds (R31). On
+    // the record, the starting table stays its one event (11j1a).
+    const back = part === "trials" && next.start !== null && next.events.length === 1;
+    const what = !back
+      ? "What it did goes, and the events after it are built again without it."
+      : onRecord
+        ? "What it did goes, and the payouts are the record's again."
+        : "What it did goes, and you're back to the cap table the round started from, with no rounds.";
     if (!window.confirm(`Remove event ${n}, ${draftTitle(event.json)}? ${what}`)) return;
     if (back) onBackToTable();
     else onRounds(next);
     setTimeout(() => document.getElementById(back ? ADD_ROUND : ADD_TYPE)?.focus(), 0);
   };
 
+  // The trial rounds after the table they start from.
+  const tried = rounds.events.length - 1;
   return (
     <div className="rounds">
       <section className="card" aria-labelledby="rounds-heading">
-        <h2 id="rounds-heading">How the cap table was built</h2>
-        <p>
-          {rounds.events.length === 1 ? "1 event" : `${rounds.events.length} events`}, in order. Open any event's cap table to see who held what after it,
-          or edit an event to change it.
-        </p>
+        <h2 id="rounds-heading">{part === "record" ? "How the cap table was built" : "Trial rounds"}</h2>
+        {part === "record" ? (
+          <p>
+            {rounds.events.length === 1 ? "1 event" : `${rounds.events.length} events`}, in order. Open any event's cap table to see who held what after it,
+            or edit an event to change it.
+          </p>
+        ) : (
+          <p>
+            {tried === 1 ? "1 event" : `${tried} events`} tried on the record's cap table, in order. They're Modeling's: nothing in them changes the record.
+            Open any event's cap table to see who held what after it, or edit an event to change it.
+          </p>
+        )}
         <div className="field">
           <label htmlFor="rounds-after" className="field__label">
-            The payouts use the cap table after
+            {part === "record" ? "Modeling starts after" : "The payouts use the cap table after"}
           </label>
           <select id="rounds-after" value={rounds.after} onChange={(e) => onRounds({ ...rounds, after: e.target.value })}>
             {rounds.events.map((e, i) => (
@@ -208,8 +260,9 @@ export function RoundsView({ events, you, rounds, onRounds, problem, tables, edi
           // The series this event made from its SAFEs and notes, as last built (R28): they rank with its new series.
           const series = String((event.json.series as { id?: string } | undefined)?.id ?? "");
           const made = (built.get(id)?.capTable.securities ?? []).map((s) => s.id).filter((s) => s !== series && !before?.capTable.securities.some((b) => b.id === s));
-          const title = draftTitle(event.json);
           const start = event.json.type === "start";
+          // 11j1a: trial rounds on a record built from events start from the record's own cap table.
+          const title = start && onRecord ? "The record's cap table" : draftTitle(event.json);
           const open = editing.has(event.key);
           const formId = `round-form-${event.key}`;
           const date = typeof event.json.date === "string" && event.json.date ? dateText(event.json.date) : null;
@@ -220,16 +273,18 @@ export function RoundsView({ events, you, rounds, onRounds, problem, tables, edi
                   <span className="rounds__number">{i + 1}.</span> {title}
                 </h3>
                 <span className="rounds__date">{date ?? "No date"}</span>
-                <button
-                  type="button"
-                  className="file-button rounds__edit"
-                  aria-label={`${open ? "Done" : "Edit"} ${title}`}
-                  aria-expanded={open}
-                  aria-controls={formId}
-                  onClick={() => toggle(event.key)}
-                >
-                  {open ? "Done" : "Edit"}
-                </button>
+                {!(start && onRecord) && (
+                  <button
+                    type="button"
+                    className="file-button rounds__edit"
+                    aria-label={`${open ? "Done" : "Edit"} ${title}`}
+                    aria-expanded={open}
+                    aria-controls={formId}
+                    onClick={() => toggle(event.key)}
+                  >
+                    {open ? "Done" : "Edit"}
+                  </button>
+                )}
               </div>
               {problem?.event === event.key && (
                 <p className="rounds__problem" role="alert" id={`round-problem-${event.key}`} tabIndex={-1}>
@@ -244,7 +299,16 @@ export function RoundsView({ events, you, rounds, onRounds, problem, tables, edi
                   )}
                 </p>
               )}
-              {start && (
+              {start && onRecord && (
+                <p className="rounds__start">
+                  The cap table the record's events build, where Modeling starts. To change it, change{" "}
+                  <button type="button" className="link-button" onClick={onRecord}>
+                    the record
+                  </button>
+                  .
+                </p>
+              )}
+              {start && !onRecord && (
                 <p className="rounds__start">
                   Its cap table is edited on the{" "}
                   <button type="button" className="link-button" onClick={() => onCapTable()}>
@@ -283,7 +347,7 @@ export function RoundsView({ events, you, rounds, onRounds, problem, tables, edi
                   </div>
                 </div>
               )}
-              {id === rounds.after && <p className="tag rounds__used">The payouts use the cap table after this event.</p>}
+              {id === rounds.after && <p className="tag rounds__used">{part === "record" ? "Modeling starts after this event." : "The payouts use the cap table after this event."}</p>}
               {view ? (
                 <Built view={view} previous={previous ? views.get(idOf(previous)) : undefined} you={start ? null : you} atSale={atSaleLines(event)} />
               ) : (
@@ -304,7 +368,7 @@ export function RoundsView({ events, you, rounds, onRounds, problem, tables, edi
               Type of event
             </label>
             <select id={ADD_TYPE} value={adding} onChange={(e) => setAdding(e.target.value as EventType)}>
-              {EVENT_TYPES.map((t) => (
+              {types.map((t) => (
                 <option key={t.type} value={t.type}>
                   {t.label}
                 </option>
@@ -315,9 +379,12 @@ export function RoundsView({ events, you, rounds, onRounds, problem, tables, edi
             Add it at the end
           </button>
         </div>
-        <p className="field__hint">It opens for you to fill in. Move it earlier from its own card.</p>
+        <p className="field__hint">
+          It opens for you to fill in. Move it earlier from its own card.
+          {part === "record" && " A round is tried in Modeling: add one under Trial rounds."}
+        </p>
       </section>
-      <RoundsHolders draft={rounds} onDraft={onRounds} problem={problem} />
+      <RoundsHolders draft={rounds} onDraft={onRounds} problem={problem} fromRecord={onRecord !== undefined} />
     </div>
   );
 }

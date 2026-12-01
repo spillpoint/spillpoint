@@ -2,20 +2,22 @@
 // table to the cent, and that a file that can't be read says why. Millrace is
 // built from its rounds, so its file keeps the rounds (version 2, M4i). Since
 // version 3 (M5k) a file can carry the sale's date, and a cap table can have
-// SAFEs and notes still outstanding.
+// SAFEs and notes still outstanding. Since version 8 (11j1a) a file keeps the
+// record and the modeling apart; a file of version 7 or before is written by
+// the tests' own `version7Text`, and opens as it always has.
 
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
 import examples from "virtual:examples";
-import { D, findBreakpoints, prepare, readExit, readInputs, solve } from "spillpoint";
+import { D, buildCapTables, findBreakpoints, prepare, readExit, readInputs, solve } from "spillpoint";
 import type { CapTable } from "spillpoint";
 import { describe, expect, it } from "vitest";
 
 import { buildExit, setPrice } from "../src/draft.ts";
-import { fileName, fileText, readFile } from "../src/file.ts";
+import { VERSION, fileName, fileText, readFile } from "../src/file.ts";
 import { exampleContents } from "../src/rounds.ts";
-import { exitOf, lockedMillraceExit, payoutsAtBreakpoints } from "./payouts.ts";
+import { exitOf, lockedMillraceExit, payoutsAtBreakpoints, version7Text } from "./payouts.ts";
 
 const millrace = examples[0]!;
 const contents = exampleContents(millrace);
@@ -47,7 +49,8 @@ describe("saving and opening again", () => {
 
   it("saves the exact value of a field nobody edited, and what was typed in one that was", () => {
     const seriesA = millraceTable.securities.find((s) => s.name === "Series A Preferred")!;
-    const securityA = (text: string) => (JSON.parse(text).cap_table.securities as Record<string, string>[]).find((s) => s.id === "series_a")!;
+    // Version 8: a cap table entered directly is the record's one event, the table the company starts from.
+    const securityA = (text: string) => (JSON.parse(text).events[0].cap_table.securities as Record<string, string>[]).find((s) => s.id === "series_a")!;
     // On screen these show as 2.075472 and 1.824752; the file keeps the engine's prices, the case's fractions to 40 digits.
     const saved = securityA(fileText("Millrace", millraceTable));
     expect(closeTo(saved.original_issue_price, "3900000", "1879091")).toBe(true);
@@ -56,31 +59,37 @@ describe("saving and opening again", () => {
     expect(securityA(fileText("Millrace", typed))).toMatchObject({ original_issue_price: "2.075472", conversion_price: saved.conversion_price });
   });
 
-  it("writes the agreed format: version 7, a name, the rounds or the cap table, the range, the sale's date if given, and the view if there is one", () => {
+  it("writes the agreed format: version 8, a name, the record, the modeling with the sale's terms, and the view if there is one (11j1a)", () => {
+    expect(VERSION).toBe(8);
+    // The record: Millrace's holders and events, as the example has them. Modeling starts after its last event, with no trial rounds.
     const built = JSON.parse(fileText("  Millrace Robotics (fictional) ", millraceTable, undefined, millraceRounds));
-    expect(Object.keys(built)).toEqual(["format", "version", "name", "holders", "events", "cap_table_after_event", "range"]);
-    expect(built).toMatchObject({ format: "spillpoint", version: 7, name: "Millrace Robotics (fictional)", cap_table_after_event: "series_b", range: ["0", "300000000"] });
+    expect(Object.keys(built)).toEqual(["format", "version", "name", "holders", "events", "modeling"]);
+    expect(built).toMatchObject({ format: "spillpoint", version: 8, name: "Millrace Robotics (fictional)" });
+    expect([built.holders, built.events]).toEqual([millrace.company!.holders, millrace.company!.events]);
+    expect(built.modeling).toEqual({ from: { after_event: "series_b" }, holders: [], rounds: [], range: ["0", "300000000"] });
+    // A cap table entered directly is the record's one event, the table the company starts from (C17): undated, with
+    // no issue order, its holders the record's. The sale's date is Modeling's.
     const dated = JSON.parse(fileText("Millrace", { ...millraceTable, exitDate: "2026-06-30" }, { exitValue: "39424995.32", you: "cobalt" }));
-    expect(Object.keys(dated)).toEqual(["format", "version", "name", "cap_table", "range", "exit_date", "view"]);
-    expect(dated.exit_date).toBe("2026-06-30");
-    expect(built.events).toEqual(millrace.company!.events);
-    const entered = JSON.parse(fileText("Millrace", millraceTable));
-    expect(Object.keys(entered)).toEqual(["format", "version", "name", "cap_table", "range"]);
-    const viewed = JSON.parse(fileText("Millrace", millraceTable, { exitValue: "39424995.32", you: "cobalt" }, millraceRounds));
-    expect(Object.keys(viewed)).toEqual(["format", "version", "name", "holders", "events", "cap_table_after_event", "range", "view"]);
-    expect(viewed.view).toEqual({ exit_value: "39424995.32", you: "cobalt" });
+    expect(Object.keys(dated)).toEqual(["format", "version", "name", "holders", "events", "modeling", "view"]);
+    expect(dated.events.map((e: Record<string, unknown>) => Object.keys(e))).toEqual([["id", "date", "type", "cap_table"]]);
+    expect(dated.events[0]).toMatchObject({ id: "start", date: null, type: "start", cap_table: buildExit(millraceTable).json.cap_table });
+    expect(dated.holders).toEqual(buildExit(millraceTable).json.cap_table.holders);
+    expect(dated.modeling).toEqual({ from: { after_event: "start" }, holders: [], rounds: [], range: ["0", "300000000"], exit_date: "2026-06-30" });
+    expect(dated.view).toEqual({ exit_value: "39424995.32", you: "cobalt" });
+    // The record is engine input as it stands, a company's events (C13).
+    expect(buildCapTables({ holders: dated.holders, events: dated.events })).toHaveLength(1);
   });
 
   it("reads the view back exactly, and opens a file without one with none", () => {
     const view = { exitValue: "39424995.32", you: "cobalt" };
-    const opened = readFile(fileText("Millrace", millraceTable, view, millraceRounds));
+    const opened = readFile(version7Text("Millrace", millraceTable, view, millraceRounds));
     expect(opened.ok && opened.view).toEqual(view);
-    const plain = readFile(fileText("Millrace", millraceTable, undefined, millraceRounds));
+    const plain = readFile(version7Text("Millrace", millraceTable, undefined, millraceRounds));
     expect(plain.ok && plain.view).toBeNull();
   });
 
   it("opens a version 2 file, saved before the sale's date, as it was", () => {
-    const v2 = { ...JSON.parse(fileText("Millrace", millraceTable, undefined, millraceRounds)), version: 2 };
+    const v2 = { ...JSON.parse(version7Text("Millrace", millraceTable, undefined, millraceRounds)), version: 2 };
     const opened = readFile(JSON.stringify(v2));
     if (!opened.ok) throw new Error(opened.message);
     expect(opened.rounds).toEqual(millraceRounds);
@@ -90,27 +99,40 @@ describe("saving and opening again", () => {
 
   it("opens a version 5 file, saved before starting tables, as it was: its rounds, and a cap table entered directly (05b3)", () => {
     for (const rounds of [millraceRounds, null]) {
-      const v5 = { ...JSON.parse(fileText("Millrace", millraceTable, undefined, rounds)), version: 5 };
+      const v5 = { ...JSON.parse(version7Text("Millrace", millraceTable, undefined, rounds)), version: 5 };
       const opened = readFile(JSON.stringify(v5));
       if (!opened.ok) throw new Error(opened.message);
       expect(opened.rounds).toEqual(rounds);
       expect(payoutsAtBreakpoints(buildExit(opened.draft).json)).toEqual(payoutsAtBreakpoints(lockedMillraceExit()));
-      // Saved again, it's version 7, otherwise the same.
-      expect(JSON.parse(fileText(opened.name, opened.draft, undefined, opened.rounds))).toEqual({ ...v5, version: 7 });
+      // Saved again, it's version 8: what the page writes for the same rounds or cap table.
+      expect(fileText(opened.name, opened.draft, undefined, opened.rounds, opened.origin, opened.trials)).toBe(fileText("Millrace", millraceTable, undefined, rounds));
     }
   });
 
-  it("keeps an import's date and issue order beside a cap table entered directly, only when given (05b3b)", () => {
+  it("opens a version 7 file's import date and issue order, kept beside a cap table entered directly (05b3b)", () => {
     const origin = { date: "2025-12-31", issueOrder: ["seed", "series_a", "series_b"] };
-    const saved = JSON.parse(fileText("Millrace", millraceTable, undefined, null, origin));
+    const saved = JSON.parse(version7Text("Millrace", millraceTable, undefined, null, origin));
     expect(Object.keys(saved)).toEqual(["format", "version", "name", "cap_table", "as_of", "issue_order", "range"]);
     const opened = readFile(JSON.stringify(saved));
     expect(opened.ok && opened.origin).toEqual(origin);
+  });
+
+  it("keeps an import's date and issue order in the record's starting table, only when given (version 8, C17)", () => {
+    // Millrace's table holds a fourth series, its Seed's from SAFEs, counted as issued before the three given (R31).
+    const origin = { date: "2025-12-31", issueOrder: ["seed", "series_a", "series_b"] };
+    const order = ["seed_safes", "seed", "series_a", "series_b"];
+    const saved = JSON.parse(fileText("Millrace", millraceTable, undefined, null, origin));
+    expect(saved.events[0]).toMatchObject({ id: "start", date: "2025-12-31", type: "start", issue_order: order });
+    const opened = readFile(JSON.stringify(saved));
+    if (!opened.ok) throw new Error(opened.message);
+    expect(opened.origin).toEqual({ date: "2025-12-31", issueOrder: order });
+    expect(fileText(opened.name, opened.draft, undefined, opened.rounds, opened.origin, opened.trials)).toBe(`${JSON.stringify(saved, null, 2)}\n`);
     // Only the date, or nothing: each is written only when present.
-    expect(Object.keys(JSON.parse(fileText("Millrace", millraceTable, undefined, null, { date: "2025-12-31", issueOrder: null })))).toContain("as_of");
-    expect(Object.keys(JSON.parse(fileText("Millrace", millraceTable)))).not.toContain("as_of");
-    // With rounds, they're in the first event, never beside it.
-    expect(Object.keys(JSON.parse(fileText("Millrace", millraceTable, undefined, millraceRounds, origin)))).not.toContain("issue_order");
+    const dateOnly = JSON.parse(fileText("Millrace", millraceTable, undefined, null, { date: "2025-12-31", issueOrder: null })).events[0];
+    expect([dateOnly.date, "issue_order" in dateOnly]).toEqual(["2025-12-31", false]);
+    expect(JSON.parse(fileText("Millrace", millraceTable)).events[0].date).toBeNull();
+    // A company's events are the record, not the import's table.
+    expect(JSON.parse(fileText("Millrace", millraceTable, undefined, millraceRounds, origin)).events).toEqual(millraceRounds.events);
   });
 
   it("refuses an import's date or issue order it can't read, or beside rounds (05b3b)", () => {
@@ -118,15 +140,15 @@ describe("saving and opening again", () => {
       const opened = readFile(JSON.stringify(file));
       return opened.ok ? null : opened.message;
     };
-    const table = JSON.parse(fileText("Millrace", millraceTable));
+    const table = JSON.parse(version7Text("Millrace", millraceTable));
     expect(refusal({ ...table, as_of: "Dec 31" })).toBe("Its import's date isn't readable: it should be a date, like 2025-12-31.");
     expect(refusal({ ...table, issue_order: "seed" })).toBe("Its issue order isn't readable: it should be a list of its series', SAFEs' and notes' ids.");
-    const rounds = JSON.parse(fileText("Millrace", millraceTable, undefined, millraceRounds));
+    const rounds = JSON.parse(version7Text("Millrace", millraceTable, undefined, millraceRounds));
     expect(refusal({ ...rounds, as_of: "2025-12-31" })).toBe("Its rounds keep the import's date and issue order in their first event, so they can't be beside them too.");
   });
 
   it("opens a version 1 file, saved before rounds, as it was", () => {
-    const v1 = { ...JSON.parse(fileText("Millrace", millraceTable)), version: 1 };
+    const v1 = { ...JSON.parse(version7Text("Millrace", millraceTable)), version: 1 };
     const opened = readFile(JSON.stringify(v1));
     if (!opened.ok) throw new Error(opened.message);
     expect(opened.rounds).toBeNull();
@@ -140,9 +162,109 @@ describe("saving and opening again", () => {
   });
 });
 
+describe("version 8: the record and the modeling apart (11j1a)", () => {
+  const millraceFile = () => JSON.parse(fileText("Millrace", millraceTable, undefined, millraceRounds));
+  const tableFile = () => JSON.parse(fileText("Millrace", millraceTable));
+  const refusal = (file: unknown) => {
+    const opened = readFile(JSON.stringify(file));
+    return opened.ok ? null : opened.message;
+  };
+
+  it.each([1, 2, 3, 4, 5, 6, 7])("opens a version %i file paying out as before, saves it as version 8, and opens that to the same", (version) => {
+    // Version 1 had no rounds: only a cap table entered directly.
+    for (const rounds of version === 1 ? [null] : [millraceRounds, null]) {
+      const old = readFile(JSON.stringify({ ...JSON.parse(version7Text("Millrace", millraceTable, undefined, rounds)), version }));
+      if (!old.ok) throw new Error(old.message);
+      expect(payoutsAtBreakpoints(buildExit(old.draft).json)).toEqual(payoutsAtBreakpoints(lockedMillraceExit()));
+      const saved = fileText(old.name, old.draft, undefined, old.rounds, old.origin, old.trials);
+      // A company's events are the record as the file had them, byte for byte.
+      if (rounds) expect(JSON.stringify(JSON.parse(saved).events)).toBe(JSON.stringify(rounds.events));
+      const reopened = readFile(saved);
+      if (!reopened.ok) throw new Error(reopened.message);
+      expect(payoutsAtBreakpoints(buildExit(reopened.draft).json)).toEqual(payoutsAtBreakpoints(lockedMillraceExit()));
+      expect(fileText(reopened.name, reopened.draft, undefined, reopened.rounds, reopened.origin, reopened.trials)).toBe(saved);
+    }
+  });
+
+  it("opens Millrace's rounds with the payouts on an earlier event's table, starting Modeling there", () => {
+    const old = readFile(JSON.stringify({ ...JSON.parse(version7Text("Millrace", millraceTable, undefined, millraceRounds)), cap_table_after_event: "series_a" }));
+    if (!old.ok) throw new Error(old.message);
+    const saved = JSON.parse(fileText(old.name, old.draft, undefined, old.rounds, old.origin, old.trials));
+    expect(saved.modeling.from).toEqual({ after_event: "series_a" });
+    expect(saved.events).toEqual(millraceRounds.events);
+  });
+
+  it("keeps a round an earlier file worked out on an import in the record, with the payouts it used (Jordan's answer 3 to 11j0)", () => {
+    // A version 7 file saved after "Add a round" on a cap table entered directly: the table, then the round.
+    const start = { id: "start", date: "2025-12-31", type: "start", cap_table: buildExit(millraceTable).json.cap_table };
+    const round = {
+      id: "series_c", date: "2026-06-30", type: "priced_round",
+      series: { id: "series_c", name: "Series C Preferred", kind: "preferred", preference_multiple: "1", participation: "non_participating", cap_multiple: null, anti_dilution: "broad_based" },
+      pre_money: "100000000", investments: [{ holder: "cobalt", amount: "20000000" }], seniority: [["series_c", "series_b"], ["series_a"], ["seed", "seed_safes"]],
+    };
+    const v7 = { format: "spillpoint", version: 7, name: "Millrace", holders: millraceRounds.holders, events: [start, round], cap_table_after_event: "series_c", range: ["0", "300000000"] };
+    const old = readFile(JSON.stringify(v7));
+    if (!old.ok) throw new Error(old.message);
+    expect([old.rounds?.events.map((e) => e.id), old.trials]).toEqual([["start", "series_c"], null]);
+    const saved = JSON.parse(fileText(old.name, old.draft, undefined, old.rounds, old.origin, old.trials));
+    expect([saved.events, saved.modeling.from, saved.modeling.rounds]).toEqual([v7.events, { after_event: "series_c" }, []]);
+    expect(payoutsAtBreakpoints(exitOf(JSON.stringify(saved)))).toEqual(payoutsAtBreakpoints(buildExit(old.draft).json));
+  });
+
+  it("refuses modeling it can't read, or one it can't start yet", () => {
+    const { modeling, ...noModeling } = millraceFile();
+    expect(refusal(noModeling)).toBe("It needs its modeling: where it starts, and the sale's terms.");
+    expect(refusal({ ...millraceFile(), modeling: { ...modeling, exit_value: "1" } })).toBe("Its modeling has a field spillpoint doesn't read: exit_value.");
+    // Modeling as of a date comes with the cap table as of a date (11l).
+    expect(refusal({ ...millraceFile(), modeling: { ...modeling, from: { as_of: "2026-12-01" } } })).toBe(
+      "Its modeling starts as of a date, which this page can't do yet: it starts after one of the record's events.",
+    );
+    expect(refusal({ ...millraceFile(), modeling: { ...modeling, from: "series_b" } })).toBe('Its modeling needs where it starts: {"after_event": "<an event\'s id>"}.');
+    expect(refusal({ ...millraceFile(), modeling: { ...modeling, from: { after_event: "series_c" } } })).toBe(
+      "Its record can't be built. exit.cap_table_after_event: no event series_c in inputs.events",
+    );
+    expect(refusal({ ...tableFile(), modeling: { ...tableFile().modeling, from: { after_event: "founding" } } })).toBe("Its modeling starts after founding, which isn't one of the record's events.");
+    expect(refusal({ ...millraceFile(), modeling: { ...modeling, rounds: {} } })).toBe("Its trial rounds need to be lists: the holders only they name, and their events.");
+  });
+
+  it("names where a problem is: the record's starting table, the sale's terms in the modeling, or the trial rounds", () => {
+    const table = tableFile();
+    table.events[0].cap_table.securities.find((s: { id: string }) => s.id === "series_a").cap_multiple = "1";
+    expect(refusal(table)).toBe(
+      "Its cap table can't be used. file.events[0].cap_table.securities[5].cap_multiple: the cap (1x) is below the preference (1.25x); a cap counts the preference, so it can't be lower",
+    );
+    const dated = tableFile();
+    dated.events[0].cap_table.unconverted_notes = [{ id: "note_z", holder: "ana", principal: "100000", interest_rate: "0.06", issue_date: "2023-01-01", valuation_cap: "8000000", repayment_multiple: "2" }];
+    expect(refusal(dated)).toBe("Its cap table can't be used. file.modeling.exit_date: note_z accrues interest, so the exit needs an exit_date");
+    const record = millraceFile();
+    record.events[5].investments[0].amount = "a lot";
+    expect(refusal(record)).toBe(`Its record can't be built. inputs.events[5].investments[0].amount: "a lot" is not an exact number (an integer, a decimal, or "a/b")`);
+    const tried = millraceFile();
+    tried.modeling.rounds = [{ id: "series_c", date: "2026-06-30", type: "priced_round", series: { id: "series_c", name: "Series C Preferred", kind: "preferred" }, pre_money: "x", investments: [] }];
+    expect(refusal(tried)).toMatch(/^Its trial rounds can't be built\. inputs\.events\[1\]\./);
+  });
+
+  it("opens trial rounds on Millrace's record, their own holders apart, paying out on the table after them", () => {
+    const file = millraceFile();
+    file.modeling.holders = [{ id: "fund_z", name: "Fund Z" }];
+    file.modeling.rounds = [
+      {
+        id: "series_c", date: "2026-06-30", type: "priced_round",
+        series: { id: "series_c", name: "Series C Preferred", kind: "preferred", preference_multiple: "1", participation: "non_participating", cap_multiple: null, anti_dilution: "broad_based" },
+        pre_money: "100000000", investments: [{ holder: "fund_z", amount: "20000000" }], seniority: [["series_c", "series_b"], ["series_a"], ["seed", "seed_safes"]],
+      },
+    ];
+    const opened = readFile(JSON.stringify(file));
+    if (!opened.ok) throw new Error(opened.message);
+    expect([opened.rounds?.events, opened.trials?.events.map((e) => e.id)]).toEqual([millraceRounds.events, ["start", "series_c"]]);
+    expect(opened.draft.holders.map((h) => h.name)).toContain("Fund Z");
+    expect(fileText(opened.name, opened.draft, undefined, opened.rounds, opened.origin, opened.trials)).toBe(`${JSON.stringify(file, null, 2)}\n`);
+  });
+});
+
 describe("a file that can't be opened", () => {
-  const good = () => JSON.parse(fileText("Millrace", millraceTable));
-  const withRounds = () => JSON.parse(fileText("Millrace", millraceTable, undefined, millraceRounds));
+  const good = () => JSON.parse(version7Text("Millrace", millraceTable));
+  const withRounds = () => JSON.parse(version7Text("Millrace", millraceTable, undefined, millraceRounds));
   const refusal = (file: unknown) => {
     const opened = readFile(typeof file === "string" ? file : JSON.stringify(file));
     return opened.ok ? null : opened.message;
@@ -154,8 +276,8 @@ describe("a file that can't be opened", () => {
   });
 
   it("comes from a newer version, or has no version", () => {
-    expect(refusal({ ...good(), version: 8 })).toBe(
-      "It was saved by a newer version of spillpoint (file version 8); this page reads files up to version 7. Open it with the newer version.",
+    expect(refusal({ ...good(), version: 9 })).toBe(
+      "It was saved by a newer version of spillpoint (file version 9); this page reads files up to version 8. Open it with the newer version.",
     );
     const { version: _version, ...unversioned } = good();
     expect(refusal(unversioned)).toBe("Its version number is missing or unreadable, so it's not clear how to read it.");
@@ -329,7 +451,7 @@ describe("SAFEs and notes still outstanding at the sale (M5k)", () => {
   });
 
   it("opens rounds whose payouts use a cap table with SAFEs still outstanding, with the SAFEs", () => {
-    const file = { ...JSON.parse(fileText("Millrace", millraceTable, undefined, millraceRounds)), cap_table_after_event: "option_pool" };
+    const file = { ...JSON.parse(version7Text("Millrace", millraceTable, undefined, millraceRounds)), cap_table_after_event: "option_pool" };
     const opened = readFile(JSON.stringify(file));
     if (!opened.ok) throw new Error(opened.message);
     const name = (key: string) => opened.draft.holders.find((h) => h.key === key)?.name;
@@ -340,7 +462,7 @@ describe("SAFEs and notes still outstanding at the sale (M5k)", () => {
   });
 
   it("shows a loaded rate as a percentage, and gives the engine back the same number", () => {
-    const file = JSON.parse(fileText("Millrace", millraceTable));
+    const file = JSON.parse(version7Text("Millrace", millraceTable));
     file.cap_table.unconverted_safes = [{ id: "safe_z", holder: "ana", purchase_amount: "100000", post_money_cap: "50000000", discount: "1/3" }];
     const opened = readFile(JSON.stringify(file));
     if (!opened.ok) throw new Error(opened.message);
@@ -392,7 +514,7 @@ describe("management carve-outs (M5k3)", () => {
   });
 
   it("refuses a carve-out with a field nobody models, in the engine's words", () => {
-    const file = JSON.parse(fileText("Millrace", millraceTable));
+    const file = JSON.parse(version7Text("Millrace", millraceTable));
     file.cap_table.carve_out = { timing: "before_preferences", tiers: [{ from: "0", to: null, percent: "5" }], allocation: [{ holder: "ana", percent: "100" }], vesting: "4 years" };
     const opened = readFile(JSON.stringify(file));
     expect(opened.ok ? null : opened.message).toBe("Its cap table can't be used. file.cap_table.carve_out.vesting: unknown field; the engine reads only timing, tiers, allocation");
@@ -411,52 +533,53 @@ describe("the sale's terms in a file (M5l)", () => {
   const carve_out = { timing: "before_preferences", tiers: [{ from: "0", to: null, percent: "5" }], allocation: [{ holder: "dev", percent: "100" }] };
 
   it("keeps a carve-out with the rounds' sale terms, and gives it to the engine as a term of the sale (C6, 0.3.0)", () => {
-    const file = { ...JSON.parse(fileText("Millrace", millraceTable, undefined, millraceRounds)), carve_out };
+    const file = { ...JSON.parse(version7Text("Millrace", millraceTable, undefined, millraceRounds)), carve_out };
     const opened = readFile(JSON.stringify(file));
     if (!opened.ok) throw new Error(opened.message);
     const json = buildExit(opened.draft).json;
     expect([json.carve_out, json.cap_table.carve_out]).toEqual([carve_out, undefined]);
-    expect(JSON.parse(fileText(opened.name, opened.draft, undefined, opened.rounds)).carve_out).toEqual(carve_out);
+    expect(JSON.parse(fileText(opened.name, opened.draft, undefined, opened.rounds)).modeling.carve_out).toEqual(carve_out);
   });
 
   it("keeps a carve-out with the sale's terms for a cap table entered directly too (file version 5)", () => {
-    const file = { ...JSON.parse(fileText("Millrace", millraceTable)), carve_out };
+    const file = { ...JSON.parse(version7Text("Millrace", millraceTable)), carve_out };
     const opened = readFile(JSON.stringify(file));
     if (!opened.ok) throw new Error(opened.message);
+    // Version 8: a term of the sale, so Modeling's, never the record's.
     const saved = JSON.parse(fileText(opened.name, opened.draft));
-    expect(Object.keys(saved)).toEqual(["format", "version", "name", "cap_table", "range", "carve_out"]);
-    expect([saved.carve_out, saved.cap_table.carve_out]).toEqual([carve_out, undefined]);
+    expect(Object.keys(saved.modeling)).toEqual(["from", "holders", "rounds", "range", "carve_out"]);
+    expect([saved.modeling.carve_out, saved.events[0].cap_table.carve_out]).toEqual([carve_out, undefined]);
   });
 
   it("opens a version 4 file with its carve-out in its cap table, moved to the sale's terms (Jordan's answer 1)", () => {
-    const v4 = { ...JSON.parse(fileText("Millrace", millraceTable)), version: 4 };
+    const v4 = { ...JSON.parse(version7Text("Millrace", millraceTable)), version: 4 };
     v4.cap_table.carve_out = carve_out;
     const opened = readFile(JSON.stringify(v4));
     if (!opened.ok) throw new Error(opened.message);
     expect(opened.draft.carveOut!.tiers.map((t) => t.percent)).toEqual(["5"]);
     const saved = JSON.parse(fileText(opened.name, opened.draft));
-    expect([saved.version, saved.carve_out, saved.cap_table.carve_out]).toEqual([7, carve_out, undefined]);
+    expect([saved.version, saved.modeling.carve_out, saved.events[0].cap_table.carve_out]).toEqual([8, carve_out, undefined]);
     // A version 4 rounds file already kept its carve-out beside the rounds, and opens as it was.
-    const rounds = { ...JSON.parse(fileText("Millrace", millraceTable, undefined, millraceRounds)), version: 4, carve_out };
+    const rounds = { ...JSON.parse(version7Text("Millrace", millraceTable, undefined, millraceRounds)), version: 4, carve_out };
     const reopened = readFile(JSON.stringify(rounds));
-    expect(reopened.ok && JSON.parse(fileText(reopened.name, reopened.draft, undefined, reopened.rounds)).carve_out).toEqual(carve_out);
+    expect(reopened.ok && JSON.parse(fileText(reopened.name, reopened.draft, undefined, reopened.rounds)).modeling.carve_out).toEqual(carve_out);
   });
 
   it("refuses a carve-out in both the cap table and the sale's terms, in the engine's words: which governs would be a guess", () => {
-    const file = { ...JSON.parse(fileText("Millrace", millraceTable)), carve_out };
+    const file = { ...JSON.parse(version7Text("Millrace", millraceTable)), carve_out };
     file.cap_table.carve_out = carve_out;
     const opened = readFile(JSON.stringify(file));
     expect(opened.ok ? null : opened.message).toBe("Its cap table can't be used. file.carve_out: the carve-out is on both the cap table and the exit; give it once");
   });
 
   it("says which of the sale's terms a rounds file can't use", () => {
-    const file = { ...JSON.parse(fileText("Millrace", millraceTable, undefined, millraceRounds)), payment_schedules: [{ id: "s", payments: [] }] };
+    const file = { ...JSON.parse(version7Text("Millrace", millraceTable, undefined, millraceRounds)), payment_schedules: [{ id: "s", payments: [] }] };
     const opened = readFile(JSON.stringify(file));
     expect(opened.ok ? null : opened.message).toMatch(/^Its payment schedule can't be used\. file\.payment_schedules\[0\]\.payments: /);
   });
 
   it("opens a version 3 file, saved before payment schedules, as it was", () => {
-    const v3 = { ...JSON.parse(fileText("Millrace", millraceTable, undefined, millraceRounds)), version: 3 };
+    const v3 = { ...JSON.parse(version7Text("Millrace", millraceTable, undefined, millraceRounds)), version: 3 };
     const opened = readFile(JSON.stringify(v3));
     expect(opened.ok && opened.draft.schedules).toEqual([]);
   });

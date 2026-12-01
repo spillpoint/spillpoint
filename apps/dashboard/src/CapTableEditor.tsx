@@ -51,8 +51,12 @@ interface Props {
   error: DraftError | null;
   /** One line on what the current cap table pays, shown while it's valid. */
   summary: string;
-  /** Set when the cap table is built from rounds: how many events build it, how to drop them, and where they start. */
-  rounds: { events: number; onEditDirectly: () => void; start: StartTable | null } | null;
+  /**
+   * Set when the cap table is built from rounds: how many events build it, and how many trial rounds on them (11j1a),
+   * how to drop them, and where they start. A cap table entered directly or imported, with trial rounds on it, is
+   * edited here already, so it has no "Edit the cap table directly": a trial round is never written into it.
+   */
+  rounds: { events: number; trials: number; onEditDirectly: (() => void) | null; start: StartTable | null } | null;
   /** Starts the company's rounds on this cap table; null when it's built from rounds already. */
   onAddRound: (() => void) | null;
 }
@@ -82,20 +86,27 @@ export function CapTableEditor({ draft, onDraft, name, onName, error, summary, r
       {start && (
         <div className="notice editor__built" role="note">
           <p>{startNotice(rounds!.events - 1, start)}</p>
-          <button type="button" className="file-button" onClick={rounds!.onEditDirectly}>
-            Edit the cap table directly
-          </button>
+          {rounds!.onEditDirectly && (
+            <button type="button" className="file-button" onClick={rounds!.onEditDirectly}>
+              Edit the cap table directly
+            </button>
+          )}
         </div>
       )}
       {rounds && !start && (
         <div className="notice editor__built" role="note">
           <p>
-            <strong>This cap table is built from the {rounds.events} events on the Rounds tab, so it can't be edited here.</strong> You can still
-            rename it, set the sale's terms and change the range of exit values.
+            <strong>
+              This cap table is built from the {rounds.events} events on the Rounds tab
+              {rounds.trials > 0 ? `, and the ${rounds.trials === 1 ? "trial round" : `${rounds.trials} trial rounds`} on them` : ""}, so it can't be edited here.
+            </strong>{" "}
+            You can still rename it, set the sale's terms and change the range of exit values.
           </p>
-          <button type="button" className="file-button" onClick={rounds.onEditDirectly}>
-            Edit the cap table directly
-          </button>
+          {rounds.onEditDirectly && (
+            <button type="button" className="file-button" onClick={rounds.onEditDirectly}>
+              Edit the cap table directly
+            </button>
+          )}
         </div>
       )}
       <section className="card" aria-label="Name">

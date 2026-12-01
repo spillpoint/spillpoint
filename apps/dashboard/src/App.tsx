@@ -8,6 +8,12 @@
 // file (M3 plan, answers 2 and 4), or from a cap table export (M6, 06g), its
 // own way in at the top since 10l; it saves to a file, and nothing is kept
 // anywhere else.
+//
+// The record and Modeling are held apart (11j1a; notes/plan-2.0.md, "Changed
+// before 11j"). The record is what happened: the company's events, or a cap
+// table entered directly or imported. Modeling's trial rounds are a company of
+// their own on the record's cap table where Modeling starts, and nothing done
+// to them changes the record. The Rounds tab shows each apart.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
@@ -31,11 +37,13 @@ import { outstandingWords } from "./conversions.ts";
 import { useAnalysis } from "./analysis.ts";
 import { defaultHolder } from "./capTable.ts";
 import { changeAt, nodeAt, seriesNodes } from "./curves.ts";
-import { buildExit, carryExitTerms, checkBuilt, fieldId, scratchDraft } from "./draft.ts";
+import { NotShownYet, buildExit, carryExitTerms, checkBuilt, fieldId, scratchDraft } from "./draft.ts";
 import type { Built, Checked, Draft } from "./draft.ts";
 import { fileName, fileText, readFile } from "./file.ts";
 import { EXPORT_LINE } from "./firstVisit.ts";
 import { ImportReview } from "./ImportReview.tsx";
+import { ModelingStart } from "./ModelingStart.tsx";
+import { recordBase, trialsDraft } from "./modeling.ts";
 import type { ImportUse } from "./ImportReview.tsx";
 import { ocfSource, ocxSource } from "./importSources.ts";
 import type { ImportSource } from "./importSources.ts";
@@ -48,7 +56,7 @@ import { ShareSummary } from "./ShareSummary.tsx";
 import { shortDollars, withoutCodes } from "./format.ts";
 import { saleLimitText } from "./saleLimits.ts";
 import { dateText, eventViews, exampleContents, fromRounds } from "./rounds.ts";
-import type { Rounds } from "./rounds.ts";
+import type { FromRounds, Rounds } from "./rounds.ts";
 import { addEvent, blankRounds, buildRounds, draftFromRounds, draftTitle, eventFieldId, locate, otherBlanks, startingRounds, withStart } from "./roundsDraft.ts";
 import type { Origin, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 
@@ -69,8 +77,10 @@ interface Start {
   defaultExitValue: string;
   /** The holder it opens on, by id; otherwise the largest common holder. */
   you?: string;
-  /** The company's rounds, when the cap table is built from them (M4i). */
+  /** The record, when it's the company's events (M4i; 11j1a): its `after` is the event Modeling starts after. */
   rounds: Rounds | null;
+  /** Modeling's trial rounds on the record, as a file saved them (11j1a). */
+  trials?: Rounds | null;
   /** An import's date and issue order, kept for "Add a round". */
   origin?: Origin;
 }
@@ -106,24 +116,42 @@ function middleOf(range: [string, string]): string {
 /**
  * The cap table being worked on, from where it started, and where you're
  * looking at it: the holder you are and the exit value, which a save keeps.
- * A new one remounts the workspace.
+ * A new one remounts the workspace. The record and Modeling's trial rounds
+ * are held apart (11j1a).
  */
 interface Session {
   start: Start;
   n: number;
+  /**
+   * The cap table the payouts use, with the sale's terms: after the last trial round, or else the record's where
+   * Modeling starts, or the cap table entered directly.
+   */
   draft: Draft;
   name: string;
   /** The holder you are, by editor key; null for the largest common holder. */
   youKey: string | null;
   /** The exit value as chosen; it's kept inside the range when shown. */
   exitValue: D;
-  /** The rounds that build the cap table, as typed (M4j), until someone edits the table directly. */
-  rounds: RoundsDraft | null;
-  /** The last rounds the engine built: what the Rounds tab shows and a save keeps. */
-  roundsGood: Rounds | null;
-  /** The engine's objection to the rounds as typed, if it has one. */
-  roundsProblem: RoundsProblem | null;
-  /** The import's date and issue order, while the cap table is still the one it gave. */
+  /**
+   * The record as typed (M4j), when it's the company's events, until someone edits the table directly. Its `after` is
+   * the event Modeling starts after. Null when the record is a cap table entered directly or imported: `draft`'s, or
+   * the trial rounds' starting table.
+   */
+  record: RoundsDraft | null;
+  /** The last record the engine built: what the Rounds tab shows and a save keeps. */
+  recordGood: Rounds | null;
+  /** The engine's objection to the record as typed, if it has one. */
+  recordProblem: RoundsProblem | null;
+  /**
+   * Modeling's trial rounds as typed (11j1a), a company of their own: the record's cap table where Modeling starts,
+   * then the trial rounds. Null when there are none. Nothing in them is ever written into the record.
+   */
+  trials: RoundsDraft | null;
+  /** The last trial rounds the engine built. */
+  trialsGood: Rounds | null;
+  /** The engine's objection to the trial rounds as typed, if it has one. */
+  trialsProblem: RoundsProblem | null;
+  /** The import's date and issue order, while the record is still the cap table it gave. */
   origin: Origin | null;
   /** An event to open on the Rounds tab as the workspace starts, by key: the round an import was used to add. */
   opening: string | null;
@@ -135,24 +163,89 @@ function newSession(start: Start, n: number): Session {
   const checked = checkBuilt(built);
   const you = start.you ?? (checked.ok ? defaultHolder(checked.exit.capTable) : undefined);
   const youKey = [...built.holderIds].find(([, id]) => id === you)?.[0] ?? null;
-  const rounds = start.rounds ? draftFromRounds(start.rounds) : null;
   return {
-    start, n, draft: start.draft, name: start.name, youKey, exitValue: new D(start.defaultExitValue), rounds, roundsGood: start.rounds, roundsProblem: null,
+    start, n, draft: start.draft, name: start.name, youKey, exitValue: new D(start.defaultExitValue),
+    record: start.rounds ? draftFromRounds(start.rounds) : null, recordGood: start.rounds, recordProblem: null,
+    trials: start.trials ? draftFromRounds(start.trials) : null, trialsGood: start.trials ?? null, trialsProblem: null,
     origin: start.origin ?? null,
     opening: null,
   };
 }
 
+type Made = { ok: true; first: RoundsDraft; next: RoundsDraft; key: string } | { ok: false; message: string };
+
 /**
- * A company's rounds started on a cap table (R31): the table on its own, and with a new priced round after it, whose
- * key is given. Or why the table can't start them yet.
+ * "Add a round": trial rounds started on a cap table (R31), the table on its own and with a new priced round after it,
+ * whose key is given. Or why the table can't start them yet.
  */
-function roundsOn(table: Draft, origin: Origin | null): { ok: true; first: RoundsDraft; next: RoundsDraft; key: string } | { ok: false; message: string } {
-  const first = startingRounds(table, origin);
-  const result = fromRounds(buildRounds(first), table.range);
+function roundOn(first: RoundsDraft, range: Draft["range"]): Made {
+  const result = fromRounds(buildRounds(first), range);
   if (!result.ok) return { ok: false, message: result.message };
   const next = addEvent(first, "priced_round", result.tables.at(-1)!.capTable);
   return { ok: true, first, next, key: next.events.at(-1)!.key };
+}
+
+/**
+ * Modeling's trial rounds on a record built from events, starting from its cap table after the event Modeling starts
+ * after (11j1a): none yet, for "Add a round", or the ones there are, built again on a new table. Or why they can't be.
+ */
+function onRecord(record: Rounds, trials: RoundsDraft | null): { ok: true; trials: RoundsDraft } | { ok: false; message: string } {
+  const base = recordBase(record);
+  if ("problem" in base) return { ok: false, message: base.problem };
+  try {
+    return { ok: true, trials: trialsDraft(base, trials) };
+  } catch (e) {
+    if (e instanceof NotShownYet) return { ok: false, message: e.message };
+    throw e;
+  }
+}
+
+/** The engine's objection to rounds as typed, where it belongs. A blank field: the event's other blanks too, all at once. */
+function problemIn(next: RoundsDraft, rounds: Rounds, range: Draft["range"], result: Extract<FromRounds, { ok: false }>): RoundsProblem {
+  const path = (result.error as { path?: string }).path ?? "";
+  const problem = locate(next, path, result.message);
+  if (!problem.blank || !problem.event) return problem;
+  const ask = (r: Rounds) => {
+    const again = fromRounds(r, range);
+    return again.ok ? null : { path: (again.error as { path?: string }).path ?? "", message: again.message };
+  };
+  return { ...problem, blanks: otherBlanks(next, rounds, problem, path, ask) };
+}
+
+/** The payouts on a new cap table: the sale's terms and the range stay as typed (M5 plan, item 13), and you stay the same holder. */
+function paidOn(s: Session, table: Draft): Pick<Session, "draft" | "youKey"> {
+  const draft = { ...carryExitTerms(s.draft, table), range: s.draft.range };
+  const id = s.youKey !== null ? buildExit(s.draft).holderIds.get(s.youKey) : undefined;
+  const youKey = id ? ([...buildExit(draft).holderIds].find(([, v]) => v === id)?.[0] ?? null) : s.youKey;
+  return { draft, youKey };
+}
+
+/**
+ * An edit to the trial rounds: the engine builds them again. If it accepts them, the payouts use the cap table after
+ * the one chosen, the last unless someone picks another; if not, its message is kept to show, and the payouts stay on
+ * the last trial rounds it accepted.
+ */
+function withTrials(s: Session, next: RoundsDraft): Session {
+  const rounds = buildRounds(next);
+  const result = fromRounds(rounds, s.draft.range);
+  if (!result.ok) return { ...s, trials: next, trialsProblem: problemIn(next, rounds, s.draft.range, result) };
+  return { ...s, trials: next, trialsGood: rounds, trialsProblem: null, ...paidOn(s, result.draft) };
+}
+
+/**
+ * An edit to the record: the engine builds it again. Without trial rounds, the payouts use its cap table after the
+ * event Modeling starts after. With them, they start from that table, and are built again on it. The trial rounds
+ * never change the record; the record changes what they start from.
+ */
+function withRecord(s: Session, next: RoundsDraft): Session {
+  const rounds = buildRounds(next);
+  const result = fromRounds(rounds, s.draft.range);
+  if (!result.ok) return { ...s, record: next, recordProblem: problemIn(next, rounds, s.draft.range, result) };
+  const kept = { ...s, record: next, recordGood: rounds, recordProblem: null };
+  if (!s.trials) return { ...kept, ...paidOn(s, result.draft) };
+  const on = onRecord(rounds, s.trials);
+  if (!on.ok) return { ...kept, trialsProblem: { message: on.message, event: null, fields: [] } };
+  return withTrials(kept, on.trials);
 }
 
 /** The holder you are, by id in this cap table: the one chosen, or else whoever holds the most common stock. */
@@ -208,37 +301,16 @@ export function App() {
     setUnsaved(true);
     setFileStatus(null);
   };
-  const change = (patch: Partial<Pick<Session, "draft" | "name" | "rounds" | "roundsGood">>) => {
+  const change = (patch: Partial<Pick<Session, "draft" | "name">>) => {
     setSession((s) => ({ ...s, ...patch }));
     edit();
   };
-  /**
-   * An edit to the rounds: the engine builds them again. If it accepts them,
-   * the cap table they build replaces the old one, and you stay the same
-   * holder; if not, its message is kept to show, and the payouts stay on the
-   * last rounds it accepted.
-   */
-  const changeRounds = (next: RoundsDraft) => {
-    setSession((s) => {
-      const built = buildRounds(next);
-      const result = fromRounds(built, s.draft.range);
-      if (!result.ok) {
-        const path = (result.error as { path?: string }).path ?? "";
-        const problem = locate(next, path, result.message);
-        // A blank field: the event's other blanks too, all at once.
-        if (!problem.blank || !problem.event) return { ...s, rounds: next, roundsProblem: problem };
-        const ask = (r: typeof built) => {
-          const again = fromRounds(r, s.draft.range);
-          return again.ok ? null : { path: (again.error as { path?: string }).path ?? "", message: again.message };
-        };
-        return { ...s, rounds: next, roundsProblem: { ...problem, blanks: otherBlanks(next, built, problem, path, ask) } };
-      }
-      // The sale's terms stay as typed: its date, its carve-out and its payment schedules (M5 plan, item 13).
-      const draft = carryExitTerms(s.draft, result.draft);
-      const id = s.youKey !== null ? buildExit(s.draft).holderIds.get(s.youKey) : undefined;
-      const youKey = id ? ([...buildExit(draft).holderIds].find(([, v]) => v === id)?.[0] ?? null) : s.youKey;
-      return { ...s, rounds: next, roundsGood: built, roundsProblem: null, draft, youKey };
-    });
+  const changeRecord = (next: RoundsDraft) => {
+    setSession((s) => withRecord(s, next));
+    edit();
+  };
+  const changeTrials = (next: RoundsDraft) => {
+    setSession((s) => withTrials(s, next));
     edit();
   };
   const begin = (start: Start, status: FileStatus) => {
@@ -250,61 +322,84 @@ export function App() {
   };
   const okToLose = (what: string) => !unsaved || window.confirm(`${what}? Your unsaved changes to this cap table will be lost.`);
 
-  // The cap table after each event, for the Rounds tab, from the last rounds the engine built.
-  const rounds = session.rounds;
-  const good = session.roundsGood;
-  const tables = useMemo(() => (good ? buildCapTables({ holders: good.holders, events: good.events }) : null), [good]);
-  const events = useMemo(() => (good && tables ? eventViews(good, tables) : null), [good, tables]);
-  /** Asks first, and says what goes (M4 plan, answer 9): the rounds go, the cap table they built stays. */
+  // The cap table after each event, for the Rounds tab, from the last record and trial rounds the engine built.
+  const record = session.record;
+  const recordGood = session.recordGood;
+  const recordTables = useMemo(() => (recordGood ? buildCapTables({ holders: recordGood.holders, events: recordGood.events }) : null), [recordGood]);
+  const recordEvents = useMemo(() => (recordGood && recordTables ? eventViews(recordGood, recordTables) : null), [recordGood, recordTables]);
+  const trials = session.trials;
+  const trialsGood = session.trialsGood;
+  const trialsTables = useMemo(() => (trialsGood ? buildCapTables({ holders: trialsGood.holders, events: trialsGood.events }) : null), [trialsGood]);
+  const trialsEvents = useMemo(() => (trialsGood && trialsTables ? eventViews(trialsGood, trialsTables) : null), [trialsGood, trialsTables]);
+  /**
+   * Asks first, and says what goes (M4 plan, answer 9): the record's events go, and the trial rounds on them, and the
+   * record's cap table where Modeling starts stays, never a trial round's (11j1a).
+   */
   const editDirectly = () => {
-    if (!rounds) return;
+    if (!record) return;
     const back = session.start.id === FILE ? "open the file again" : `start again from ${session.start.label}`;
-    // R31: with a starting table on this tab, the table that stays is another one, the one the payouts use.
-    const used = rounds.events.find((e) => String(e.json.id) === rounds.after);
-    const stays = rounds.start
-      ? `The cap table the payouts use, after ${used ? draftTitle(used.json) : "the last event"}, stays exactly as it is now, and you edit it here in place of the one the company starts from. `
-      : "The cap table itself stays exactly as it is now, and you can edit it. ";
+    const used = record.events.find((e) => String(e.json.id) === record.after);
+    const title = used ? draftTitle(used.json) : "the last event";
+    const tried = trials ? trials.events.length - 1 : 0;
+    // R31: with a starting table on this tab, the table that stays is another one, where Modeling starts.
+    const instead = record.start ? "you edit it here in place of the one the company starts from" : "you can edit it";
+    const stays = tried
+      ? `The record's cap table after ${title} stays exactly as it is, without the trial rounds, and ${instead}. `
+      : record.start
+        ? `The cap table the payouts use, after ${title}, stays exactly as it is now, and ${instead}. `
+        : `The cap table itself stays exactly as it is now, and ${instead}. `;
+    const dropped = tried ? `, and the ${tried === 1 ? "trial round" : `${tried} trial rounds`} on them` : "";
     const yes = window.confirm(
-      `Edit the cap table directly? This drops the ${rounds.events.length} events that build it, and what each one worked out on the Rounds tab. ` +
+      `Edit the cap table directly? This drops the ${record.events.length} events that build it, and what each one worked out on the Rounds tab${dropped}. ` +
         `${stays}A save will keep the cap table, not the rounds. ` +
         `To get the rounds back, ${back}.`,
     );
+    if (!yes) return;
     // The table left is no longer the import's, so its date and issue order go with the rounds.
-    if (yes) {
-      setSession((s) => ({ ...s, origin: null }));
-      change({ rounds: null, roundsGood: null });
-    }
+    setSession((s) => {
+      const table = s.trials && s.recordGood ? fromRounds(s.recordGood, s.draft.range) : null;
+      const cleared = { ...s, origin: null, record: null, recordGood: null, recordProblem: null, trials: null, trialsGood: null, trialsProblem: null };
+      return table?.ok ? { ...cleared, ...paidOn(s, table.draft) } : cleared;
+    });
+    edit();
   };
   /**
-   * "Add a round" (R31; 0.5.0 plan, answer 8): the cap table as it stands becomes the one the company starts from,
-   * and a new priced round follows it, for the Rounds tab to open. Its key, or null, with the reason, if the table
-   * can't start a company yet.
+   * "Add a round" (R31; 0.5.0 plan, answer 8): Modeling's first trial round, opened on the Rounds tab. It starts from
+   * the record's cap table: the record's events up to where Modeling starts, or the cap table entered directly or
+   * imported (11j1a). Its key, or null, with the reason, if it can't start there yet.
    */
   const addRound = (): string | null => {
-    if (session.rounds) return null;
-    const made = roundsOn(session.draft, session.origin);
+    if (session.trials) return null;
+    let made: Made;
+    if (session.record) {
+      const on = session.recordGood ? onRecord(session.recordGood, null) : { ok: false as const, message: session.recordProblem?.message ?? "" };
+      made = on.ok ? roundOn(on.trials, session.draft.range) : on;
+    } else {
+      made = roundOn(startingRounds(session.draft, session.origin), session.draft.range);
+    }
     if (!made.ok) {
       setFileStatus({ kind: "problem", text: `A round can't be added yet. ${made.message}` });
       return null;
     }
     // Built once on its own, so the payouts have the starting table while the new round's fields are blank.
-    changeRounds(made.first);
-    changeRounds(made.next);
+    changeTrials(made.first);
+    changeTrials(made.next);
     return made.key;
   };
   /**
-   * Removing the last event after the cap table a company starts from (11c2): the cap table goes back to that one, as
-   * entered directly or imported, with no rounds, as it was before "Add a round" (R31), edits to it on the Cap table tab
-   * kept. The sale's terms and the range stay as typed, an import's date and issue order with them, and you stay the
-   * same holder. The holders added for the rounds go with them.
+   * Removing the last trial round (11c2): the payouts go back to the record's own, as they were before "Add a round".
+   * A cap table entered directly or imported is the one the round started from, edits to it on the Cap table tab kept
+   * (R31); a company's events pay out on their cap table where Modeling starts. The sale's terms and the range stay as
+   * typed, an import's date and issue order with them, and you stay the same holder. The holders added for the trial
+   * rounds go with them.
    */
   const backToTable = () => {
     setSession((s) => {
-      if (!s.rounds?.start) return s;
-      const draft = { ...carryExitTerms(s.draft, s.rounds.start), range: s.draft.range };
-      const id = s.youKey !== null ? buildExit(s.draft).holderIds.get(s.youKey) : undefined;
-      const youKey = id ? ([...buildExit(draft).holderIds].find(([, v]) => v === id)?.[0] ?? null) : s.youKey;
-      return { ...s, rounds: null, roundsGood: null, roundsProblem: null, draft, youKey };
+      if (!s.trials) return s;
+      const table = s.record ? (s.recordGood ? fromRounds(s.recordGood, s.draft.range) : null) : null;
+      const draft = s.record ? (table?.ok ? table.draft : null) : s.trials.start;
+      if (!draft) return s;
+      return { ...s, trials: null, trialsGood: null, trialsProblem: null, ...paidOn(s, draft) };
     });
     edit();
   };
@@ -318,14 +413,18 @@ export function App() {
       setFileStatus({ kind: "problem", text: `Not saved: the cap table has a problem to fix first. ${checked.message}` });
       return;
     }
-    if (session.roundsProblem) {
-      setFileStatus({ kind: "problem", text: `Not saved: the rounds have a problem to fix first. ${session.roundsProblem.message}` });
+    if (session.recordProblem) {
+      setFileStatus({ kind: "problem", text: `Not saved: the rounds have a problem to fix first. ${session.recordProblem.message}` });
+      return;
+    }
+    if (session.trialsProblem) {
+      setFileStatus({ kind: "problem", text: `Not saved: the trial rounds have a problem to fix first. ${session.trialsProblem.message}` });
       return;
     }
     const name = fileName(session.name);
     // The view goes in too, so the file reopens where you were.
     const view = { exitValue: insideRange(session.exitValue, checked.exit.range).toString(), you: youIn(built, checked.exit.capTable, session.youKey) };
-    download(name, fileText(session.name, session.draft, view, session.roundsGood, session.origin));
+    download(name, fileText(session.name, session.draft, view, session.recordGood, session.origin, session.trialsGood));
     setUnsaved(false);
     setFileStatus({ kind: "done", text: `Saved as ${name}, in your downloads.` });
   };
@@ -348,6 +447,7 @@ export function App() {
       defaultExitValue: result.view?.exitValue ?? middleOf(result.draft.range),
       ...(result.view ? { you: result.view.you } : {}),
       rounds: result.rounds,
+      trials: result.trials,
       ...(result.origin ? { origin: result.origin } : {}),
     };
     begin(start, { kind: "done", text: `Opened ${file.name}.` });
@@ -401,14 +501,14 @@ export function App() {
     }
     // "Use it to add a round" (05b3b): the table starts the company's rounds, and the Rounds tab opens at a round that
     // converts its SAFEs and notes. Until one does, the Payouts tab says why it can't pay out.
-    const made = roundsOn(use.draft, start.origin);
+    const made = roundOn(startingRounds(use.draft, start.origin), use.draft.range);
     if (!made.ok) {
       setFileStatus({ kind: "problem", text: `A round can't be added to it yet. ${made.message}` });
       return;
     }
     begin(start, null);
-    changeRounds(made.first);
-    changeRounds(made.next);
+    changeTrials(made.first);
+    changeTrials(made.next);
     setSession((s) => ({ ...s, opening: made.key }));
     setFileStatus({
       kind: "done",
@@ -535,11 +635,8 @@ export function App() {
         onYouKey={(youKey) => setSession((s) => ({ ...s, youKey }))}
         chosenExitValue={session.exitValue}
         onExitValue={(exitValue) => setSession((s) => ({ ...s, exitValue }))}
-        rounds={rounds}
-        onRounds={changeRounds}
-        roundsProblem={session.roundsProblem}
-        tables={tables}
-        events={events}
+        record={record ? { rounds: record, onRounds: changeRecord, problem: session.recordProblem, tables: recordTables, events: recordEvents } : null}
+        trials={{ rounds: trials, onRounds: changeTrials, problem: session.trialsProblem, tables: trialsTables, events: trialsEvents }}
         onEditDirectly={editDirectly}
         onAddRound={addRound}
         onBackToTable={backToTable}
@@ -607,6 +704,17 @@ interface Good {
 }
 
 type Tab = "payouts" | "editor" | "rounds";
+/** What the Rounds tab shows of a record built from events (11j1a): the record's events, or Modeling's trial rounds. */
+type Part = "record" | "trials";
+
+/** One part's rounds, as typed and as last built: the record's events, or Modeling's trial rounds (11j1a). */
+interface PartRounds<R extends RoundsDraft | null = RoundsDraft | null> {
+  rounds: R;
+  onRounds: (next: RoundsDraft) => void;
+  problem: RoundsProblem | null;
+  tables: ReturnType<typeof buildCapTables> | null;
+  events: ReturnType<typeof eventViews> | null;
+}
 
 interface WorkspaceProps {
   start: Start;
@@ -623,16 +731,14 @@ interface WorkspaceProps {
   onYouKey: (key: string) => void;
   chosenExitValue: D;
   onExitValue: (x: D) => void;
-  /** The rounds that build the cap table, as typed, and what each event did as last built; null when it was entered directly. */
-  rounds: RoundsDraft | null;
-  onRounds: (next: RoundsDraft) => void;
-  roundsProblem: RoundsProblem | null;
-  tables: ReturnType<typeof buildCapTables> | null;
-  events: ReturnType<typeof eventViews> | null;
+  /** The record, when it's the company's events: as typed, and what each event did as last built. Null when it's a cap table entered directly or imported. */
+  record: PartRounds<RoundsDraft> | null;
+  /** Modeling's trial rounds on the record (11j1a): `rounds` is null when there are none. */
+  trials: PartRounds;
   onEditDirectly: () => void;
-  /** Starts the company's rounds on this cap table, with a new round; its key, or null if it can't. */
+  /** Starts Modeling's trial rounds on the record, with a new round; its key, or null if it can't. */
   onAddRound: () => string | null;
-  /** Takes the cap table back to the one its rounds start from, with no rounds: the last round after it removed. */
+  /** Takes the payouts back to the record's own: the last trial round removed. */
   onBackToTable: () => void;
   /** Whether a cap table with no rounds came from an import (it has an import's date and issue order). */
   imported: boolean;
@@ -642,7 +748,9 @@ interface WorkspaceProps {
 
 function Workspace(props: WorkspaceProps) {
   const { start, draft, name, built, checked, edited, unsaved, onDraft, onName, youKey, onYouKey, chosenExitValue, onExitValue: setExitValue } = props;
-  const { rounds, onRounds, roundsProblem, tables, events, onEditDirectly, onAddRound, onBackToTable, imported, opening } = props;
+  const { record, trials, onEditDirectly, onAddRound, onBackToTable, imported, opening } = props;
+  // The rounds' problem the payouts mention: the record's first, as the trial rounds start from it.
+  const roundsProblem = record?.problem ?? trials.problem;
   const lastGood = useRef<Good | null>(null);
   if (checked.ok && lastGood.current?.built !== built) lastGood.current = { built, checked };
   // Null until the engine first accepts a cap table to pay out: an import used to add a round whose SAFEs and notes no
@@ -703,8 +811,11 @@ function Workspace(props: WorkspaceProps) {
     focusAfterSwitch.current = fieldId.exitTerms;
     setTab("editor");
   };
-  // Which events are open for editing on the Rounds tab, by key.
-  const [editing, setEditing] = useState<ReadonlySet<string>>(() => new Set(opening ? [opening] : []));
+  // On a record built from events, which part the Rounds tab shows: the trial rounds, if there are any (11j1a).
+  const [part, setPart] = useState<Part>(trials.rounds || opening ? "trials" : "record");
+  // Which events are open for editing on the Rounds tab, by key, in each part.
+  const [editingRecord, setEditingRecord] = useState<ReadonlySet<string>>(() => new Set());
+  const [editingTrials, setEditingTrials] = useState<ReadonlySet<string>>(() => new Set(opening ? [opening] : []));
   // An event opened as the workspace starts gets the keyboard at its first field.
   useEffect(() => {
     if (opening) setTimeout(() => document.getElementById(eventFieldId(opening, "date"))?.focus(), 0);
@@ -718,7 +829,9 @@ function Workspace(props: WorkspaceProps) {
       setTab("editor");
       return;
     }
-    if (roundsProblem.event) setEditing((open) => new Set([...open, roundsProblem.event!]));
+    const which: Part = record?.problem ? "record" : "trials";
+    if (roundsProblem.event) (which === "record" ? setEditingRecord : setEditingTrials)((open) => new Set([...open, roundsProblem.event!]));
+    setPart(which);
     setTab("rounds");
     // The field once the event's form has rendered: the one the engine named, or the nearest one above it.
     setTimeout(() => {
@@ -727,11 +840,12 @@ function Workspace(props: WorkspaceProps) {
     }, 0);
   };
 
-  // "Add a round": straight to the new round, open for editing at its first field.
+  // "Add a round": straight to the new trial round, open for editing at its first field.
   const addRound = () => {
     const key = onAddRound();
     if (!key) return;
-    setEditing((open) => new Set([...open, key]));
+    setEditingTrials((open) => new Set([...open, key]));
+    setPart("trials");
     setTab("rounds");
     setTimeout(() => document.getElementById(eventFieldId(key, "date"))?.focus(), 0);
   };
@@ -741,25 +855,32 @@ function Workspace(props: WorkspaceProps) {
   };
   // A cap table entered directly or imported, with SAFEs or notes outstanding (11c2): what they are, for the Payouts
   // tab's line and the Rounds tab's, which say a round added there shows what they convert into.
-  const convertibles = !rounds && good ? outstandingWords(good.checked.exit.capTable) : null;
+  const convertibles = !record && !trials.rounds && good ? outstandingWords(good.checked.exit.capTable) : null;
   // The Payouts tab's line goes to the Rounds tab, at its "Add a round".
   const toAddRound = () => {
+    setPart("trials");
     setTab("rounds");
     setTimeout(() => document.getElementById("rounds-add-round")?.focus(), 0);
   };
-  // R31: the cap table a company starts from, edited on the Cap table tab; the rounds after it are built again on each change.
+  // R31: the cap table a company starts from, edited on the Cap table tab; the rounds after it are built again on each
+  // change. It's the record's: its first event, or, for a cap table entered directly or imported, the table the trial
+  // rounds start from. A record's table where its trial rounds start is its events', and isn't edited there (11j1a).
+  const owner = record ?? (trials.rounds ? (trials as PartRounds<RoundsDraft>) : null);
+  const rounds = owner?.rounds ?? null;
   const startEvent = rounds?.events[0]?.json.type === "start" ? rounds.events[0] : undefined;
   const after = rounds?.events.find((e) => String(e.json.id) === rounds.after);
   const startTable =
-    rounds?.start && startEvent
+    owner && rounds?.start && startEvent
       ? {
           draft: rounds.start,
-          onDraft: (table: Draft) => onRounds(withStart(rounds, table)),
-          error: roundsProblem?.onTable ? { field: roundsProblem.fields[0] ?? null, message: roundsProblem.message } : null,
+          onDraft: (table: Draft) => owner.onRounds(withStart(rounds, table)),
+          error: owner.problem?.onTable ? { field: owner.problem.fields[0] ?? null, message: owner.problem.message } : null,
           date: typeof startEvent.json.date === "string" && startEvent.json.date ? dateText(startEvent.json.date) : null,
           after: after && after !== startEvent ? draftTitle(after.json) : null,
         }
       : null;
+  // How many trial rounds there are, after the table they start from.
+  const tried = trials.rounds ? trials.rounds.events.length - 1 : 0;
 
   const summary = solved.ok
     ? `At ${shortDollars(exitValue)}, ${yourName} gets ${shortDollars(paid(solved.answer.payout.lines).holderTotals.get(you) ?? new D(0))}.`
@@ -769,7 +890,8 @@ function Workspace(props: WorkspaceProps) {
     <main>
       <p className="example-label">
         {start.fictional && <span className="badge">Fictional example</span>} {start.label}
-        {rounds ? `, built from its ${rounds.events.length === 1 ? "1 event" : `${rounds.events.length} events`}` : ""}
+        {record ? `, built from its ${record.rounds.events.length === 1 ? "1 event" : `${record.rounds.events.length} events`}` : ""}
+        {tried > 0 ? `, with ${tried === 1 ? "1 trial round" : `${tried} trial rounds`}` : ""}
         {edited && start.id !== SCRATCH && start.id !== SCRATCH_ROUNDS ? ", with your changes" : ""}
         {unsaved && <span className="tag tag--quiet example-label__unsaved">Not saved</span>}
       </p>
@@ -846,27 +968,79 @@ function Workspace(props: WorkspaceProps) {
           onName={onName}
           error={draftError}
           summary={summary}
-          rounds={rounds ? { events: rounds.events.length, onEditDirectly, start: startTable } : null}
-          onAddRound={rounds ? null : addRound}
+          rounds={owner ? { events: owner.rounds.events.length, trials: record ? tried : 0, onEditDirectly: record ? onEditDirectly : null, start: startTable } : null}
+          onAddRound={record || trials.rounds ? null : addRound}
         />
       </div>
 
       <div role="tabpanel" id="panel-rounds" aria-labelledby="tab-rounds" hidden={tab !== "rounds"}>
-        <RoundsView
-          events={events}
-          you={you}
-          rounds={rounds}
-          onRounds={onRounds}
-          problem={roundsProblem}
-          tables={tables}
-          editing={editing}
-          onEditing={setEditing}
-          onExitTerms={toExitTerms}
-          onCapTable={toCapTable}
-          onAddRound={rounds ? null : addRound}
-          onBackToTable={onBackToTable}
-          direct={rounds ? null : { imported, outstanding: convertibles?.its ?? null, many: convertibles?.many ?? false }}
-        />
+        {record ? (
+          <>
+            <ModelingStart record={record.rounds} onRecord={record.onRounds} />
+            {/* The record and Modeling's trial rounds, one at a time (11j1a): a trial round is never one of the record's events. */}
+            <div className="toggle rounds__parts" role="group" aria-label="Show">
+              <button type="button" aria-pressed={part === "record"} onClick={() => setPart("record")}>
+                The record
+              </button>
+              <button type="button" aria-pressed={part === "trials"} onClick={() => setPart("trials")}>
+                Trial rounds{tried > 0 ? ` (${tried})` : ""}
+              </button>
+            </div>
+            {part === "record" ? (
+              <RoundsView
+                part="record"
+                events={record.events}
+                you={you}
+                rounds={record.rounds}
+                onRounds={record.onRounds}
+                problem={record.problem}
+                tables={record.tables}
+                editing={editingRecord}
+                onEditing={setEditingRecord}
+                onExitTerms={toExitTerms}
+                onCapTable={toCapTable}
+                onAddRound={null}
+                onBackToTable={onBackToTable}
+                direct={null}
+              />
+            ) : (
+              <RoundsView
+                part="trials"
+                events={trials.events}
+                you={you}
+                rounds={trials.rounds}
+                onRounds={trials.onRounds}
+                problem={trials.problem}
+                tables={trials.tables}
+                editing={editingTrials}
+                onEditing={setEditingTrials}
+                onExitTerms={toExitTerms}
+                onCapTable={toCapTable}
+                onAddRound={trials.rounds ? null : addRound}
+                onBackToTable={onBackToTable}
+                direct={null}
+                onRecord={() => setPart("record")}
+              />
+            )}
+          </>
+        ) : (
+          <RoundsView
+            part="trials"
+            events={trials.events}
+            you={you}
+            rounds={trials.rounds}
+            onRounds={trials.onRounds}
+            problem={trials.problem}
+            tables={trials.tables}
+            editing={editingTrials}
+            onEditing={setEditingTrials}
+            onExitTerms={toExitTerms}
+            onCapTable={toCapTable}
+            onAddRound={trials.rounds ? null : addRound}
+            onBackToTable={onBackToTable}
+            direct={trials.rounds ? null : { imported, outstanding: convertibles?.its ?? null, many: convertibles?.many ?? false }}
+          />
+        )}
       </div>
     </main>
   );

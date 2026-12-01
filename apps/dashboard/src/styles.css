@@ -330,6 +330,9 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .rounds__terms { margin: 12px 0 0; color: var(--muted); }
 /* A starting table's card (R31): its cap table is the Cap table tab's. */
 .rounds__start { margin: 8px 0 0; color: var(--muted); }
+/* 11j1a: the record and the trial rounds, one at a time, under where Modeling starts. */
+.rounds__parts { margin: 0 0 16px; }
+.rounds__modeling h2:focus { outline: none; }
 
 /* An OCF import, reviewed before its cap table is used (M6, 04f). */
 .import { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 24px; margin-bottom: 24px; }

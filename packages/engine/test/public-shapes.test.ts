@@ -246,12 +246,12 @@ describe.each(ROUND_CASES)("%s, built from its events", (name) => {
 
 // ---------- a ledger (11h) ----------
 
-const LEDGER_TABLE = fieldsOf<LedgerTable>()(["event", "date", "capTable", "details", "movements", "poolChange", "warnings"]);
+const LEDGER_TABLE = fieldsOf<LedgerTable>()(["event", "date", "capTable", "details", "movements", "poolChange", "warnings", "issueOrder"]);
 const LOT_MOVEMENT = fieldsOf<LotMovement>()(["kind", "lot", "holder", "security", "shares", "after"]);
 const SAFE_MOVEMENT = fieldsOf<SafeMovement>()(["kind", "safe", "holder", "amount", "after"]);
 const NOTE_MOVEMENT = fieldsOf<NoteMovement>()(["kind", "note", "holder", "principal", "after"]);
 const WARNING = fieldsOf<LedgerWarning>()(["code", "event", "subject", "text", "withinRounding"]);
-const AS_OF = fieldsOf<LedgerAsOf>()(["asOf", "event", "capTable", "warnings"]);
+const AS_OF = fieldsOf<LedgerAsOf>()(["asOf", "event", "capTable", "warnings", "issueOrder"]);
 
 function expectLedgerTable(t: LedgerTable, what: string): void {
   expectFields(t, LEDGER_TABLE, what);

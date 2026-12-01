@@ -672,6 +672,69 @@ describe("what L23 settles", () => {
   });
 });
 
+// ---------- the issue order (O14; 11j1) ----------
+
+describe("the issue order each table gives, as O14 has it (11j1)", () => {
+  // A SAFE before the Seed, transferred; and a SAFE dated the Seed's day, listed before it.
+  const ledger = {
+    company: { legal_name: "Order Co, Inc.", incorporated: "2022-01-01", authorized: [{ class: "common", shares: 50000000 }] },
+    holders: [{ id: "f", name: "Founder" }, { id: "s", name: "Angel S" }, { id: "v", name: "Angel V" }, { id: "t", name: "Seed Fund T" }, { id: "w", name: "Angel W" }],
+    events: [
+      { id: "founding", date: "2022-01-02", type: "issue", security: { id: "common", name: "Common Stock", kind: "common" }, issues: [{ lot: "cs-1", holder: "f", shares: 10000000 }] },
+      { id: "safe_s", date: "2022-01-10", type: "safes", safes: [{ id: "safe-s", holder: "s", purchase_amount: "100000", post_money_cap: "8000000", discount: "0" }] },
+      { id: "safe_to_v", date: "2022-02-01", type: "transfer", safe: "safe-s", to: "v" },
+      { id: "safe_w", date: "2022-06-01", type: "safes", safes: [{ id: "safe-w", holder: "w", purchase_amount: "50000", post_money_cap: "10000000", discount: "0" }] },
+      {
+        id: "seed", date: "2022-06-01", type: "recorded_round",
+        series: { id: "seed", name: "Seed Preferred", kind: "preferred", preference_multiple: "1", participation: "non_participating", cap_multiple: null, anti_dilution: "none", authorized_shares: 5000000 },
+        price_per_share: "1", purchases: [{ lot: "ps-1", holder: "t", amount: "1000000", shares: 1000000 }], conversions: [], seniority: [["seed"]],
+      },
+    ],
+  };
+  const tables = buildLedger(ledger);
+
+  it("keeps a transferred SAFE's place, and counts a SAFE dated the series' day as issued after it", () => {
+    expect(tables.map((t) => [t.event, t.issueOrder])).toEqual([
+      ["founding", []],
+      ["safe_s", ["safe-s"]],
+      ["safe_to_v", ["safe-s"]],
+      ["safe_w", ["safe-s", "safe-w"]],
+      ["seed", ["safe-s", "seed", "safe-w"]],
+    ]);
+    expect(ledgerAsOf(ledger, "2022-12-31").issueOrder).toEqual(["safe-s", "seed", "safe-w"]);
+    expect(ledgerAsOf(ledger, "2022-03-01").issueOrder).toEqual(["safe-s"]);
+  });
+
+  it("gives a starting table's own order back, as it was given (R31)", () => {
+    for (const name of FROM_A_STARTING_TABLE) {
+      const { holders, events } = inputsOf(name);
+      const start = events[0]! as { issue_order?: string[] };
+      expect(build({ holders, events })[0]!.issueOrder, name).toEqual(start.issue_order);
+    }
+  });
+
+  // Modeling on the record (11j1): a start from any ledger table, with its issue order, rebuilds what follows exactly.
+  it("on every round case, starting buildCapTables from any table and its issue order rebuilds the rest exactly", () => {
+    let starts = 0;
+    for (const name of ROUND_CASES) {
+      const { holders, events } = inputsOf(name);
+      const ledgerTables = buildLedger({ holders, events });
+      const rounds = buildCapTables({ holders, events });
+      ledgerTables.slice(0, -1).forEach((t, k) => {
+        if (k === 0 && events[0]!.type === "start") return;
+        const start = { id: "start", ...(t.date != null ? { date: t.date } : {}), type: "start", cap_table: capTableJson(t.capTable), issue_order: t.issueOrder };
+        const rest = buildCapTables({ holders, events: [start, ...events.slice(k + 1)] });
+        expect(rest.slice(1).map((x) => JSON.parse(JSON.stringify({ ...x, capTable: capTableJson(x.capTable) }))), `${name} after ${t.event}`).toEqual(
+          rounds.slice(k + 1).map((x) => JSON.parse(JSON.stringify({ ...x, capTable: capTableJson(x.capTable) }))),
+        );
+        starts++;
+      });
+    }
+    // start.test.ts's 148, 16j's among them, which builds differently without the order: cases 26 and 27 have no table between their start and their last.
+    expect(starts).toBe(148);
+  });
+});
+
 // ---------- the words ----------
 
 describe("every warning's words (L15)", () => {
