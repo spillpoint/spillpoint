@@ -147,8 +147,8 @@ export function amountHint(text: string): string | null {
   return parsed.gte("1000000") ? shortDollars(parsed) : null;
 }
 
-// An assumption code, or a range of them: "E7", "X10–X12".
-const CODE = String.raw`[RECX]\d+(?:[–-][RECX]?\d+)?`;
+// An assumption code, or a range of them: "E7", "X10–X12"; since 11j2a the ledger's, "L2".
+const CODE = String.raw`[RECXL]\d+(?:[–-][RECXL]?\d+)?`;
 const CODES = String.raw`${CODE}(?:,\s*${CODE})*`;
 
 /**

@@ -56,6 +56,12 @@
 // as it always has: its rounds are the record, starting where its payouts ran,
 // or its cap table, with the date and issue order kept beside it, is.
 //
+// Since 11j2a the record can be a whole ledger, as the engine reads one: its
+// company record and equity plan, each holder's kind, and the ledger's own
+// events, kept exactly as given ({"company": ..., "holders": ..., "plan": ...,
+// "events": ...}). The papers each event comes from, `documents`, come with
+// their page in 11j2b.
+//
 // Since 11j1b a version 8 file's view says where it was saved, the page's part
 // and its tab, and opens there: {"part": "cap_table", "tab": "ledger", ...}.
 // One with neither, as 11j1a saved them, opens on Modeling, Payouts, where
@@ -68,7 +74,7 @@ import { NotShownYet, buildExit, checkShown, draftFromExit } from "./draft.ts";
 import type { Draft } from "./draft.ts";
 import { shortDollars, withoutCodes } from "./format.ts";
 import { recordBase, tableRecord, trialPart, trialsOn } from "./modeling.ts";
-import { fromRounds } from "./rounds.ts";
+import { fromRecord, fromRounds } from "./rounds.ts";
 import type { ExitTerms, Rounds } from "./rounds.ts";
 import type { Origin } from "./roundsDraft.ts";
 
@@ -80,8 +86,8 @@ const FIELDS_7 = [
   "format", "version", "name", "cap_table", "as_of", "issue_order", "holders", "events", "cap_table_after_event", "carve_out", "range", "exit_date",
   "payment_schedules", "view",
 ];
-/** Version 8's (11j1a). The plan's `company`, `plan` and `documents` come with the steps that use them (11j2, 11k). */
-const FIELDS_8 = ["format", "version", "name", "holders", "events", "modeling", "view"];
+/** Version 8's (11j1a): since 11j2a a ledger's `company` and `plan` too. The plan's `documents` come with their page (11j2b). */
+const FIELDS_8 = ["format", "version", "name", "company", "holders", "plan", "events", "modeling", "view"];
 const MODELING_FIELDS = ["from", "holders", "rounds", "range", "exit_date", "carve_out", "payment_schedules"];
 const VIEW_FIELDS = ["exit_value", "you"];
 /** Version 8's view: where you were, the part and its tab (11j1b), before the exit value and the holder you are. */
@@ -122,7 +128,10 @@ export function fileText(name: string, draft: Draft, view?: View, record?: Round
     format: FORMAT,
     version: VERSION,
     name: name.trim() || "Untitled cap table",
+    // A ledger's company record and plan (11j2a), as the engine's input has them, each only when the record has one.
+    ...(kept.company ? { company: kept.company } : {}),
     holders: kept.holders,
+    ...(kept.plan ? { plan: kept.plan } : {}),
     events: kept.events,
     modeling: {
       from: { after_event: kept.after },
@@ -292,7 +301,7 @@ function openVersion7(file: Json): Opening {
  * events or a cap table's starting table, before anything is built on it, so a problem says which part it's in.
  */
 function openRecord(file: Json): Opening {
-  const { holders, events, modeling } = file;
+  const { company: companyRecord, holders, plan, events, modeling } = file;
   if (!Array.isArray(holders) || !Array.isArray(events) || events.length === 0) {
     return { message: "Its record needs its holders and its events: a cap table entered directly is one event, the cap table the company starts from." };
   }
@@ -312,12 +321,17 @@ function openRecord(file: Json): Opening {
   if (!Array.isArray(tried.holders) || !Array.isArray(tried.events)) return { message: "Its trial rounds need to be lists: the holders only they name, and their events." };
   if (m.exit_date != null && typeof m.exit_date !== "string") return { message: "Its sale date isn't readable: it should be a date, like 2026-06-30." };
   const terms: ExitTerms = { exit_date: m.exit_date, carve_out: m.carve_out, payment_schedules: m.payment_schedules };
-  const record: Rounds = { holders: holders as Json[], events: events as Json[], after: from.after_event };
+  const record: Rounds = {
+    holders: holders as Json[], events: events as Json[], after: from.after_event,
+    ...(companyRecord != null ? { company: companyRecord as Json } : {}), ...(plan != null ? { plan: plan as Json } : {}),
+  };
   const trials = tried.events.length > 0 ? tried : null;
+  // A ledger's own record (11j2a): with one, even a single starting table is a ledger's events, not a cap table alone.
+  const ledger = companyRecord != null || plan != null || (holders as Json[]).some((h) => h != null && typeof h === "object" && "kind" in h);
 
   // A cap table entered directly or imported: the record is its one event, the table the company starts from (C17).
   const first = events[0] as Json;
-  if (events.length === 1 && first?.type === "start") {
+  if (!ledger && events.length === 1 && first?.type === "start") {
     if (record.after !== String(first.id)) return { message: `Its modeling starts after ${record.after}, which isn't one of the record's events.` };
     const origin = typeof first.date === "string" || Array.isArray(first.issue_order) ? { date: typeof first.date === "string" ? first.date : "", issueOrder: Array.isArray(first.issue_order) ? (first.issue_order as string[]) : null } : null;
     if (!trials) {
@@ -351,9 +365,9 @@ function openRecord(file: Json): Opening {
   return "message" in modeled ? modeled : { ...modeled, rounds: record, origin: null, trials: company };
 }
 
-/** A record the engine won't read as a company's events, in its words; or null. */
+/** A record the engine won't read as a company's events, in its words; or null. Since 11j2a, read as a ledger. */
 function buildRecord(record: Rounds, what: string): string | null {
-  const built = fromRounds(record, ["0", "1"]);
+  const built = fromRecord(record, ["0", "1"]);
   return built.ok ? null : built.error instanceof NotShownYet ? built.message : `Its ${what} can't be built. ${built.message}`;
 }
 
@@ -434,7 +448,8 @@ function openRounds(file: Record<string, unknown>): Contents {
  * version 8.
  */
 function openBuilt(rounds: Rounds, range: unknown, terms: ExitTerms, what: string): Contents {
-  const built = fromRounds(rounds, range, terms);
+  // A record, version 7's rounds or version 8's, is built as a ledger (11j2a); trial rounds as rounds.
+  const built = what === "trial rounds" ? fromRounds(rounds, range, terms) : fromRecord(rounds, range, terms);
   if (!built.ok) return { message: built.error instanceof NotShownYet ? built.message : `Its ${what} can't be built. ${built.message}` };
   try {
     return { read: readExit(buildExit(built.draft).json, undefined, what === "rounds" ? "file" : "file.modeling"), draft: built.draft, rounds };

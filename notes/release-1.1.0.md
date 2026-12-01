@@ -43,3 +43,4 @@ Started in 11b. The release step, 11o, finishes it.
   - **"Modeling":** its Rounds tab says where Modeling starts, with a way to start after the record's last event, and holds the trial rounds. Its Payouts tab holds the payouts and the sale's terms.
 
   Saved files are version 8, the record and the modeling apart, opening where they were saved. Every earlier file opens on Modeling, Payouts, with the payouts it gave.
+- **The Ledger reads a ledger** (11j2a; ASSUMPTIONS P6). The record is built by the engine's ledger: a ledger's company record, plan, holders' kinds and its own events open from a file, each event saying what it moved. "Worth checking" lists every warning in the engine's words, and an event the ledger refuses says so on its card. Trial events can start with a SAFE or a grant as well as a round.

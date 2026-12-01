@@ -348,6 +348,16 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
   .ledger__table .rounds__class-under { display: block; color: var(--muted); font-size: 0.8125rem; font-weight: 400; margin-top: 2px; }
 }
 .sale-terms { margin-top: 16px; }
+/* 11j2a: what the ledger says is worth checking, on the Ledger and on each event's card. */
+.worth-checking { margin-bottom: 16px; }
+.worth-checking__list { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 8px; }
+.worth-checking__list ul { margin: 4px 0 0; padding-left: 20px; }
+.worth-checking__event { font-weight: 600; }
+.worth-checking__rounding { margin-left: 8px; }
+.rounds__warning { margin: 8px 0 0; }
+.rounds__warning .tag { margin-right: 6px; }
+.rounds__refused { margin: 8px 0 0; padding: 8px 12px; border-left: 4px solid var(--muted); background: var(--surface); }
+.rounds__start-trials { display: grid; gap: 12px; justify-items: start; }
 
 /* An OCF import, reviewed before its cap table is used (M6, 04f). */
 .import { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 24px; margin-bottom: 24px; }

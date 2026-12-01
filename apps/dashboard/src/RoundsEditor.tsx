@@ -83,7 +83,7 @@ export interface EventFormProps {
   onDraft: (d: RoundsDraft) => void;
   problem: RoundsProblem | null;
   /** The company just before this event, as last built: the series a round can rank against or name for pay-to-play. */
-  before: CapTableAfterEvent | null;
+  before: Pick<CapTableAfterEvent, "event" | "capTable"> | null;
   /** The series this event created from its SAFEs and notes, as last built (R28: they rank with its new series). */
   conversions: string[];
 }
@@ -236,7 +236,7 @@ function fieldsFor(event: EventDraft, draft: RoundsDraft, onDraft: (d: RoundsDra
  * issued, by the events before it as typed, and as last built for the series
  * a round made from its SAFEs and notes.
  */
-function WarrantRows({ f, draft, event, before }: { f: Fields; draft: RoundsDraft; event: EventDraft; before: CapTableAfterEvent | null }) {
+function WarrantRows({ f, draft, event, before }: { f: Fields; draft: RoundsDraft; event: EventDraft; before: Pick<CapTableAfterEvent, "event" | "capTable"> | null }) {
   const at = draft.events.findIndex((e) => e.key === event.key);
   const typed = draft.events.slice(0, at).flatMap((e) => {
     const series = e.json.type === "priced_round" ? (e.json.series as Json | undefined) : undefined;

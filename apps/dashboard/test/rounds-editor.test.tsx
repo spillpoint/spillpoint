@@ -328,16 +328,21 @@ describe("adding, moving and removing events (M4k)", () => {
     expect(headline()).not.toBe("At $100M you get $9.75M");
   });
 
-  it("catches a move the rounds can't take: the Seed's grants before the Seed are more than the pool", () => {
+  it("records a move the pool can't cover, as the ledger does: the Seed's grants before the Seed, the pool at 0, worth checking (L4)", () => {
     render(<App />);
     openTab("Ledger");
     fireEvent.click(within(panel()).getAllByRole("button", { name: "Edit Options granted" })[1]!);
     click("Move Options granted earlier");
-    expect(within(card(/6\. Options granted/)).getByRole("alert").textContent).toBe(
-      "This event has a problem, so the payouts can't update: A grant of 1,100,000 options is more than the 692,033 left in the unissued pool",
-    );
+    // Until 11j2a the rounds refused it: "A grant of 1,100,000 options is more than the 692,033 left in the unissued pool".
+    // The record is a ledger now, which records a grant beyond the plan's pool and says so (L4, L15).
+    expect(within(panel()).queryAllByRole("alert")).toEqual([]);
+    // It's undated too, as the example has it, which is worth checking as well (L2).
+    const warnings = [...card(/6\. Options granted/).querySelectorAll(".rounds__warning")].map((p) => p.textContent!);
+    expect(warnings.some((w) => /^Worth checking .*1,100,000/.test(w))).toBe(true);
+    const listed = within(within(panel()).getByRole("region", { name: "Worth checking" })).getAllByRole("listitem").map((li) => li.textContent);
+    expect(listed.some((t) => t?.startsWith("Event 6, Options granted"))).toBe(true);
     openTab("Payouts");
-    expect(headline()).toBe("At $100M you get $9.75M");
+    expect(headline()).not.toBe("At $100M you get $9.75M");
   });
 
   it("removes an event after asking: Lena's 6%", async () => {
