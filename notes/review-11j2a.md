@@ -134,3 +134,27 @@ On spillpoint.io once merged, or `pnpm --filter @spillpoint/dashboard dev`:
 ## Next
 
 11j2b, the new events entered: a form for each ledger event, lots by id, the company, plan and holders' kind, every event's date asked, and the papers each event comes from, with the missing ones in "Worth checking". I'm stopping here.
+
+## After your 11j2a review: one more commit
+
+**Your answer:** (a). An earlier file's rounds the ledger won't read keep paying, and the Ledger says what to fix. It's recorded in P6.
+
+**1. A SAFE's or note's line follows the ledger** (`roundsDraft.ts`'s `convertibles`, P6).
+- **The bug:** `convertibles` counted only a priced round as converting. So ledger-01's SAFE said "isn't converted by any later round in the record", though the Seed recorded as issued converts it. The same went for ledger-04's two SAFEs, 14 of ledger-03's fixtures and ledger-05's safe-at-the-round-price.
+- **Now:** a round as recorded converts the SAFEs and notes its conversions name (L13), and `end_convertible` ends the one it names (L11).
+  - **Before where Modeling starts:** no line.
+  - **After it:** the line names the event: "Angel S's SAFE converts in event 7, after where Modeling starts (event 6), so it's outstanding there", or "Angel's SAFE ends in event 3, …".
+- **The same list** tells a priced round's form which SAFEs and notes are still outstanding before it, so that's right on a ledger too.
+
+**2. Modeling's Rounds fits a phone** (`styles.css`).
+- **The bug:** "Or try another event first" took the width of its longest option, and the page scrolled sideways, to 407 pixels on a 375-pixel screen.
+- **Now:** its field shrinks to the row, and the select with it. "Add an event"'s row does the same.
+- **Checked in the browser** at 375 and 320 pixels wide: no sideways scroll, with no trial events and with one. At 320 the select ends at 293 pixels.
+
+**Tests,** in `ledger.test.tsx`:
+- ledger-01's SAFE card has no outstanding line.
+- With Modeling starting after the SAFE, it names event 7, the Seed.
+- A SAFE ended by `end_convertible` has no line when Modeling starts after the ending. When Modeling starts before it, the line names event 3, "A SAFE ended".
+
+`ledger.test.tsx`, `rounds-editor.test.tsx` and `acceptance.test.tsx` pass: 47 tests. I didn't run the whole suite again for this commit; CI on the PR will.
+

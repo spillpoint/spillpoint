@@ -381,8 +381,10 @@ export interface Convertible {
   row: number;
   /** Its holder, by editor key. */
   holder: string;
-  /** The priced round that converts it, by key; null if none does. */
+  /** The priced round that converts it, by key; null if none does. In a ledger, the round as recorded that converts it, or the event that ends it. */
   convertedBy: string | null;
+  /** That event ends it rather than converting it: a ledger's `end_convertible` (L11). */
+  ends?: boolean;
 }
 
 /**
@@ -391,7 +393,8 @@ export interface Convertible {
  * still outstanding unless it says not to (`convert_safes`, default true),
  * and every note still outstanding only when it says so (`convert_notes`,
  * default false; R23, C14). What no round converts is outstanding at a sale
- * (C8, C9).
+ * (C8, C9). In a ledger (11j2a), a round as recorded converts the ones its
+ * conversions name (L13), and `end_convertible` ends one (L11).
  */
 export function convertibles(d: RoundsDraft): Convertible[] {
   const found: Convertible[] = [];
@@ -411,6 +414,21 @@ export function convertibles(d: RoundsDraft): Convertible[] {
     if (type === "priced_round") {
       const converts = { safe: e.json.convert_safes !== false, note: e.json.convert_notes === true };
       for (const c of found) if (c.convertedBy === null && converts[c.kind]) c.convertedBy = e.key;
+    }
+    // A ledger's round as recorded converts the SAFEs and notes its conversions name, and only those (L13; 11j2a).
+    if (type === "recorded_round") {
+      const named = new Set(((e.json.conversions as Json[] | undefined) ?? []).map((x) => (x.safe != null ? `safe:${String(x.safe)}` : `note:${String(x.note)}`)));
+      for (const c of found) if (c.convertedBy === null && named.has(`${c.kind}:${c.id}`)) c.convertedBy = e.key;
+    }
+    // A ledger's end_convertible ends the one it names: repaid or cancelled, it converts into nothing (L11; 11j2a).
+    if (type === "end_convertible") {
+      const ended = e.json.safe != null ? `safe:${String(e.json.safe)}` : `note:${String(e.json.note)}`;
+      for (const c of found) {
+        if (c.convertedBy === null && `${c.kind}:${c.id}` === ended) {
+          c.convertedBy = e.key;
+          c.ends = true;
+        }
+      }
     }
   }
   return found;

@@ -163,11 +163,12 @@ export function RoundsView(props: Props) {
       .filter((c) => c.event === event.key)
       .map((c) => {
         const what = `${holderName(c.holder)}'s ${c.kind === "safe" ? "SAFE" : "convertible note"}`;
-        // 11j1a: the record says what's outstanding where Modeling starts; a trial round after it may convert it.
+        // 11j1a: the record says what's outstanding where Modeling starts; a trial round after it may convert it. In a
+        // ledger (11j2a), a round as recorded converts one and end_convertible ends one, as a priced round converts it.
         if (part === "record") {
           return c.convertedBy === null
             ? `${what} isn't converted by any later round in the record, so it's outstanding where Modeling starts.`
-            : `${what} converts in event ${number(c.convertedBy)}, after where Modeling starts (event ${saleIndex + 1}), so it's outstanding there.`;
+            : `${what} ${c.ends ? "ends" : "converts"} in event ${number(c.convertedBy)}, after where Modeling starts (event ${saleIndex + 1}), so it's outstanding there.`;
         }
         return c.convertedBy === null
           ? `${what} isn't converted by any later round, so it will be outstanding at the sale.`

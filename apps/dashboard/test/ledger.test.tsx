@@ -116,6 +116,48 @@ describe("Quillfern's ledger, opened as a version 8 file", () => {
   });
 });
 
+describe("a SAFE's line follows the ledger (Jordan, 11j2a review)", () => {
+  const atSale = (title: RegExp) => [...card(title).querySelectorAll(".rounds__at-sale")].map((p) => p.textContent);
+
+  it("says nothing on Quillfern's SAFE, which the Seed recorded as issued converts before where Modeling starts", async () => {
+    render(<App />);
+    await openFile("quillfern.json", JSON.stringify(quillfernFile()));
+    openTab("Ledger");
+    expect(atSale(/^6\. A SAFE/)).toEqual([]);
+  });
+
+  it("names the Seed that converts it when Modeling starts after the SAFE", async () => {
+    render(<App />);
+    const file = quillfernFile();
+    (file.modeling as Json).from = { after_event: "safe_s" };
+    await openFile("quillfern.json", JSON.stringify(file));
+    openTab("Ledger");
+    expect(atSale(/^6\. A SAFE/)).toEqual(["Angel S's SAFE converts in event 7, after where Modeling starts (event 6), so it's outstanding there."]);
+  });
+
+  it("says nothing on a SAFE end_convertible ends before where Modeling starts, and names it after", async () => {
+    const ledgerInput = {
+      holders: [{ id: "founder", name: "Founder" }, { id: "angel", name: "Angel" }],
+      events: [
+        { id: "founding", date: "2022-01-01", type: "issue", security: { id: "common", name: "Common Stock", kind: "common" }, issues: [{ holder: "founder", shares: "10000000" }] },
+        { id: "safe_x", date: "2022-06-01", type: "safes", safes: [{ id: "safe-x", holder: "angel", purchase_amount: "100000", post_money_cap: "5000000" }] },
+        { id: "repaid", date: "2023-01-01", type: "end_convertible", safe: "safe-x", reason: "repaid" },
+      ],
+    };
+    buildLedger(ledgerInput);
+    const fileAfter = (after: string) =>
+      JSON.stringify({ format: "spillpoint", version: 8, name: "Ended", ...ledgerInput, modeling: { from: { after_event: after }, holders: [], rounds: [], range: ["0", "10000000"] } });
+    render(<App />);
+    await openFile("ended.json", fileAfter("repaid"));
+    openTab("Ledger");
+    expect(titles()[2]).toBe("3. A SAFE ended");
+    expect(atSale(/^2\. A SAFE$/)).toEqual([]);
+    await openFile("ended-2.json", fileAfter("safe_x"));
+    openTab("Ledger");
+    expect(atSale(/^2\. A SAFE$/)).toEqual(["Angel's SAFE ends in event 3, after where Modeling starts (event 2), so it's outstanding there."]);
+  });
+});
+
 describe("a refused event", () => {
   it("shows on its event in the engine's words, and the payouts stay on the record before it", async () => {
     render(<App />);
