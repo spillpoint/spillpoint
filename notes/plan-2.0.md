@@ -6,12 +6,24 @@ Today the page answers one question: given a cap table, or the rounds that built
 
 **Changed in 11c2 (2026-11-28): one way to model a round.** Two ways was confusing, so the SAFEs tab's parts moved into the Rounds tab and the tab went: "Add a round" takes a round by its price per share or its pre-money, and each round's summary explains every SAFE and note it converts. Rounds are recorded where they're modeled, so 11l's "Add it to the ledger" goes too. Sections 1, 3 and 6 and the release notes below say it that way now; the answers at the end are as given. In the 11c2 review the chart of each holder's percentage against the round's price came off this plan, onto the Later list in `docs/ASSUMPTIONS.md`.
 
+**Changed before 11j (2026-12-01): the record and the modeling, two parts of the page** (Jordan). The plan put a trial round on the Ledger tab as a worked-out round, so trying "what if we raise at $20M" wrote an event into the founder's record. Instead:
+- **"Cap table," the record:** the Ledger, the cap table as of a date and each holder's history (11l), and later the export. Only what happened, from the papers. A round is added here as recorded, from its closing papers.
+- **"Modeling":** trial rounds, each with its summary of what its SAFEs and notes convert into, and Payouts. It starts from the record as of a date, today by default, and nothing in it changes the record. When a round closes, the founder records it on the Ledger from its papers.
+- **One page and one file.** Version 8 keeps the two apart: the ledger's events, and the trial rounds and the sale's settings.
+- **An earlier file** opens as section 4 says: its rounds become the record, each worked-out round with `worked_out_round`. A cap table entered directly or imported is the record's starting table.
+- **11c2's "recorded where it's modeled"** becomes "modeled in Modeling, recorded on the Ledger." A trial round is never written into the record. It shows what a round would do, and the record gets the round from its closing papers.
+
+Sections 1, 3, 4 and 6 and the release notes below say it that way now. Section 3 says how Modeling builds on the record, and where each kind of file opens. The answers at the end are as given.
+
 **The short version:**
 - **The ledger is the rounds the page already builds, grown up.** The engine builds a company from dated events today: shares issued, a pool, grants, warrants, SAFEs, notes, priced rounds. A ledger adds what happens between rounds (exercises, cancellations, repricings, repurchases, transfers, a split, a SAFE or note that ends unconverted) and makes every event dated. Each event leaves a cap table, as now. Payouts, breakpoints and every locked case are unchanged.
 - **A round is recorded as issued, and checked against its terms.** Today's priced round is worked out from its terms. A founder's ledger has to match the papers: the price the stock purchase agreement states and the shares each investor and each SAFE actually got. So a recorded round takes those, and the engine works the same round out at the stated price and says where the two differ. That check is the "correctly" in "record each round correctly", and the same machinery is the SAFE view.
 - **Problems that still leave a cap table are warnings, not refusals.** A grant beyond the pool, a SAFE with no cap or discount, a round its SAFEs don't convert in: each is recorded and flagged, in words that say what was entered and what usually holds, never legal advice. What leaves no cap table (exercising more options than were granted) is refused, as now.
 - **The first case is one we already have.** Quillfern Labs' five years of OCF transactions (`ocf-12-ledger`) recorded as a ledger must give edge case 25's locked table. That ties the ledger, the OCF import and the reference's payouts together, and the OCF export's round trip later.
-- **The views:** the cap table as of any date, each holder's history, and a SAFE's conversion at a chosen price, beside the payouts. **The SAFE view comes first,** on the tables the page builds today, since it doesn't need the ledger. Since 11c2 it's a round's summary on the Rounds tab.
+- **The views, in two parts of one page** (changed before 11j):
+  - **"Cap table,"** the record: the Ledger, the cap table as of any date, and each holder's history.
+  - **"Modeling":** trial rounds, each round's summary of what its SAFEs and notes convert into, and the payouts. It starts from the record as of a date and never changes it.
+  - **The SAFE view came first,** on the tables the page builds today, since it doesn't need the ledger. Since 11c2 it's a round's summary on the Rounds tab, and from 11j a trial round's, in Modeling.
 - **The file** goes to version 8, opens every earlier version as it does now, and exports to OCF.
 - **15 steps,** 11b to 11o, with 11c2. First the round at a stated price (11b) and the SAFEs tab (11c), which 11c2 folded into the Rounds tab, then the ledger. Four are the ledger's cases and lift the lock: 11d to 11g.
 
@@ -49,7 +61,7 @@ It's a superset of today's events, so every company built from rounds is already
 | **Warrants** | the warrant | `issue_warrants` (R29) | ids, so they can be exercised and cancelled |
 | **SAFEs** | the SAFE | `safes` (R4, R24, X1) | an MFN flag; an amendment, as when an MFN holder takes later terms; `end_convertible` for one repaid or cancelled |
 | **Convertible notes** | note purchase agreement | `notes` (R23, X3) | a maturity date, as information; repaid or cancelled with `end_convertible` |
-| **A priced round, worked out** | term sheet | `priced_round` (R3 to R28) | kept: a plan for a round, modeled on the Rounds tab, the Ledger tab with a ledger. In a ledger, a warning that it isn't recorded as issued |
+| **A priced round, worked out** | term sheet | `priced_round` (R3 to R28) | kept: a trial round in Modeling, on the record as of a date and never in it (changed before 11j). In a ledger only from an earlier file, whose rounds become the record, with a warning that it isn't recorded as issued |
 | **A priced round, as issued** | stock purchase agreement, restated charter, closing cap table | none | `recorded_round`, with its check (below) |
 | **A later closing** | joinder to the purchase agreement | none | `later_closing`: more of a round's series at its price |
 | **Conversions at a round** | the closing | inside `priced_round` | as issued, inside `recorded_round` |
@@ -126,7 +138,7 @@ All of it adds to the API. Nothing in 1.0's changes.
 3. **Lots and the plan's reserve** inside the company the events build. The cap table it gives out is unchanged.
 4. **A priced round at a stated price** (R32, first, in 11b), and the check built on it (11i).
 5. **The price where a SAFE's or note's cap takes over** (R33, 11c), for a round's summary (11c2).
-6. **`ledgerAsOf`:** the table as of a date, expired grants out (L18), and the warnings that depend on the date.
+6. **`ledgerAsOf`:** the table as of a date, expired grants out (L18), and the warnings that depend on the date. From 11j, it and each table `buildLedger` gives also give the order the table's series, SAFEs and notes were issued in, as `readOcf` gives it (O14), so Modeling can start from the record (section 3; changed before 11j).
 7. **Warnings** as a result type of their own, a code, the event, the subject and plain words, with stable codes, as import notes have (O10).
 8. **`writeOcf`:** the ledger as of a date, as OCF files (section 4).
 
@@ -213,14 +225,28 @@ An OCF or OCX import opens as it does now, a starting table (R31), as of its dat
 
 ## 3. The views
 
-**Beside the payouts:** today's three tabs. 11c added a SAFEs tab beside them, and 11c2 took it out again: a round is modeled where rounds are, on the Rounds tab. With a ledger, a company has four tabs: **Ledger** (today's Rounds), **Cap table**, **Holders** and **Payouts**. A cap table entered directly keeps today's tabs, with "Record what happens from here" where "Add a round" is. The exact layout is the page steps'.
+**Two parts of one page** (changed before 11j; until then, today's three tabs, Payouts, Cap table and Rounds):
+- **"Cap table," the record:**
+  - **Ledger:** the events, from the papers.
+  - **Table:** the cap table as of a date.
+  - **Holders:** each holder's history.
+  - Later, **"Export to OCF"**.
+
+  Only what happened. A round is added here as recorded, from its closing papers (`recorded_round`).
+- **"Modeling":**
+  - **Rounds:** trial rounds, each with its summary of what its SAFEs and notes convert into.
+  - **Payouts,** with the sale's terms.
+
+  It starts from the record as of a date, today by default, and nothing in it changes the record.
+
+The exact layout is the page steps'.
 
 ### The cap table as of any date
 
 - **A date,** defaulting to today. Events after it are greyed on the Ledger tab.
 - **One row per holder,** a column per class, then options, warrants and the pool, with each holder's share of shares outstanding and of fully diluted, as R2 counts it: stock, options, warrants and the pool, SAFEs and notes left out and listed below with their amounts and caps.
 - **By class:** authorized, outstanding, reserved, available.
-- **The Payouts tab follows the date,** so "what would a sale pay on the cap table as of March 2024" is one change.
+- **Modeling has its own date,** the date of the record it starts from, today by default (changed before 11j). So "what would a sale pay on the cap table as of March 2024" is one change there. Moving this table's date doesn't move Modeling's.
 - **Download as CSV,** a local file.
 
 ### Each holder's history
@@ -228,7 +254,7 @@ An OCF or OCX import opens as it does now, a starting table (R31), as of its dat
 - **Every event that moved them,** in date order: what happened, the change, and the balance after, class by class.
 - **Their grants:** granted, exercised, cancelled, outstanding, by grant.
 - **Their SAFEs and notes,** and what each converted into: the shares, the price, and whether the cap or the discount set it.
-- **Their payout** at the exit value chosen on Payouts.
+- **Their payout** at the exit value chosen in Modeling, on its trial rounds if it has any. The history is the record's alone.
 - **Download as CSV.**
 
 ### A SAFE's conversion at a chosen price
@@ -236,7 +262,7 @@ An OCF or OCX import opens as it does now, a starting table (R31), as of its dat
 **It comes first** (your answers). It's what founders asked for most, and it doesn't need the ledger.
 - **Where it works:** from 11c, on every table the page builds today: a company built from rounds, a cap table entered directly, and an import.
 - **Where it is, since 11c2:** on the Rounds tab, the one way to model a round. On a cap table entered directly or imported, "Add a round" starts the company's rounds from it, as R31 does, so an import keeps its date and issue order (O14). The Rounds tab says that adding a round shows what its SAFEs and notes convert into, and that removing the round takes it back. Where SAFEs or notes are outstanding, the Payouts tab has one line pointing there.
-- **Once the ledger comes:** a round modeled on the Ledger tab is a worked-out round, flagged `worked_out_round` until the closing papers come in. It's recorded where it's modeled, so there's nothing to add to the ledger afterwards.
+- **Once the ledger comes** (changed before 11j): a round is modeled in Modeling, as a trial round on the record as of a date, and is never written into the record. When it closes, the founder records it on the Ledger from its papers, as a `recorded_round`, whose check compares it with its terms (L14). 11c2's "recorded where it's modeled" now reads "modeled in Modeling, recorded on the Ledger."
 
 In each priced round's summary, every SAFE and note it converts, since post-money SAFEs count each other (R4):
 - **The founder gives the round:** its price per share, or its pre-money valuation; the amount raised; the pool target after it, if any; and the new series' terms, as "Add a round" fills them.
@@ -244,15 +270,55 @@ In each priced round's summary, every SAFE and note it converts, since post-mone
 - **The price where the cap takes over** (R33): the exact price per share above which the cap, not the discount, sets its price.
   - **Where it's given:** a SAFE or note whose cap price is the same at any round price. That's every note, every post-money SAFE with nothing beside it converting at a discount or without a cap, and a pre-money SAFE in a round that doesn't top up the pool.
   - **Where it's left out:** where the cap price moves with the round's price, as a pre-money SAFE's does in a round that tops up the pool. There the summary says which one sets the price at the round's. The general case is on the Later list.
-- **The payouts** follow the round, as they follow any round on the Rounds tab.
+- **The payouts** follow the round, as they follow any trial round in Modeling.
 
 It says what the SAFE's text gives at that price by spillpoint's reading (R4, R23, R24), naming the rule, and nothing more.
+
+### Modeling, on the record (changed before 11j)
+
+**How it builds:**
+- **Where it starts:** the record as of Modeling's date, `ledgerAsOf(ledger, date)`. That's its cap table, grants past their expiry out (L18), and the order its series, SAFEs and notes were issued in. An earlier file starts after an event instead (section 4): the one its payouts used, or a table's `start`. Its table is that event's in `buildLedger`, with its issue order.
+- **Its trial rounds:** priced rounds, by their price per share or their pre-money, as "Add a round" takes them today (R32). Each is dated on or after the date Modeling starts from.
+- **Built together:** `buildCapTables` on a `start` event holding that table and its issue order (R31, C17), then the trial rounds. That's the path an import takes to "Add a round" today, and 11h's split test holds a ledger's tables to `buildCapTables`' from any table. The payouts run on the last table, or on the record's own when there's no trial.
+- **Never saved into the record:** the trial rounds are saved in the file's `modeling`, apart from the ledger's events (section 4). Adding, changing or removing one changes nothing in `events`, and a test holds every event byte for byte.
+- **The record's warnings stay the record's.** A trial round gets none of the ledger's: it isn't recorded, so `worked_out_round` would say nothing new. Its own summary says what it is.
+- **An undated event after the last dated one** isn't in the table as of any date (L2). Starting as of today leaves it out, and the Ledger's `undated_event` says why.
+
+**What the engine needs:** one addition, the issue order.
+- **What it is:** `ledgerAsOf` gives it, and so does each `buildLedger` table, as `readOcf` gives it: the table's preferred series, SAFEs and notes, earliest issued first (O14).
+- **The page has the rest:** the table as engine input (`capTableJson`), the `start` event, and the round at a stated price.
+- **Nothing that 1.0 or 11h–11i built changes.**
+
+**From a trial to the record:** when the round closes, the founder records it on the Ledger.
+- **I'd add a shortcut:** on a trial round, "Record it from its papers". It opens a recorded round with the trial's series, terms and price filled in, and every count blank, with the trial's worked-out count beside each, never filled in (section 2).
+- **The trial stays** in Modeling until the founder removes it.
+- It's in 11j2 below. Leave it out if you'd rather the two never meet.
+
+### The two parts, and where a file opens (changed before 11j)
+
+**Labels:**
+- **"Cap table" and "Modeling":** the page's two parts, switched at the top.
+- **Within Cap table:** "Ledger", "Table" and "Holders" (11l), with "Export to OCF" as a button there (11n).
+- **Within Modeling:** "Rounds" and "Payouts".
+- **Today's tabs move:** today's "Cap table" tab, the editor of a table entered directly, becomes the record's starting table on the Ledger. Its "Exit terms" card goes to Payouts.
+
+**Where each kind of file opens:**
+
+| What's opened | What it becomes | Opens on |
+|---|---|---|
+| A version 8 file | as saved | where it was saved (`view.part`, `view.tab`), else Cap table, Ledger |
+| An earlier file with rounds | its holders and events are the record, each worked-out round flagged. Its sale's terms are Modeling's, starting after the event its payouts used | Modeling, Payouts, as it opened before, with the same payouts |
+| A cap table entered directly: an earlier file without rounds, or "Enter a cap table" | the record's starting table, undated until the founder dates it. Modeling starts after it | Modeling, Payouts, as before |
+| An import, OCF or OCX | the record's starting table, dated as of the export, with its issue order (O14). Modeling starts after it | Modeling, Payouts, after the import's review, as now |
+| A new record from the company's papers (11k) | the record, event by event | Cap table, Ledger |
+
+Each earlier kind opens where it does today, with the payouts it gives today. Only a version 8 file, or a record started from the papers, opens on the Ledger.
 
 ## 4. The file
 
 ### Version 8
 
-C13's file grows. A company with a ledger saves:
+C13's file grows, and keeps the record and the modeling apart (changed before 11j). Every company saves:
 
 ```json
 {
@@ -263,21 +329,33 @@ C13's file grows. A company with a ledger saves:
   "plan": {"id": "plan", "name": "2021 Stock Plan", "returns_to_pool": true},
   "events": [...],
   "documents": {"<event id>": [{"paper": "Board consent", "have": true, "note": "..."}]},
-  "cap_table_after_event": "...", "range": [...], "exit_date": "...", "view": {"as_of": "2026-11-27", ...}
+  "modeling": {"from": {"as_of": null}, "rounds": [...],
+               "range": [...], "exit_date": "...", "carve_out": {...}, "payment_schedules": [...]},
+  "view": {"part": "modeling", "tab": "payouts", "as_of": "2026-12-01", "exit_value": "...", "you": "..."}
 }
 ```
 
-- **`company`, `plan` and holders' `kind`** are engine input. The checks and the export read them. Each is optional, so every earlier file is already one without them.
+- **The record** is `company`, `holders`, `plan` and `events`: a ledger, engine input as it stands. `company`, `plan` and holders' `kind` are optional, so every earlier file's holders and events are already one without them. The checks and the export read them.
 - **`documents`** is the page's alone, keyed by event (answer 3). It says whether the founder has each paper and holds a note. It never holds the papers themselves.
-- **Everything else** is version 7's. The saved file stays valid engine input, as C13 says, less the page's own fields.
+- **`modeling`** is the page's, apart from the record:
+  - **`from`,** where it starts: `{"as_of": date}`, null for today, or `{"after_event": id}` for an earlier file (below).
+  - **`rounds`,** its trial rounds, priced rounds as `buildCapTables` reads them.
+  - **The sale's terms,** which version 7 kept at the top: `range`, `exit_date`, `carve_out` and `payment_schedules`.
+
+  The record and `modeling` together build the cap table the payouts use (section 3). Nothing in `modeling` is ever written into `events`.
+- **`cap_table`, `as_of`, `issue_order` and `cap_table_after_event`** go. A table entered directly or imported is the record's `start` event, with its date and issue order (C17). Where Modeling starts is `modeling.from`.
+- **`view`** gains the part and tab the file was saved on.
+- **The record stays valid engine input,** as C13 says, read without the page's own fields.
 
 ### Opening every earlier version
 
-- **Versions 1 to 7** migrate forward as they do now (`file.ts`'s `MIGRATIONS`), and 7 to 8 changes nothing: every new field is optional.
-- **A file with rounds** opens as a ledger with no company or plan. Its undated events are listed as `undated_event`, Millrace's two grant events among them, and its worked-out rounds as `worked_out_round`. Its payouts are unchanged.
-- **A cap table entered directly** opens as it does now.
+- **Versions 1 to 7** migrate forward as they do now (`file.ts`'s `MIGRATIONS`), then 7 to 8 (changed before 11j):
+  - **A file with rounds:** its holders and events become the record, a ledger with no company or plan. Its undated events are listed as `undated_event`, Millrace's two grant events among them, and its worked-out rounds as `worked_out_round`. Its sale's terms go to `modeling`, which starts after the event its payouts used, `cap_table_after_event`, the last event or an earlier one. It has no trial rounds, so its payouts are unchanged.
+  - **A cap table entered directly or imported:** the record's `start` event, with the `as_of` and `issue_order` version 7 kept beside it. `modeling` starts after it, with the file's sale terms.
 - **A version 8 file on an older page** is refused as newer, as now.
-- **Tests:** each version opened from a file, and a fixture saved by the page before 11j, as `saved-0.6.0.test.tsx` does for 0.6.0, every payout the same as before.
+- **Tests:**
+  - each version opened from a file, a fixture saved by the page before 11j (as `saved-0.6.0.test.tsx` does for 0.6.0), and Millrace's sample, every payout the same as before
+  - the record's events as the file had them, byte for byte
 
 ### Export to OCF
 
@@ -361,24 +439,34 @@ Each is one branch and one PR, a review note, then a stop. **The SAFE view comes
   - **the round on its whole size,** its later closings' purchases in, its own comparisons on its last closing (L12, L14; Jordan, 11g review)
   - **a recorded pool within rounding counted either way,** and **the 90 days** for an earlier series' conversion price, with `later_closing_past_90_days` (L12, L14, L15; Jordan, 11g review)
   - **`conversion_preference_above_price`'s words** when a conversion's shares are wrong too: they say the shares "were issued at" the price by its terms, which a record at another count wasn't (Jordan, 11g review). Settled in 11i0, a cases step of its own, since a locked case had those words: they name the price by its terms without saying the shares were issued at it (L15); 11i builds them.
-- **11j, the file and the Ledger tab:**
-  - version 8, opening every earlier version (section 4)
+- **11j1, the two parts and the file** (changed before 11j):
+  - **The page in two parts,** Cap table and Modeling, labeled as section 3 says. The Ledger lists the record's events with today's editors, the record's table as of today beside them. Modeling has today's Rounds, as trial rounds on the record, and Payouts.
+  - **Version 8,** its `modeling` apart from the record, and every earlier version and import opening as sections 3 and 4 say.
+  - **The engine's one addition:** the issue order on `ledgerAsOf` and on each `buildLedger` table (section 1, item 6). Additions only.
+  - **Tests:**
+    - every earlier version, the fixture saved before 11j, and Millrace's sample, paying out as before
+    - a trial round added, changed and removed, leaving the record's events byte for byte
+    - Modeling's tables equal to `buildCapTables` on the record's `start`
+    - the privacy test
+- **11j2, the Ledger's events:**
   - every event dated, and the new events under "Add an event"
+  - **a round as recorded** (`recorded_round`, `later_closing`), with the worked-out count beside each count it asks for, never filled in (section 2)
+  - "Record it from its papers" on a trial round (section 3), if you agree to it
   - the "Worth checking" list
     - **within-rounding differences are listed with the others,** each with both numbers, not collapsed or hidden (Jordan, 11g)
   - the papers each event comes from (answer 3)
   - the privacy test covers the new fields: nothing leaves the page, nothing goes in a URL
 - **11k, guided setup:** "Start from your company's papers", its eight steps and their checks. An acceptance test enters Quillfern's papers step by step and gets `ledger-01`'s tables and warnings.
-- **11l, the cap table as of a date and each holder's history,** with their CSVs. "Add it to the ledger" was dropped in 11c2: a round is recorded where it's modeled, on the Ledger tab. Tests:
+- **11l, the cap table as of a date and each holder's history,** in the Cap table part, with their CSVs. "Add it to the ledger" was dropped in 11c2. Since 11j, a round is modeled in Modeling and recorded on the Ledger. Tests:
   - Quillfern on each date its derivation lists
   - Founder A's history through the split and the transfer
   - Employee C's history through the repurchase and both exercises
-  - Payouts following the date
+  - Modeling following its own date
 - **11m, `writeOcf`:** the export, and its round trip on Quillfern, Millrace recorded and every `ledger-` case. Millrace's prices come back to OCF's 10 places, as `ocf-11` reads them. No new locked case: the round trip runs against ones already locked.
-- **11n, "Export to OCF" on the page:** a .zip writer of stored entries, read back by the page's own reader (`zip.ts`) in its test. You validate a few exports against OCF's schemas in `local/`.
+- **11n, "Export to OCF" on the page,** in the Cap table part: a .zip writer of stored entries, read back by the page's own reader (`zip.ts`) in its test. You validate a few exports against OCF's schemas in `local/`.
 - **11o, the release:** 1.1.0 (answer 1), `notes/release-1.1.0.md`, both READMEs, and the packed build checked. You publish and tag. Nothing here needs the SAFE view's engine part on npm sooner. If you want it there, a release step can follow 11c.
 
-11h or 11j may split in two. `CLAUDE.md`'s "Where things stand" gets its line in 11b, and the repo layout's `cases/` line in 11d.
+11j splits in two, 11j1 and 11j2 (changed before 11j). `CLAUDE.md`'s "Where things stand" gets its line in 11b, and the repo layout's `cases/` line in 11d.
 
 ### For the assumptions file
 
@@ -451,5 +539,5 @@ The step names in these questions are the plan's first lettering, before your an
 - **Unchanged:** `buildCapTables`, which still refuses a grant beyond the pool, and every answer every locked case gives.
 - **The page:**
   - first, a round by its price per share, and each round's summary saying what each SAFE and note converts into and why
-  - then a cap table a founder keeps: the Ledger tab, guided setup, the cap table as of a date, each holder's history, and export to OCF
+  - then a cap table a founder keeps, in two parts of one page: the record ("Cap table": the Ledger, the cap table as of a date, each holder's history, and export to OCF, with guided setup to start one) and "Modeling" (trial rounds and payouts, on the record and never in it)
   - saved files are version 8, and every earlier version opens
