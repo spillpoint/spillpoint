@@ -113,6 +113,11 @@ export interface LedgerTable {
   movements: LedgerMovement[];
   poolChange: Decimal;
   warnings: LedgerWarning[];
+  /**
+   * O14 (11j1): the order the table's preferred series, SAFEs and notes were issued in, earliest first, as `readOcf`
+   * gives it: what a starting table takes (R31) for R25's "issued before".
+   */
+  issueOrder: string[];
 }
 
 /** L2: the cap table as of a date, grants past their expiry out (L18), with the warnings that depend on the date. */
@@ -122,6 +127,8 @@ export interface LedgerAsOf {
   event: string | null;
   capTable: CapTable;
   warnings: LedgerWarning[];
+  /** O14 (11j1): the table's preferred series, SAFEs and notes in the order they were issued, earliest first. */
+  issueOrder: string[];
 }
 
 // ---------- reading ----------
@@ -332,6 +339,11 @@ class Builder {
   private readonly overNow = new Set<string>();
   private readonly seenEvents = new Set<string>();
   private lastDated: { date: string; id: string } | null = null;
+  /**
+   * O14: when each series, SAFE and note was first issued: the event, its date (an undated event's, the last date above
+   * it), and a starting table's own rank (R31), which its `issue_order` gives.
+   */
+  private readonly issued = new Map<string, { index: number; date: string; start: number | null }>();
   /** L3: how many lines with no lot id each holder has had in the current event, for the default ids' :2, :3. */
   private lines = new Map<string, number>();
 
@@ -370,6 +382,7 @@ class Builder {
     const details = this.handle(type, ev, ctx);
     for (const sid of [...this.company.securities.map((s) => s.id), ...this.company.safes.map((f) => f.id), ...this.company.notes.map((n) => n.id)]) {
       if (!this.company.order.has(sid)) this.company.order.set(sid, i);
+      if (!this.issued.has(sid)) this.issued.set(sid, { index: i, date: this.lastDated?.date ?? "", start: type === "start" ? this.company.order.get(sid)! : null });
     }
     this.syncPool();
     this.checkLots(at);
@@ -382,6 +395,7 @@ class Builder {
       movements,
       poolChange: this.company.unissuedPool.minus(poolBefore),
       warnings,
+      issueOrder: this.issueOrder(),
     };
   }
 
@@ -1156,6 +1170,32 @@ class Builder {
 
   // ---------- the parts ----------
 
+  /**
+   * O14: the table's preferred series, SAFEs and notes, earliest issued first. A starting table's come first, in the
+   * order it gives (R31). After it: by date; on one date a series before a SAFE or note, which counts as issued after it;
+   * then the order of the events; then the table's own order, series, SAFEs, notes. A SAFE or note transferred keeps its
+   * place (L9): it keeps its id.
+   */
+  issueOrder(): string[] {
+    const c = this.company;
+    const listed = [
+      ...c.securities.filter((s) => s.kind === "preferred").map((s) => ({ id: s.id, series: true })),
+      ...c.safes.map((f) => ({ id: f.id, series: false })),
+      ...c.notes.map((n) => ({ id: n.id, series: false })),
+    ].map((x, position) => ({ ...x, position, at: this.issued.get(x.id)! }));
+    listed.sort((a, b) => {
+      if (a.at.start !== null || b.at.start !== null) {
+        if (a.at.start === null) return 1;
+        if (b.at.start === null) return -1;
+        return a.at.start - b.at.start;
+      }
+      if (a.at.date !== b.at.date) return a.at.date < b.at.date ? -1 : 1;
+      if (a.series !== b.series) return a.series ? -1 : 1;
+      return a.at.index - b.at.index || a.position - b.position;
+    });
+    return listed.map((x) => x.id);
+  }
+
   /** L21: the holders holding something, and option and warrant classes while something is outstanding in them. */
   snapshot(): CapTable {
     const ct = this.company.snapshot();
@@ -1423,5 +1463,5 @@ export function ledgerAsOf(value: unknown, asOf: string, path = "ledger"): Ledge
   const builder = new Builder(ledger, path);
   for (let i = 0; i <= last; i++) builder.apply(ledger.events[i]!, i);
   const warnings = builder.asOf(asOf);
-  return { asOf, event: last < 0 ? null : (ledger.events[last]!.id as string), capTable: builder.snapshot(), warnings };
+  return { asOf, event: last < 0 ? null : (ledger.events[last]!.id as string), capTable: builder.snapshot(), warnings, issueOrder: builder.issueOrder() };
 }

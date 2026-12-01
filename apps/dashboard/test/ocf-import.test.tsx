@@ -73,7 +73,7 @@ describe("the terms OCF leaves open", () => {
     click("Use this cap table");
     expect(await screen.findByText(/^Imported Millrace Robotics, Inc\. from 8 files\./)).toBeTruthy();
     click("Save");
-    const seriesB = JSON.parse(await downloads[0]!.text()).cap_table.securities.find((s: { id: string }) => s.id === "series_b");
+    const seriesB = JSON.parse(await downloads[0]!.text()).events[0].cap_table.securities.find((s: { id: string }) => s.id === "series_b");
     expect(seriesB).toMatchObject({ participation: "participating", cap_multiple: null });
   });
 

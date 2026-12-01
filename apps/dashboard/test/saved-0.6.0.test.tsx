@@ -2,7 +2,8 @@
 // where it was `<series>_shadow` (07b), and an older file names it wherever a round refers to it, so saved files move
 // to version 7, renaming it as they open. The two fixtures were saved by the page at v0.6.0 (fixtures/README.md):
 // the Millrace example as it opens, and a company built on the page, its Series A converting two SAFEs at two prices
-// and a Series B after it. results-0.6.0.json is what 0.6.0's engine paid on each, as the page opened it.
+// and a Series B after it. results-0.6.0.json is what 0.6.0's engine paid on each, as the page opened it. Since 11j1a
+// the page saves version 8, the record and the modeling apart: each fixture's rounds are its record, as renamed.
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -14,7 +15,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../src/App.tsx";
 
 import { VERSION, fileText, readFile } from "../src/file.ts";
-import { exitOf } from "./payouts.ts";
+import { exitOf, version7Text } from "./payouts.ts";
 
 const fixture = (name: string) => readFileSync(resolve(import.meta.dirname, "fixtures", name), "utf8");
 interface Recorded {
@@ -30,11 +31,11 @@ const totals = (m: Map<string, D>) => Object.fromEntries([...m].map(([k, v]) => 
 function savedBack(text: string): string {
   const opened = readFile(text);
   if (!opened.ok) throw new Error(opened.message);
-  return fileText(opened.name, opened.draft, opened.view ?? undefined, opened.rounds, opened.origin);
+  return fileText(opened.name, opened.draft, opened.view ?? undefined, opened.rounds, opened.origin, opened.trials);
 }
 
-it("saves files as version 7", () => {
-  expect(VERSION).toBe(7);
+it("saves files as version 8", () => {
+  expect(VERSION).toBe(8);
 });
 
 describe.each(["millrace-saved-0.6.0.json", "company-saved-0.6.0.json"])("%s, saved by the page at v0.6.0", (name) => {
@@ -76,9 +77,12 @@ describe.each(["millrace-saved-0.6.0.json", "company-saved-0.6.0.json"])("%s, sa
     expect(within(document.getElementById("panel-rounds")!).queryAllByRole("alert")).toEqual([]);
   });
 
-  it("saves back as version 7, with no _shadow left, and opens again to the same", () => {
+  it("saves back as version 8, with no _shadow left, and opens again to the same", () => {
     const saved = savedBack(text);
-    expect(JSON.parse(saved).version).toBe(7);
+    expect(JSON.parse(saved).version).toBe(8);
+    // Its rounds are the record, as renamed; Modeling starts where its payouts ran, with no trial rounds.
+    const opened = readFile(text);
+    expect(opened.ok && [JSON.parse(saved).events, JSON.parse(saved).modeling.from]).toEqual(opened.ok && [opened.rounds!.events, { after_event: opened.rounds!.after }]);
     expect(saved).not.toMatch(/_shadow/);
     expect(saved).toMatch(/_safes/);
     expect(exitOf(saved)).toEqual(exitOf(text));
@@ -88,7 +92,9 @@ describe.each(["millrace-saved-0.6.0.json", "company-saved-0.6.0.json"])("%s, sa
 
 describe("what the migration leaves alone", () => {
   it("opens a version 6 file saved since 0.7.0's names, already with _safes, unchanged", () => {
-    const current = { ...JSON.parse(savedBack(fixture("company-saved-0.6.0.json"))), version: 6 };
+    const opened7 = readFile(fixture("company-saved-0.6.0.json"));
+    if (!opened7.ok) throw new Error(opened7.message);
+    const current = { ...JSON.parse(version7Text(opened7.name, opened7.draft, undefined, opened7.rounds)), version: 6 };
     const opened = readFile(JSON.stringify(current));
     if (!opened.ok) throw new Error(opened.message);
     expect(opened.rounds!.events).toEqual(current.events);
@@ -138,6 +144,6 @@ describe("what the migration leaves alone", () => {
     const asSeven = readFile(JSON.stringify({ ...file, version: 7 }));
     if (!asSix.ok || !asSeven.ok) throw new Error("both should open");
     expect(asSix.draft).toEqual(asSeven.draft);
-    expect(JSON.parse(savedBack(JSON.stringify(file))).cap_table).toEqual(JSON.parse(savedBack(JSON.stringify({ ...file, version: 7 }))).cap_table);
+    expect(savedBack(JSON.stringify(file))).toEqual(savedBack(JSON.stringify({ ...file, version: 7 })));
   });
 });

@@ -15,6 +15,15 @@ Today the page answers one question: given a cap table, or the rounds that built
 
 Sections 1, 3, 4 and 6 and the release notes below say it that way now. Section 3 says how Modeling builds on the record, and where each kind of file opens. The answers at the end are as given.
 
+**Jordan's answers to 11j0, and from its review** (2026-12-01), written into sections 3 and 6:
+1. **"Record it from its papers":** yes, in 11j2. It fills in the series, its terms and the investors' names, and leaves every number blank, the price and each amount as well as the counts, each with the trial's number beside it. The check works from the recorded price and amounts, so a trial's number kept by mistake would make a wrong record check out clean.
+2. **Modeling keeps its own date,** with "Model from this date" on the Table.
+3. **As written:** an earlier file's rounds after the event its payouts used stay in the record, flagged `worked_out_round`. If one was a real round, moving it to Modeling would take it out of the record with nothing saying so, and a grant or SAFE after it would stay in the record without it.
+4. **In 11j1 the Ledger doesn't add a worked-out round.** "Add a round" is Modeling's, and recording a round comes in 11j2. A worked-out round an earlier file brought in can still be edited or removed.
+5. **The table beside the Ledger is the table after its last event,** not as of today. As of today, a cap table entered directly, being undated, gives an empty table (L2). The table as of a date is the Table's, in 11l.
+6. **Modeling says where it starts,** "as of Dec 1, 2026" or "after the Series A". When the record has events after that, it says how many, with a way to start after the record's last event. Otherwise a founder who records a grant in an old file won't see it in the payouts.
+7. **A holder's payout on Holders** (11l) says it's Modeling's, at its date and naming any trial rounds, so the record's view never shows a trial round's numbers as the record's.
+
 **The short version:**
 - **The ledger is the rounds the page already builds, grown up.** The engine builds a company from dated events today: shares issued, a pool, grants, warrants, SAFEs, notes, priced rounds. A ledger adds what happens between rounds (exercises, cancellations, repricings, repurchases, transfers, a split, a SAFE or note that ends unconverted) and makes every event dated. Each event leaves a cap table, as now. Payouts, breakpoints and every locked case are unchanged.
 - **A round is recorded as issued, and checked against its terms.** Today's priced round is worked out from its terms. A founder's ledger has to match the papers: the price the stock purchase agreement states and the shares each investor and each SAFE actually got. So a recorded round takes those, and the engine works the same round out at the stated price and says where the two differ. That check is the "correctly" in "record each round correctly", and the same machinery is the SAFE view.
@@ -246,7 +255,7 @@ The exact layout is the page steps'.
 - **A date,** defaulting to today. Events after it are greyed on the Ledger tab.
 - **One row per holder,** a column per class, then options, warrants and the pool, with each holder's share of shares outstanding and of fully diluted, as R2 counts it: stock, options, warrants and the pool, SAFEs and notes left out and listed below with their amounts and caps.
 - **By class:** authorized, outstanding, reserved, available.
-- **Modeling has its own date,** the date of the record it starts from, today by default (changed before 11j). So "what would a sale pay on the cap table as of March 2024" is one change there. Moving this table's date doesn't move Modeling's.
+- **Modeling has its own date,** the date of the record it starts from, today by default (changed before 11j). So "what would a sale pay on the cap table as of March 2024" is one change there. Moving this table's date doesn't move Modeling's, but "Model from this date" here sets Modeling's to it (Jordan, answer 2 to 11j0).
 - **Download as CSV,** a local file.
 
 ### Each holder's history
@@ -254,7 +263,7 @@ The exact layout is the page steps'.
 - **Every event that moved them,** in date order: what happened, the change, and the balance after, class by class.
 - **Their grants:** granted, exercised, cancelled, outstanding, by grant.
 - **Their SAFEs and notes,** and what each converted into: the shares, the price, and whether the cap or the discount set it.
-- **Their payout** at the exit value chosen in Modeling, on its trial rounds if it has any. The history is the record's alone.
+- **Their payout** at the exit value chosen in Modeling. It says it's Modeling's, at Modeling's date, and names any trial rounds it counts, so the record's view never shows a trial round's numbers as the record's (Jordan, 11j0 review). The history is the record's alone.
 - **Download as CSV.**
 
 ### A SAFE's conversion at a chosen price
@@ -283,18 +292,23 @@ It says what the SAFE's text gives at that price by spillpoint's reading (R4, R2
 - **Never saved into the record:** the trial rounds are saved in the file's `modeling`, apart from the ledger's events (section 4). Adding, changing or removing one changes nothing in `events`, and a test holds every event byte for byte.
 - **The record's warnings stay the record's.** A trial round gets none of the ledger's: it isn't recorded, so `worked_out_round` would say nothing new. Its own summary says what it is.
 - **An undated event after the last dated one** isn't in the table as of any date (L2). Starting as of today leaves it out, and the Ledger's `undated_event` says why.
+- **It says where it starts** (Jordan, 11j0 review): "as of Dec 1, 2026" or "after the Series A". When the record has events after that, it says how many, with "Start after the record's last event". Otherwise a founder who records a grant in an old file wouldn't see it in the payouts.
 
 **What the engine needs:** one addition, the issue order.
 - **What it is:** `ledgerAsOf` gives it, and so does each `buildLedger` table, as `readOcf` gives it: the table's preferred series, SAFEs and notes, earliest issued first (O14).
 - **The page has the rest:** the table as engine input (`capTableJson`), the `start` event, and the round at a stated price.
 - **Nothing that 1.0 or 11h–11i built changes.**
 
-**From a trial to the record:** when the round closes, the founder records it on the Ledger.
-- **I'd add a shortcut:** on a trial round, "Record it from its papers". It opens a recorded round with the trial's series, terms and price filled in, and every count blank, with the trial's worked-out count beside each, never filled in (section 2).
+**From a trial to the record:** when the round closes, the founder records it on the Ledger. On a trial round, "Record it from its papers" (Jordan, answer 1 to 11j0; 11j2):
+- **What it fills in:** the series, its terms and the investors' names.
+- **What it leaves blank:** every number. That's the price and each amount as well as each count, each with the trial's number beside it, never filled in (section 2). The check works from the recorded price and amounts, so a trial's number kept by mistake would make a wrong record check out clean.
 - **The trial stays** in Modeling until the founder removes it.
-- It's in 11j2 below. Leave it out if you'd rather the two never meet.
 
 ### The two parts, and where a file opens (changed before 11j)
+
+**The Ledger in 11j1** (Jordan, 11j0 review):
+- **No worked-out round is added there.** "Add a round" is Modeling's, and recording a round comes in 11j2. A worked-out round an earlier file brought in can still be edited or removed.
+- **The table beside it is the table after the record's last event,** not as of today: as of today, a cap table entered directly, being undated, gives an empty table (L2). The table as of a date is the Table's, in 11l.
 
 **Labels:**
 - **"Cap table" and "Modeling":** the page's two parts, switched at the top.
@@ -307,7 +321,7 @@ It says what the SAFE's text gives at that price by spillpoint's reading (R4, R2
 | What's opened | What it becomes | Opens on |
 |---|---|---|
 | A version 8 file | as saved | where it was saved (`view.part`, `view.tab`), else Cap table, Ledger |
-| An earlier file with rounds | its holders and events are the record, each worked-out round flagged. Its sale's terms are Modeling's, starting after the event its payouts used | Modeling, Payouts, as it opened before, with the same payouts |
+| An earlier file with rounds | its holders and events are the record, each worked-out round flagged, those after the event its payouts used too (Jordan, answer 3 to 11j0). Its sale's terms are Modeling's, starting after the event its payouts used | Modeling, Payouts, as it opened before, with the same payouts |
 | A cap table entered directly: an earlier file without rounds, or "Enter a cap table" | the record's starting table, undated until the founder dates it. Modeling starts after it | Modeling, Payouts, as before |
 | An import, OCF or OCX | the record's starting table, dated as of the export, with its issue order (O14). Modeling starts after it | Modeling, Payouts, after the import's review, as now |
 | A new record from the company's papers (11k) | the record, event by event | Cap table, Ledger |
@@ -329,7 +343,7 @@ C13's file grows, and keeps the record and the modeling apart (changed before 11
   "plan": {"id": "plan", "name": "2021 Stock Plan", "returns_to_pool": true},
   "events": [...],
   "documents": {"<event id>": [{"paper": "Board consent", "have": true, "note": "..."}]},
-  "modeling": {"from": {"as_of": null}, "rounds": [...],
+  "modeling": {"from": {"as_of": null}, "holders": [...], "rounds": [...],
                "range": [...], "exit_date": "...", "carve_out": {...}, "payment_schedules": [...]},
   "view": {"part": "modeling", "tab": "payouts", "as_of": "2026-12-01", "exit_value": "...", "you": "..."}
 }
@@ -340,6 +354,7 @@ C13's file grows, and keeps the record and the modeling apart (changed before 11
 - **`modeling`** is the page's, apart from the record:
   - **`from`,** where it starts: `{"as_of": date}`, null for today, or `{"after_event": id}` for an earlier file (below).
   - **`rounds`,** its trial rounds, priced rounds as `buildCapTables` reads them.
+  - **`holders`,** the holders only the trial rounds name, a new investor say (11j1a). A trial round's holders are never added to the record's.
   - **The sale's terms,** which version 7 kept at the top: `range`, `exit_date`, `carve_out` and `payment_schedules`.
 
   The record and `modeling` together build the cap table the payouts use (section 3). Nothing in `modeling` is ever written into `events`.
@@ -440,24 +455,37 @@ Each is one branch and one PR, a review note, then a stop. **The SAFE view comes
   - **a recorded pool within rounding counted either way,** and **the 90 days** for an earlier series' conversion price, with `later_closing_past_90_days` (L12, L14, L15; Jordan, 11g review)
   - **`conversion_preference_above_price`'s words** when a conversion's shares are wrong too: they say the shares "were issued at" the price by its terms, which a record at another count wasn't (Jordan, 11g review). Settled in 11i0, a cases step of its own, since a locked case had those words: they name the price by its terms without saying the shares were issued at it (L15); 11i builds them.
 - **11j1, the two parts and the file** (changed before 11j):
-  - **The page in two parts,** Cap table and Modeling, labeled as section 3 says. The Ledger lists the record's events with today's editors, the record's table as of today beside them. Modeling has today's Rounds, as trial rounds on the record, and Payouts.
+  - **The page in two parts,** Cap table and Modeling, labeled as section 3 says.
+    - **The Ledger** lists the record's events with today's editors, without adding a worked-out round (answer 4), and the table after its last event beside them (answer 5).
+    - **Modeling** has today's Rounds, as trial rounds on the record, and Payouts. It says where it starts and how many of the record's events come after that, with a way to start after the last (answer 6).
   - **Version 8,** its `modeling` apart from the record, and every earlier version and import opening as sections 3 and 4 say.
   - **The engine's one addition:** the issue order on `ledgerAsOf` and on each `buildLedger` table (section 1, item 6). Additions only.
   - **Tests:**
     - every earlier version, the fixture saved before 11j, and Millrace's sample, paying out as before
     - a trial round added, changed and removed, leaving the record's events byte for byte
     - Modeling's tables equal to `buildCapTables` on the record's `start`
+    - answers 4, 5 and 6
+    - the issue order against O14's rules, on a ledger with a SAFE transfer and a SAFE dated the same day as a series
     - the privacy test
+    - any test that uses today fixes the date
+- **11j1 splits in two** (Jordan, 11j1), each going live on its own:
+  - **11j1a, the record and Modeling apart, under today's tabs:**
+    - the page holds the record and Modeling's trial rounds separately, and a trial round never changes the record
+    - version 8, and every earlier file opening with the payouts it gives today
+    - the Rounds tab shows the record's events, where no round is added (answer 4), apart from the trial rounds, which "Add a round" starts, and says where Modeling starts (answer 6)
+    - the engine's issue order
+    - **Its tests:** the list above but answer 5, which is the Ledger's.
+  - **11j1b, the two parts:** the same pieces regrouped as Cap table (Ledger, its table after the last event beside it, answer 5) and Modeling (Rounds, and Payouts with the sale's terms), labeled and opening as section 3 says, with the tests renamed to match.
 - **11j2, the Ledger's events:**
   - every event dated, and the new events under "Add an event"
   - **a round as recorded** (`recorded_round`, `later_closing`), with the worked-out count beside each count it asks for, never filled in (section 2)
-  - "Record it from its papers" on a trial round (section 3), if you agree to it
+  - "Record it from its papers" on a trial round (section 3; answer 1): the series, its terms and the investors' names filled in, every number blank with the trial's beside it
   - the "Worth checking" list
     - **within-rounding differences are listed with the others,** each with both numbers, not collapsed or hidden (Jordan, 11g)
   - the papers each event comes from (answer 3)
   - the privacy test covers the new fields: nothing leaves the page, nothing goes in a URL
 - **11k, guided setup:** "Start from your company's papers", its eight steps and their checks. An acceptance test enters Quillfern's papers step by step and gets `ledger-01`'s tables and warnings.
-- **11l, the cap table as of a date and each holder's history,** in the Cap table part, with their CSVs. "Add it to the ledger" was dropped in 11c2. Since 11j, a round is modeled in Modeling and recorded on the Ledger. Tests:
+- **11l, the cap table as of a date and each holder's history,** in the Cap table part, with their CSVs, "Model from this date" on the Table (answer 2), and each holder's payout saying it's Modeling's (answer 7). "Add it to the ledger" was dropped in 11c2. Since 11j, a round is modeled in Modeling and recorded on the Ledger. Tests:
   - Quillfern on each date its derivation lists
   - Founder A's history through the split and the transfer
   - Employee C's history through the repurchase and both exercises

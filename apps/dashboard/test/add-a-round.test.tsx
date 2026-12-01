@@ -1,7 +1,8 @@
 // "Add a round" (0.5.0, 05b3a; R31), clicked through in a simulated browser: a cap table imported or entered directly
 // becomes the one a company's rounds start from, its next round is added on the Rounds tab, and the starting table is
 // edited on the Cap table tab, the rounds built again on every change. Quillfern imported with a Series B pays as
-// 05b1's case 26 does, saved and opened again.
+// 05b1's case 26 does, saved and opened again. Since 11j1a the round is a trial round, Modeling's: the file keeps the
+// imported table as the record's one event, and the round apart from it.
 
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -108,11 +109,13 @@ describe("Quillfern imported, a Series B added, saved and opened again (case 26)
 
     const saved = await save();
     const file = JSON.parse(saved);
-    // The file keeps the starting table as the company's first event, in the import's issue order (O14).
-    expect(file).toMatchObject({ version: 7, cap_table_after_event: "series_b" });
-    expect(file.events.map((e: { id: string; type: string }) => [e.id, e.type])).toEqual([["start", "start"], ["series_b", "priced_round"]]);
+    // The file keeps the starting table as the record's one event, in the import's issue order (O14), and the round
+    // as Modeling's, apart from it (11j1a). Together they're case 26's company.
+    expect(file).toMatchObject({ version: 8, modeling: { from: { after_event: "start" } } });
+    expect(file.events.map((e: { id: string; type: string }) => [e.id, e.type])).toEqual([["start", "start"]]);
+    expect(file.modeling.rounds.map((e: { id: string; type: string }) => [e.id, e.type])).toEqual([["series_b", "priced_round"]]);
     expect(file.events[0]).toMatchObject({ date: "2025-12-31", issue_order: ["seed", "series_a"] });
-    expect(file.holders).toEqual(caseJson("edge-26-series-b-on-an-imported-table/inputs.json").holders);
+    expect([...file.holders, ...file.modeling.holders]).toEqual(caseJson("edge-26-series-b-on-an-imported-table/inputs.json").holders);
     expect(paid(saved)).toEqual(case26());
 
     // Opened again, it's the same company: the same rounds, and the same payouts.
@@ -129,9 +132,10 @@ describe("Quillfern imported, a Series B added, saved and opened again (case 26)
     click("Add a round");
     typeSeriesB();
     openTab("Cap table");
+    // It's the record, edited here already: no "Edit the cap table directly", which would write the trial round into it (11j1a).
     expect(screen.getByRole("note").textContent).toBe(
       "This is the cap table the company starts from, on Dec 31, 2025. The event after it on the Rounds tab is built on it, and the payouts use the cap table " +
-        "after Series B Preferred, a priced round. Change it here and that event is built again.Edit the cap table directly",
+        "after Series B Preferred, a priced round. Change it here and that event is built again.",
     );
     // Fund U's pro-rata counts its Series A as it stands in the starting table: 3,000,000 of 18,462,499.2, with its Seed.
     const proRata = () => within(card(/^2\./)).getByText(/^Fund U may buy up to/).textContent;
@@ -163,21 +167,23 @@ describe("Quillfern imported, a Series B added, saved and opened again (case 26)
     }
   });
 
-  it("drops the rounds when asked to edit the cap table directly, keeping the table the payouts use", async () => {
+  it("never makes the trial round's table the record: removing the round goes back to the imported table (11j1a)", async () => {
     await importQuillfern();
+    const before = JSON.parse(await save());
     openTab("Cap table");
     click("Add a round");
     typeSeriesB();
     openTab("Cap table");
+    // Until 11j1a, "Edit the cap table directly" here kept the table after the round as the one entered directly.
+    expect(screen.queryByRole("button", { name: "Edit the cap table directly" })).toBeNull();
+    expect(screen.queryByLabelText("Fund W, Series B Preferred")).toBeNull();
+    openTab("Rounds");
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    click("Edit the cap table directly");
+    click("Remove Series B Preferred, a priced round");
     expect(window.confirm).toHaveBeenCalledWith(
-      "Edit the cap table directly? This drops the 2 events that build it, and what each one worked out on the Rounds tab. " +
-        "The cap table the payouts use, after Series B Preferred, a priced round, stays exactly as it is now, and you edit it here in place of the one the company starts from. " +
-        "A save will keep the cap table, not the rounds. To get the rounds back, start again from Quillfern Labs, Inc., imported from quillfern-macos.zip.",
+      "Remove event 2, Series B Preferred, a priced round? What it did goes, and you're back to the cap table the round started from, with no rounds.",
     );
-    expect(screen.getByLabelText("Fund W, Series B Preferred")).toBeTruthy();
-    expect(JSON.parse(await save()).cap_table).toBeTruthy();
+    expect(JSON.parse(await save())).toEqual(before);
   });
 });
 
@@ -235,7 +241,9 @@ function case27(): { breakpoints: string[]; holders: Record<string, Record<strin
 }
 /** What a saved file pays at its breakpoints over case 27's range, by holder name. */
 function paidByName(fileText: string) {
-  const names = new Map((JSON.parse(fileText).holders as { id: string; name: string }[]).map((h) => [h.id, h.name]));
+  // The record's holders, and the ones only the trial rounds name, a new investor among them (version 8, 11j1a).
+  const file = JSON.parse(fileText) as { holders: { id: string; name: string }[]; modeling: { holders: { id: string; name: string }[] } };
+  const names = new Map([...file.holders, ...file.modeling.holders].map((h) => [h.id, h.name]));
   const { breakpoints, payouts } = payoutsAtBreakpoints({ ...exitOf(fileText), range: ["0", "200000000"] });
   return { breakpoints, holders: Object.fromEntries(Object.entries(payouts).map(([x, p]) => [x, Object.fromEntries(Object.entries(p.holders).map(([id, v]) => [names.get(id)!, v]))])) };
 }
@@ -259,7 +267,8 @@ describe("Larkspur imported, its SAFEs and note converted in a Series B (case 27
       await vi.waitFor(() => expect(within(panel()).queryAllByRole("alert")).toEqual([]), { timeout: ANALYSIS_TIMEOUT });
       const saved = await save();
       const file = JSON.parse(saved);
-      expect(file.events.map((e: { id: string; type: string }) => [e.id, e.type])).toEqual([["start", "start"], ["series_b", "priced_round"]]);
+      expect(file.events.map((e: { id: string; type: string }) => [e.id, e.type])).toEqual([["start", "start"]]);
+      expect(file.modeling.rounds.map((e: { id: string; type: string }) => [e.id, e.type])).toEqual([["series_b", "priced_round"]]);
       expect(file.events[0]).toMatchObject({ date: "2025-06-30", issue_order: ["cls-seed", "safe-x1", "safe-s3", "note-n1", "cls-series-a"] });
       expect(paidByName(saved)).toEqual(case27());
 
@@ -282,7 +291,7 @@ describe("Larkspur imported, case 27's Series B added by its price per share (11
       typeCase27SeriesB("price");
       await vi.waitFor(() => expect(within(panel()).queryAllByRole("alert")).toEqual([]), { timeout: ANALYSIS_TIMEOUT });
       const saved = await save();
-      const round = JSON.parse(saved).events[1];
+      const round = JSON.parse(saved).modeling.rounds[0];
       // Saved as given: its price per share, exactly, and no pre-money.
       expect(round.price_per_share).toBe(CASE_27_PRICE);
       expect(round).not.toHaveProperty("pre_money");
@@ -325,8 +334,9 @@ describe("an imported cap table saved before a round is added (05b3b, Jordan's a
   it("keeps the import's date and issue order, so a round added once it's reopened starts from the same table", async () => {
     await importQuillfern();
     const saved = JSON.parse(await save());
-    expect(saved).toMatchObject({ as_of: "2025-12-31", issue_order: ["seed", "series_a"] });
-    expect(Object.keys(saved)).toEqual(["format", "version", "name", "cap_table", "as_of", "issue_order", "range", "view"]);
+    // Version 8: the imported table is the record's one event, dated and ordered as the import was (C17).
+    expect(saved.events).toMatchObject([{ id: "start", date: "2025-12-31", type: "start", issue_order: ["seed", "series_a"] }]);
+    expect(Object.keys(saved)).toEqual(["format", "version", "name", "holders", "events", "modeling", "view"]);
     fireEvent.change(screen.getByLabelText("Open a saved cap table"), {
       target: { files: [new File([JSON.stringify(saved)], "quillfern.json", { type: "application/json" })] },
     });
@@ -337,7 +347,9 @@ describe("an imported cap table saved before a round is added (05b3b, Jordan's a
     // With the round filled in, it saves, its starting table dated and ordered as the import was.
     typeSeriesB();
     await vi.waitFor(() => expect(within(panel()).queryAllByRole("alert")).toEqual([]), { timeout: ANALYSIS_TIMEOUT });
-    expect(JSON.parse(await save()).events[0]).toMatchObject({ id: "start", date: "2025-12-31", issue_order: ["seed", "series_a"] });
+    const again = JSON.parse(await save());
+    expect(again.events).toEqual(saved.events);
+    expect(again.modeling.rounds.map((e: { id: string }) => e.id)).toEqual(["series_b"]);
   });
 });
 

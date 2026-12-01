@@ -10,8 +10,12 @@ import { resolve } from "node:path";
 import { D, findBreakpoints, prepare, readExit, readInputs, solve, toCents } from "spillpoint";
 
 import { buildExit } from "../src/draft.ts";
+import type { Draft } from "../src/draft.ts";
 import { readFile } from "../src/file.ts";
+import type { View } from "../src/file.ts";
 import { paidCents } from "../src/paid.ts";
+import type { Rounds } from "../src/rounds.ts";
+import type { Origin } from "../src/roundsDraft.ts";
 
 export interface PayoutsAtBreakpoints {
   breakpoints: string[];
@@ -30,6 +34,29 @@ export function payoutsAtBreakpoints(exitInput: unknown): PayoutsAtBreakpoints {
     payouts[toCents(x)] = { holders: cents(payout.holderTotals), classes: cents(payout.classTotals) };
   }
   return { breakpoints: breakpoints.map(toCents), payouts };
+}
+
+/**
+ * A file as the page saved it at version 7, before 11j1a: the rounds or the cap table at the top, an import's date and
+ * issue order beside a cap table, and the sale's terms beside them. A file of an older version is this with its own
+ * version number, less what that version didn't have. Written here, apart from the page's own writer, which writes
+ * version 8.
+ */
+export function version7Text(name: string, draft: Draft, view?: View, rounds?: Rounds | null, origin?: Origin | null): string {
+  const { json } = buildExit(draft);
+  const kept = !rounds && origin ? { ...(origin.date ? { as_of: origin.date } : {}), ...(origin.issueOrder ? { issue_order: origin.issueOrder } : {}) } : {};
+  const file = {
+    format: "spillpoint",
+    version: 7,
+    name: name.trim() || "Untitled cap table",
+    ...(rounds ? { holders: rounds.holders, events: rounds.events, cap_table_after_event: rounds.after } : { cap_table: json.cap_table, ...kept }),
+    range: json.range,
+    ...(json.exit_date ? { exit_date: json.exit_date } : {}),
+    ...(json.carve_out ? { carve_out: json.carve_out } : {}),
+    ...(json.payment_schedules ? { payment_schedules: json.payment_schedules } : {}),
+    ...(view ? { view: { exit_value: view.exitValue, you: view.you } } : {}),
+  };
+  return `${JSON.stringify(file, null, 2)}\n`;
 }
 
 /** A saved file as the page opens it, as an exit input: a cap table, or the one its rounds build. */

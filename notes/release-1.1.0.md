@@ -21,12 +21,13 @@ Started in 11b. The release step, 11o, finishes it.
    - **What to change:** nothing.
    - **Changed answers:** none. A round given its pre-money builds as in 1.0, to every digit: the 191 tables the 41 cases with events build, and every detail but the new field.
 
-2. **A company's ledger** (11h, `docs/ASSUMPTIONS.md` L1 to L23, `docs/SPEC.md` "The ledger").
+2. **A company's ledger** (11h, `docs/ASSUMPTIONS.md` L1 to L24, `docs/SPEC.md` "The ledger").
    - **What:** `buildLedger(ledger)` reads a company's record, holders, plan and dated events, today's and the ledger's own (`plan_increase`, `exercise`, `cancel`, `reprice`, `repurchase`, `transfer`, `split`, `end_convertible`, `amend_safe`, `recorded_round`, `later_closing`). After each event it gives the cap table, what the event worked out, its movements, lot by lot, the pool's change, and its warnings. `ledgerAsOf(ledger, date)` gives the cap table as of a date, grants past their expiry out, with the warnings that depend on the date.
    - **Lots and the plan's pool:** every stock issuance, grant and warrant is a lot with an id, and the pool is the plan's reserve less what's drawn on it. A grant beyond it is recorded with a warning, the pool at 0.
    - **Warnings, not refusals:** what still leaves a cap table is recorded, with a warning that has a stable code. What leaves none is a `LedgerRefusal`, naming the event and field.
    - **A recorded round** is built from what's entered, and checked against its terms (11i): the same round worked out at its stated price, on its whole size, each difference a `recorded_differs` with both numbers and whether the price's own rounding explains it. Where the round can't be worked out at its price, `check_not_worked_out` says why.
    - **Every company built from rounds is a ledger:** `buildLedger` gives `buildCapTables`' tables, except that each lists only the holders holding something. `buildCapTables` is unchanged, and still refuses a grant beyond the pool.
+   - **The issue order** (11j1a, L24): each table, and `ledgerAsOf`'s result, gives its `issueOrder`, the table's series, SAFEs and notes earliest issued first, as `readOcf` gives it, for a `start` event's `issue_order`. `buildCapTables` started from any ledger table with it rebuilds the tables after it exactly.
    - **TypeScript reports:** nothing for code written for 1.0.
    - **Changed answers:** none.
 
@@ -37,3 +38,4 @@ Started in 11b. The release step, 11o, finishes it.
 ## On the page
 
 - **One way to model the next round, on the Rounds tab** (11c, 11c2; ASSUMPTIONS R33 and P3). "Add a round" takes the round by its price per share or its pre-money valuation, and each round's summary explains every SAFE and note it converts. Its line, its shares at which price into which series, shows; under it, in a section closed until opened: its cap price and discount price and which applies, a note's interest to the round's date, its shares and its share after the round, its series and that series' preference, and, where it's exact, the price where its cap takes over. On a cap table entered directly or imported, the Rounds tab says a round added there shows what its SAFEs and notes convert into and that removing it takes it back, and the Payouts tab points there. 11c's SAFEs tab, never released, was folded into it in 11c2.
+- **The record and Modeling, apart** (11j1a; ASSUMPTIONS P4, C13). The record is what happened: a company's events, or a cap table entered directly or imported. A round is tried in Modeling, as a trial round on the record's cap table where Modeling starts, never written into the record. The Rounds tab shows the record and the trial rounds apart, and says where Modeling starts, with a way to start after the record's last event. Saved files are version 8, the record and the modeling apart, and every earlier file opens with the payouts it gave.
