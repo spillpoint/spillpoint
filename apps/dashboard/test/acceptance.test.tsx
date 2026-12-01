@@ -14,7 +14,8 @@
 // Since 11j1a the company's events are its record, which adds no round
 // (Jordan's answer 4 to 11j0): each test's priced round is a trial round,
 // added with "Add a round" under Trial rounds, on the record's cap table after
-// its last event. The numbers are the same.
+// its last event. The numbers are the same. Since 11j1b the record is built on
+// the Ledger, in the Cap table part, and the round tried on Modeling's Rounds.
 
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { D, findBreakpoints, prepare, readExit, readInputs, solve, toCents } from "spillpoint";
@@ -23,19 +24,19 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { analysed } from "./analysis.ts";
 import { shortDollars } from "../src/format.ts";
+import { ledger, openTab } from "./parts.ts";
 import { exitOf } from "./payouts.ts";
 
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
-const panel = () => document.getElementById("panel-rounds")!;
+/** The tab shown: the Ledger, Rounds or Payouts. */
+const panel = () => document.querySelector<HTMLElement>("[data-tab]:not([hidden])")!;
 const card = (title: RegExp) => within(panel()).getByRole("heading", { level: 3, name: title }).closest("li")!;
 /** A line's own words, without the lines under it that explain it. */
 const ownText = (li: Element) => [...li.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("");
 const group = (title: RegExp, name: RegExp) => within(card(title)).getByRole("group", { name });
 const holders = () => within(within(panel()).getByRole("heading", { name: "Holders" }).closest("section")!);
 const choose = (select: HTMLElement, label: string) => fireEvent.change(select, { target: { value: within(select).getByRole("option", { name: label }).getAttribute("value") } });
-/** Shows the record's events or the trial rounds on the Rounds tab (11j1a). */
-const show = (part: "The record" | RegExp) => fireEvent.click(within(panel()).getByRole("button", { name: part }));
 const addEvent = (label: string) => {
   choose(within(panel()).getByLabelText("Type of event"), label);
   click("Add it at the end");
@@ -67,7 +68,7 @@ afterEach(() => vi.restoreAllMocks());
 it("builds the README's rounds example by hand, from a blank company, and gets the README's numbers", async () => {
   render(<App />);
   fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch-rounds" } });
-  fireEvent.click(screen.getByRole("tab", { name: "Rounds" }));
+  openTab("Ledger");
 
   // The holders: the founder, the seed fund and the Series A fund.
   type(holders().getByRole("textbox", { name: "Holder name" }), "Ana (founder)");
@@ -94,7 +95,7 @@ it("builds the README's rounds example by hand, from a blank company, and gets t
 
   // 4. A $5,000,000 Series A at a $20,000,000 pre-money valuation, topping the pool up to 10%: a trial round, on the
   //    record's cap table after the SAFE.
-  show(/^Trial rounds/);
+  openTab("Rounds");
   click("Add a round");
   const round = card(/Series A Preferred, a priced round/);
   type(within(round).getByLabelText("Pre-money valuation ($)"), "20M");
@@ -116,7 +117,7 @@ it("builds the README's rounds example by hand, from a blank company, and gets t
   expect(said).toContain("Series A Fund invests $5,000,000 for 2,888,888 shares of Series A Preferred.");
 
   // The same three breakpoints, with the same reasons, on the Payouts tab.
-  fireEvent.click(screen.getByRole("tab", { name: "Payouts" }));
+  openTab("Payouts");
   // The breakpoints are worked out in the background once the last edit settles: wait for them, not a fixed second.
   const items = [...(await analysed()).querySelectorAll("ol.breakpoints > li")];
   expect(items).toHaveLength(3);
@@ -172,8 +173,9 @@ function engineAt50M(after: "notes" | "series_a"): Map<string, string> {
 it("builds a founder, a note and a round from a blank company, with payouts after each, never choosing which event they use", async () => {
   render(<App />);
   fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch-rounds" } });
-  fireEvent.click(screen.getByRole("tab", { name: "Rounds" }));
-  const after = () => (within(panel()).getByLabelText("Modeling starts after") as HTMLSelectElement).value;
+  openTab("Ledger");
+  // The record's event Modeling starts after, as its card says: the last unless someone picks another.
+  const after = () => within(ledger()).getByText("Modeling starts after this event.").closest("li")!.querySelector("h3")!.textContent;
   const headline = () => screen.getByRole("heading", { level: 1 }).textContent;
 
   // The founder, with the blank company's 10,000,000 common, a noteholder and an investor.
@@ -195,21 +197,22 @@ it("builds a founder, a note and a round from a blank company, with payouts afte
   type(within(note).getByLabelText("Discount (%)"), "20");
   expect(within(panel()).queryAllByRole("alert")).toEqual([]);
   // Modeling follows the record's last event, so the note is outstanding there, and the note's event says so.
-  expect(after()).toBe("notes");
+  expect(after()).toBe("2. A convertible note");
   const outstanding = "Nadia's convertible note isn't converted by any later round in the record, so it's outstanding where Modeling starts.";
   expect(within(card(/A convertible note/)).getByText(outstanding)).toBeTruthy();
 
   // Its interest runs to the sale, so the payouts ask for the sale's date; "Fix it" goes to the field.
-  fireEvent.click(screen.getByRole("tab", { name: "Payouts" }));
+  openTab("Payouts");
   const payouts = document.getElementById("panel-payouts")!;
-  expect(within(payouts).getByText(/Fill this in: a convertible note accrues interest up to the date of the sale\./)).toBeTruthy();
+  // Said at the top, and beside the sale's date, which is on the same tab since 11j1b.
+  expect(within(payouts).getAllByText(/Fill this in: a convertible note accrues interest up to the date of the sale\./).map((el) => el.closest(".notice") !== null)).toEqual([true, false]);
   fireEvent.click(within(payouts).getByRole("button", { name: "Fix it" }));
   const date = screen.getByLabelText("Date of the sale");
   await waitFor(() => expect(document.activeElement).toBe(date));
   type(date, "2026-01-01");
 
   // At $50M the note converts at its cap and Ana gets what the engine gives on the same company, written by hand.
-  fireEvent.click(screen.getByRole("tab", { name: "Payouts" }));
+  openTab("Payouts");
   const atNote = engineAt50M("notes");
   expect(headline()).toBe(`At $50M you get ${atNote.get("Ana (founder)")}`);
   click("By class");
@@ -217,8 +220,7 @@ it("builds a founder, a note and a round from a blank company, with payouts afte
   expect(within(payouts).getByText(/Nadia's convertible note converts to common here\./)).toBeTruthy();
 
   // A $5M Series A at a $20M pre-money valuation on Jan 1, 2026, a trial round. It starts converting the note, as it would the SAFEs.
-  fireEvent.click(screen.getByRole("tab", { name: "Rounds" }));
-  show(/^Trial rounds/);
+  openTab("Rounds");
   click("Add a round");
   const round = card(/Series A Preferred, a priced round/);
   expect((within(round).getByLabelText("Converts the convertible notes still outstanding") as HTMLInputElement).checked).toBe(true);
@@ -240,11 +242,11 @@ it("builds a founder, a note and a round from a blank company, with payouts afte
   expect(within(round).getByText("The payouts use the cap table after this event.")).toBeTruthy();
   expect(card(/^1\. The record's cap table/).querySelector(".rounds__at-sale")).toBeNull();
   // The record is as it was: Modeling still starts after its note, which is outstanding there.
-  show("The record");
-  expect(after()).toBe("notes");
+  openTab("Ledger");
+  expect(after()).toBe("2. A convertible note");
   expect(within(card(/A convertible note/)).getByText(outstanding)).toBeTruthy();
 
-  fireEvent.click(screen.getByRole("tab", { name: "Payouts" }));
+  openTab("Payouts");
   const atRound = engineAt50M("series_a");
   expect(headline()).toBe(`At $50M you get ${atRound.get("Ana (founder)")}`);
   expect(atRound.get("Ana (founder)")).not.toBe(atNote.get("Ana (founder)"));

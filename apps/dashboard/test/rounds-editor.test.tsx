@@ -5,8 +5,9 @@
 // outstanding, from the events as typed. Since 03i, SAFEs and notes in a round
 // that triggers anti-dilution: each piece's line, and the settings that apply.
 // Since 11j1a a company's events are its record, which adds no round (Jordan's
-// answer 4 to 11j0): a new round is a trial round, Modeling's, under "Trial
-// rounds", and the record's select is where Modeling starts.
+// answer 4 to 11j0): a new round is a trial round, Modeling's. Since 11j1b the
+// record's events are on the Ledger, in the Cap table part, and the trial
+// rounds and where Modeling starts on Modeling's Rounds tab.
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -17,14 +18,15 @@ import examples from "virtual:examples";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App.tsx";
+import { openTab, rounds, shown } from "./parts.ts";
 import { ANALYSIS_TIMEOUT } from "./analysis.ts";
 import { shortDollars } from "../src/format.ts";
 
 const headline = () => screen.getByRole("heading", { level: 1 }).textContent;
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
-const openTab = (name: "Payouts" | "Cap table" | "Rounds") => fireEvent.click(screen.getByRole("tab", { name }));
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
-const panel = () => document.getElementById("panel-rounds")!;
+/** The tab shown: the Ledger, Rounds or Payouts. */
+const panel = () => document.querySelector<HTMLElement>("[data-tab]:not([hidden])")!;
 /** The event card headed by this title. */
 const card = (title: RegExp) => within(panel()).getByRole("heading", { level: 3, name: title }).closest("li")!;
 /** A line's own words, without the lines under it that explain it. */
@@ -32,8 +34,6 @@ const ownText = (li: Element) => [...li.childNodes].filter((n) => n.nodeType ===
 const lines = (title: RegExp) => [...card(title).querySelectorAll(".rounds__lines li")].map(ownText);
 const group = (title: RegExp, name: RegExp) => within(card(title)).getByRole("group", { name });
 const edit = (title: string) => click(`Edit ${title}`);
-/** Shows the record's events or the trial rounds on the Rounds tab (11j1a). */
-const show = (part: "The record" | RegExp) => fireEvent.click(within(panel()).getByRole("button", { name: part }));
 /** Adds an event of this type at the end of the list. */
 const addEvent = (label: string) => {
   const select = within(panel()).getByLabelText("Type of event");
@@ -69,7 +69,7 @@ const savedFile = async () => {
 describe("opening an event", () => {
   it("shows its fields in place, and Done closes them", () => {
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     const button = screen.getByRole("button", { name: "Edit Seed Preferred, a priced round" });
     expect(button.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(button);
@@ -85,7 +85,7 @@ describe("opening an event", () => {
 
   it("shows discounts and interest as percentages", () => {
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     edit("SAFEs");
     expect((within(group(/SAFEs/, /SAFE 1: Priya Shah/)).getByLabelText("Discount (%)") as HTMLInputElement).value).toBe("0");
     expect((within(group(/SAFEs/, /SAFE 1: Priya Shah/)).getByLabelText("Cap") as HTMLSelectElement).value).toBe("post");
@@ -95,7 +95,7 @@ describe("opening an event", () => {
 describe("a change to the rounds", () => {
   it("that a later round can't take is caught there: a $10M Seed leaves Harbor Lane's $3M above its Series A pro-rata", () => {
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     edit("Seed Preferred, a priced round");
     type(within(card(/Seed Preferred/)).getByLabelText("Pre-money valuation ($)"), "10M");
     expect(within(card(/Series A Preferred/)).getByRole("alert").textContent).toMatch(
@@ -105,7 +105,7 @@ describe("a change to the rounds", () => {
 
   it("goes straight to the payouts: the Seed at a $7M pre-money valuation", () => {
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     edit("Seed Preferred, a priced round");
     type(within(card(/Seed Preferred/)).getByLabelText("Pre-money valuation ($)"), "7M");
     expect(lines(/Seed Preferred/)[0]).toMatch(/^\$2,500,000 at a \$7,000,000 pre-money valuation, \$9,500,000 post-money: \$0\.\d{6} a share\.$/);
@@ -117,7 +117,7 @@ describe("a change to the rounds", () => {
 
   it("puts the engine's message next to the field, keeps the payouts, won't save, and takes you back to the field", async () => {
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     edit("Seed Preferred, a priced round");
     const amount = within(group(/Seed Preferred/, /Investor 1/)).getByLabelText("Amount ($)");
     type(amount, "a lot");
@@ -133,10 +133,12 @@ describe("a change to the rounds", () => {
     expect(downloads).toEqual([]);
     expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain(`Not saved: the rounds have a problem to fix first. ${message}`);
 
+    // Back to the record's event, on the Ledger (11j1b), which shows its events afresh.
     click("Fix it");
-    expect(screen.getByRole("tab", { name: "Rounds" }).getAttribute("aria-selected")).toBe("true");
-    await vi.waitFor(() => expect(document.activeElement).toBe(amount), { timeout: ANALYSIS_TIMEOUT });
-    type(amount, "2.5M");
+    expect(shown()).toEqual(["Cap table", "Ledger"]);
+    const again = () => within(group(/Seed Preferred/, /Investor 1/)).getByLabelText("Amount ($)");
+    await vi.waitFor(() => expect(document.activeElement).toBe(again()), { timeout: ANALYSIS_TIMEOUT });
+    type(again(), "2.5M");
     expect(within(card(/Seed Preferred/)).queryByRole("alert")).toBeNull();
     openTab("Payouts");
     expect(headline()).toBe("At $100M you get $9.75M");
@@ -144,7 +146,7 @@ describe("a change to the rounds", () => {
 
   it("saves a percentage as an exact fraction, and keeps every other field as it was", async () => {
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     edit("SAFEs");
     type(within(group(/SAFEs/, /SAFE 1: Priya Shah/)).getByLabelText("Discount (%)"), "6.5");
     const file = await savedFile();
@@ -157,7 +159,7 @@ describe("a change to the rounds", () => {
 describe("lines within an event", () => {
   it("adds an investor to the Series A, and removes it", () => {
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     edit("Series A Preferred, a priced round");
     click("Add an investor");
     const added = group(/Series A Preferred/, /Investor 3: Ana Ortiz/);
@@ -167,7 +169,7 @@ describe("lines within an event", () => {
     expect(lines(/Series A Preferred/)).toContain(lines(/Series A Preferred/).find((l) => l?.startsWith("Ana Ortiz invests $1,000,000 for ")));
     openTab("Payouts");
     expect(headline()).toBe(anaAt100M((events) => (events[7]!.investments as object[]).push({ holder: "ana", amount: "1000000" })));
-    openTab("Rounds");
+    openTab("Ledger");
     click("Remove Investor 3: Ana Ortiz");
     openTab("Payouts");
     expect(headline()).toBe("At $100M you get $9.75M");
@@ -177,7 +179,7 @@ describe("lines within an event", () => {
 describe("holders", () => {
   it("adds one, names them in an event, and can't remove them while they're named", async () => {
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     const holders = () => within(screen.getByRole("heading", { name: "Holders", hidden: false }).closest("section")!);
     click("Add a holder");
     const names = holders().getAllByRole("textbox", { name: "Holder name" });
@@ -202,7 +204,7 @@ describe("holders", () => {
 describe("how a round ranks", () => {
   it("reads Millrace's Series A as senior, and puts it alongside the Seed when chosen", async () => {
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     edit("Series A Preferred, a priced round");
     const rank = within(card(/Series A Preferred/)).getByLabelText("How it ranks against the earlier series") as HTMLSelectElement;
     expect(rank.value).toBe("senior");
@@ -221,7 +223,7 @@ describe("how a round ranks", () => {
 describe("pay-to-play", () => {
   it("asks the earlier series' holders to buy in, and converts those who don't", () => {
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     edit("Series B Preferred, a priced round");
     const seriesB = card(/Series B Preferred/);
     fireEvent.click(within(seriesB).getByLabelText(/Holders of earlier series must buy their share of an amount/));
@@ -242,7 +244,7 @@ describe("pay-to-play", () => {
 
 it("builds the same cap tables from what the editor saves as from the case", async () => {
   render(<App />);
-  openTab("Rounds");
+  openTab("Ledger");
   edit("Seed Preferred, a priced round");
   const file = await savedFile();
   expect(buildCapTables({ holders: file.holders, events: file.events })).toEqual(buildCapTables(examples[0]!.company!));
@@ -263,7 +265,7 @@ describe("adding, moving and removing events (M4k)", () => {
     fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch-rounds" } });
     expect(screen.getByText(/^Your own company, built from its 1 event$/)).toBeTruthy();
     expect(headline()).toBe("At $50M you get $50M");
-    openTab("Rounds");
+    openTab("Ledger");
     expect(titles()).toEqual(["1. Common Stock issued"]);
     edit("Common Stock issued");
     expect(screen.getByRole("button", { name: "Remove Common Stock issued" }).matches(":disabled")).toBe(true);
@@ -272,7 +274,7 @@ describe("adding, moving and removing events (M4k)", () => {
   it("adds each type at the end, open at its first field, and names what's blank plainly", async () => {
     render(<App />);
     fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch-rounds" } });
-    openTab("Rounds");
+    openTab("Ledger");
     addEvent("An option pool");
     const pool = card(/Option pool created/);
     await vi.waitFor(() => expect(document.activeElement).toBe(within(pool).getByLabelText("Date")), { timeout: ANALYSIS_TIMEOUT });
@@ -297,7 +299,6 @@ describe("adding, moving and removing events (M4k)", () => {
     render(<App />);
     fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch-rounds" } });
     openTab("Rounds");
-    show(/^Trial rounds/);
     click("Add a round");
     const round = card(/Series A Preferred, a priced round/);
     const invalid = () => within(round).queryAllByRole("textbox").filter((el) => el.getAttribute("aria-invalid") === "true").map((el) => (el as HTMLInputElement).labels?.[0]?.textContent);
@@ -311,15 +312,16 @@ describe("adding, moving and removing events (M4k)", () => {
 
   it("moves an event, and the payouts follow: Series A's grants after the Series B", async () => {
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     const grants = within(panel()).getAllByRole("button", { name: "Edit Options granted" })[2]!;
     fireEvent.click(grants);
     click("Move Options granted later");
     expect(titles().slice(8)).toEqual(["9. Series B Preferred, a priced round", "10. Options granted"]);
     // Now last, it can't move later: the keyboard is left on "Move earlier".
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move Options granted earlier" })), { timeout: ANALYSIS_TIMEOUT });
-    // The payouts followed the last event, now the grants.
-    const after = within(panel()).getByLabelText("Modeling starts after") as HTMLSelectElement;
+    // Modeling, and so the payouts, followed the last event, now the grants.
+    openTab("Rounds");
+    const after = within(rounds()).getByLabelText("Modeling starts after") as HTMLSelectElement;
     expect(within(after).getByRole("option", { selected: true }).textContent).toBe("10. Options granted (the last event)");
     openTab("Payouts");
     expect(headline()).toBe(anaAfter((events) => [...events.slice(0, 8), events[9]!, events[8]!], "grants_a_to_b"));
@@ -328,7 +330,7 @@ describe("adding, moving and removing events (M4k)", () => {
 
   it("catches a move the rounds can't take: the Seed's grants before the Seed are more than the pool", () => {
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     fireEvent.click(within(panel()).getAllByRole("button", { name: "Edit Options granted" })[1]!);
     click("Move Options granted earlier");
     expect(within(card(/6\. Options granted/)).getByRole("alert").textContent).toBe(
@@ -341,7 +343,7 @@ describe("adding, moving and removing events (M4k)", () => {
   it("removes an event after asking: Lena's 6%", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     fireEvent.click(within(panel()).getAllByRole("button", { name: "Edit Common Stock issued" })[1]!);
     const remove = within(card(/2\. Common Stock issued/)).getByRole("button", { name: "Remove Common Stock issued" });
     fireEvent.click(remove);
@@ -356,17 +358,20 @@ describe("adding, moving and removing events (M4k)", () => {
 
   it("uses an earlier event's cap table when chosen, and keeps it when events are added", () => {
     render(<App />);
+    // Where Modeling starts is chosen on Modeling's Rounds tab (11j1b), and the record's card says so on the Ledger.
     openTab("Rounds");
-    const after = within(panel()).getByLabelText("Modeling starts after") as HTMLSelectElement;
-    fireEvent.change(after, { target: { value: "series_a" } });
+    const after = () => within(rounds()).getByLabelText("Modeling starts after") as HTMLSelectElement;
+    fireEvent.change(after(), { target: { value: "series_a" } });
+    openTab("Ledger");
     expect(within(card(/Series A Preferred/)).getByText("Modeling starts after this event.")).toBeTruthy();
     openTab("Payouts");
     const atSeriesA = anaAfter((events) => events, "series_a");
     expect(headline()).toBe(atSeriesA);
-    openTab("Rounds");
+    openTab("Ledger");
     addEvent("An option pool");
     type(within(card(/11\. Option pool created/)).getByLabelText("Percent of the fully diluted shares after it"), "5");
-    expect(after.value).toBe("series_a");
+    openTab("Rounds");
+    expect(after().value).toBe("series_a");
     openTab("Payouts");
     expect(headline()).toBe(atSeriesA);
   });
@@ -379,7 +384,6 @@ describe("SAFEs and notes in the rounds (M5k)", () => {
   const roundAfterNote = () => {
     fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch-rounds" } });
     openTab("Rounds");
-    show(/^Trial rounds/);
     click("Add a round");
     addEvent("Convertible notes");
     click("Move A convertible note earlier");
@@ -410,9 +414,10 @@ describe("SAFEs and notes in the rounds (M5k)", () => {
 
   it("says on Millrace's SAFEs that they'll be outstanding at a sale on a cap table from before the Seed, and pays them", async () => {
     render(<App />);
-    openTab("Rounds");
     // 11j1a: on the record, what's outstanding where Modeling starts; with no trial rounds, the payouts use that table.
-    fireEvent.change(within(panel()).getByLabelText("Modeling starts after"), { target: { value: "option_pool" } });
+    openTab("Rounds");
+    fireEvent.change(within(rounds()).getByLabelText("Modeling starts after"), { target: { value: "option_pool" } });
+    openTab("Ledger");
     expect([...card(/3\. SAFEs/).querySelectorAll(".rounds__at-sale")].map((p) => p.textContent)).toEqual([
       "Priya Shah's SAFE converts in event 6, after where Modeling starts (event 4), so it's outstanding there.",
       "Marcus Lee's SAFE converts in event 6, after where Modeling starts (event 4), so it's outstanding there.",
@@ -441,7 +446,7 @@ describe("warrants and dividends in the rounds (M5k2)", () => {
 
   it("writes a grant's strike as its class name does: options at $0.10 a share, Options ($0.10 strike)", () => {
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     addEvent("Options granted");
     // Millrace has three grants already; the new one is last.
     const granted = within(panel()).getAllByRole("heading", { level: 3, name: /Options granted/ }).at(-1)!.closest("li")!;
@@ -451,13 +456,14 @@ describe("warrants and dividends in the rounds (M5k2)", () => {
     type(within(line).getByLabelText("Strike ($ a share)"), "0.1");
     expect(within(panel()).queryAllByRole("alert")).toEqual([]);
     expect([...granted.querySelectorAll(".rounds__lines li")].map(ownText)).toEqual(["Lena Fischer: 1,000 options at $0.10 a share, from the pool."]);
-    openTab("Cap table");
+    // The cap table after the record's last event, beside its events (11j1b).
+    openTab("Ledger");
     expect(screen.getAllByText(/Options \(\$0\.10 strike\)/).length).toBeGreaterThan(0);
   });
 
   it("adds warrants for common at the end, and the payouts follow", () => {
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     addEvent("Warrants issued");
     const warrants = card(/Warrants issued/);
     const line = group(/Warrants issued/, /Warrant 1/);
@@ -476,7 +482,7 @@ describe("warrants and dividends in the rounds (M5k2)", () => {
 
   it("offers a warrant for a series an earlier round issued", () => {
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     addEvent("Warrants issued");
     const buys = within(group(/Warrants issued/, /Warrant 1/)).getByLabelText("It buys");
     expect(within(buys).getAllByRole("option").map((o) => o.textContent)).toEqual([
@@ -486,7 +492,7 @@ describe("warrants and dividends in the rounds (M5k2)", () => {
 
   it("gives Series B 8% dividends from its round's date, asks for the sale's date, and pays what the engine pays", () => {
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     edit("Series B Preferred, a priced round");
     const round = card(/Series B Preferred/);
     fireEvent.click(within(round).getByLabelText("Cumulative dividends"));
@@ -495,8 +501,9 @@ describe("warrants and dividends in the rounds (M5k2)", () => {
     expect(lines(/Series B Preferred/).at(-1)).toMatch(/^Series B Preferred accrues cumulative dividends of 8% a year on its \$\d\.\d{6} issue price, simple, from Mar 31, 2025; if it converts, it gives them up\.$/);
     // The rounds build; the cap table now needs the sale's date.
     openTab("Payouts");
-    expect(within(document.getElementById("panel-payouts")!).getByText(/Fill this in: Series B Preferred's cumulative dividends accrue up to the date of the sale\./)).toBeTruthy();
-    openTab("Cap table");
+    // Said at the top, and beside the sale's date, which is on the same tab since 11j1b.
+    expect(within(document.getElementById("panel-payouts")!).getAllByText(/Fill this in: Series B Preferred's cumulative dividends accrue up to the date of the sale\./)).toHaveLength(2);
+    // The sale's date is Modeling's, beside the payouts (11j1b).
     type(screen.getByLabelText("Date of the sale"), "2027-03-31");
     openTab("Payouts");
     const dividend = { rate: "0.08", method: "simple", on_conversion: "forfeited" };
@@ -519,7 +526,7 @@ describe("SAFEs and notes in a round that triggers anti-dilution (R25; 0.3.0 wor
     render(<App />);
     fireEvent.change(screen.getByLabelText("Open a saved cap table"), { target: { files: [new File([JSON.stringify(file)], "case.json", { type: "application/json" })] } });
     await screen.findByText("Opened case.json.");
-    openTab("Rounds");
+    openTab("Ledger");
   }
   const POOL_IN_A = "Anti-dilution base includes the unused option pool (smaller adjustments for earlier investors)";
   const EXEMPT = "SAFE and note conversions in this round don't count toward anti-dilution (a charter carve-out or waiver)";
@@ -584,7 +591,7 @@ describe("SAFEs and notes in a round that triggers anti-dilution (R25; 0.3.0 wor
     render(<App />);
     fireEvent.change(screen.getByLabelText("Open a saved cap table"), { target: { files: [new File([JSON.stringify(file)], "case.json", { type: "application/json" })] } });
     await screen.findByText("Opened case.json.");
-    openTab("Rounds");
+    openTab("Ledger");
     edit("Series B Preferred, a priced round");
     const seriesB = /Series B Preferred, a priced round/;
     expect(setting(seriesB, `${POOL_IN_A} (doesn't apply to this round)`)?.checked).toBe(true);

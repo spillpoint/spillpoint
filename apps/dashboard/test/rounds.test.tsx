@@ -1,7 +1,9 @@
 // Millrace built from its rounds (M4i), clicked through in a simulated
-// browser: the Rounds tab with each event and the cap table after it, the
-// cap table read-only while the rounds build it, editing it directly only
-// after saying what goes, and saving and opening the rounds.
+// browser: each event and the cap table after it, the cap table built by the
+// events rather than edited, editing it directly only after saying what goes,
+// and saving and opening the rounds. Since 11j1b the events are the record's,
+// on the Ledger in the Cap table part, and where Modeling starts is chosen on
+// Modeling's Rounds tab.
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import examples from "virtual:examples";
@@ -15,20 +17,19 @@ import { buildExit } from "../src/draft.ts";
 import { buildCapTables, readExit } from "spillpoint";
 
 import { eventViews, exampleContents, fromRounds } from "../src/rounds.ts";
+import { ledger, openTab, rounds } from "./parts.ts";
 import { lockedMillraceExit, payoutsAtBreakpoints } from "./payouts.ts";
 
 const headline = () => screen.getByRole("heading", { level: 1 }).textContent;
-const openTab = (name: "Payouts" | "Cap table" | "Rounds") => fireEvent.click(screen.getByRole("tab", { name }));
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-const roundsPanel = () => document.getElementById("panel-rounds")!;
 /** The event card headed by this title. */
-const event = (title: RegExp) => within(roundsPanel()).getByRole("heading", { level: 3, name: title }).closest("li")!;
+const event = (title: RegExp) => within(ledger()).getByRole("heading", { level: 3, name: title }).closest("li")!;
 /** A line's own words, without the lines under it that explain it. */
 const ownText = (li: Element) => [...li.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("");
 const lines = (card: HTMLElement) => [...card.querySelectorAll(".rounds__lines li")].map(ownText);
 
 const EDIT_DIRECTLY =
-  "Edit the cap table directly? This drops the 10 events that build it, and what each one worked out on the Rounds tab. " +
+  "Edit the cap table directly? This drops the 10 events that build it, and what each one worked out on the Ledger. " +
   "The cap table itself stays exactly as it is now, and you can edit it. A save will keep the cap table, not the rounds. " +
   "To get the rounds back, start again from Millrace Robotics.";
 
@@ -46,11 +47,11 @@ describe("Millrace, built from its rounds", () => {
   });
 });
 
-describe("the Rounds tab", () => {
-  it("lists the ten events in order, with their dates, and marks the one Modeling starts after (11j1a)", () => {
+describe("the record's events, on the Ledger", () => {
+  it("lists the ten events in order, with their dates, and marks the one Modeling starts after (11j1a, 11j1b)", () => {
     render(<App />);
-    openTab("Rounds");
-    const titles = within(roundsPanel()).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    openTab("Ledger");
+    const titles = within(ledger()).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     expect(titles).toEqual([
       "1. Common Stock issued",
       "2. Common Stock issued",
@@ -63,15 +64,16 @@ describe("the Rounds tab", () => {
       "9. Options granted",
       "10. Series B Preferred, a priced round",
     ]);
-    expect([...roundsPanel().querySelectorAll(".rounds__date")].map((d) => d.textContent)).toEqual([
+    expect([...ledger().querySelectorAll(".rounds__date")].map((d) => d.textContent)).toEqual([
       "Feb 1, 2021", "Jun 1, 2021", "Sep 15, 2021", "Oct 1, 2021", "Oct 1, 2021", "Jun 30, 2022", "No date", "Sep 30, 2023", "No date", "Mar 31, 2025",
     ]);
-    // With no trial rounds, the payouts use the record's cap table there.
-    const after = within(roundsPanel()).getByLabelText("Modeling starts after") as HTMLSelectElement;
+    expect(within(event(/Series B Preferred/)).getByText("Modeling starts after this event.")).toBeTruthy();
+    expect(ledger().querySelectorAll(".rounds__used")).toHaveLength(1);
+    // Where it starts is chosen in Modeling; with no trial rounds, the payouts use the record's cap table there.
+    openTab("Rounds");
+    const after = within(rounds()).getByLabelText("Modeling starts after") as HTMLSelectElement;
     expect(after.value).toBe("series_b");
     expect(within(after).getByRole("option", { selected: true }).textContent).toBe("10. Series B Preferred, a priced round (the last event)");
-    expect(within(event(/Series B Preferred/)).getByText("Modeling starts after this event.")).toBeTruthy();
-    expect(roundsPanel().querySelectorAll(".rounds__used")).toHaveLength(1);
   });
 
   it("says what each round worked out: the SAFEs at the Seed, the pro-rata at the Series A, the adjustment at the Series B", () => {
@@ -85,7 +87,7 @@ describe("the Rounds tab", () => {
       "At $0.384930 a share or more, its cap sets its price; below that, it converts at the round's own price.",
     ];
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     expect(lines(event(/Seed Preferred/))).toEqual([
       "$2,500,000 at a $7,500,000 pre-money valuation, $10,000,000 post-money: $0.463515 a share.",
       "Harbor Lane Ventures Fund I invests $2,500,000 for 5,393,570 shares of Seed Preferred.",
@@ -107,8 +109,8 @@ describe("the Rounds tab", () => {
 
   it("says what each event that changes your stake did to it: Ana's fully diluted share, before and after", () => {
     render(<App />);
-    openTab("Rounds");
-    const yours = () => [...roundsPanel().querySelectorAll(".rounds__event")].map((card) => card.querySelector(".rounds__yours")?.textContent ?? null);
+    openTab("Ledger");
+    const yours = () => [...ledger().querySelectorAll(".rounds__event")].map((card) => card.querySelector(".rounds__yours")?.textContent ?? null);
     // Grants come out of the pool, and SAFEs aren't shares until they convert, so those events don't change it.
     expect(yours()).toEqual([
       "For you: 0.0% → 55.0% fully diluted.",
@@ -126,13 +128,13 @@ describe("the Rounds tab", () => {
     // It follows the holder you choose on the Payouts tab.
     openTab("Payouts");
     fireEvent.change(screen.getByLabelText(/You are/), { target: { value: "cobalt" } });
-    openTab("Rounds");
+    openTab("Ledger");
     expect(yours().filter((line) => line !== null)).toEqual(["For you: 0.0% → 21.7% fully diluted."]);
   });
 
   it("shows the cap table after an event, with the pool and the SAFEs still waiting to convert", () => {
     render(<App />);
-    openTab("Rounds");
+    openTab("Ledger");
     const pool = event(/Option pool created/);
     expect(lines(pool)).toEqual(["1,182,033 shares set aside for options: 10% of the fully diluted shares after it."]);
     const table = within(pool).getByRole("table");
@@ -155,28 +157,29 @@ describe("the Rounds tab", () => {
     render(<App />);
     fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "edge-04-participating-capped" } });
     openTab("Rounds");
-    expect(within(roundsPanel()).getByText(/This cap table was entered directly, not built from the company's rounds/)).toBeTruthy();
+    expect(within(rounds()).getByText(/This cap table was entered directly, not built from the company's rounds/)).toBeTruthy();
   });
 });
 
-describe("the cap table, while the rounds build it", () => {
-  it("is read-only, says why, and keeps the name and the range editable", () => {
+describe("the cap table, while the record's events build it", () => {
+  it("is the events', on the Ledger, which says so; the name stays editable, and the range is Modeling's (11j1b)", () => {
     render(<App />);
-    openTab("Cap table");
-    expect(screen.getByText(/This cap table is built from the 10 events on the Rounds tab, so it can't be edited here\./)).toBeTruthy();
-    expect((screen.getByRole("textbox", { name: "Ana Ortiz, Common Stock" }) as HTMLInputElement).matches(":disabled")).toBe(true);
-    expect(within(screen.getByRole("group", { name: "Series A Preferred" })).getByLabelText("Original issue price ($ a share)").matches(":disabled")).toBe(true);
-    // The editor's buttons are off too (and hidden by the stylesheet, which this simulated browser doesn't load).
-    expect(screen.getByRole("button", { name: "Add a holder" }).matches(":disabled")).toBe(true);
-    expect(screen.getByRole("button", { name: "Remove Ana Ortiz" }).matches(":disabled")).toBe(true);
+    openTab("Ledger");
+    expect(screen.getByRole("note").textContent).toBe(
+      "The record is the company's 10 events, below, with the cap table after the last beside them. A round is tried in Modeling, never added here.Edit the cap table directly",
+    );
+    // No table to type into: the events build it.
+    expect(screen.queryByRole("textbox", { name: "Ana Ortiz, Common Stock" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Series A Preferred" })).toBeNull();
     expect((screen.getByLabelText("Name of this cap table") as HTMLInputElement).matches(":disabled")).toBe(false);
+    openTab("Payouts");
     expect((screen.getByRole("textbox", { name: "To" }) as HTMLInputElement).matches(":disabled")).toBe(false);
   });
 
   it("asks before editing it directly, says what goes, and keeps the rounds if you say no", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
     render(<App />);
-    openTab("Cap table");
+    openTab("Ledger");
     click("Edit the cap table directly");
     expect(confirm).toHaveBeenCalledWith(EDIT_DIRECTLY);
     expect(screen.getByRole("button", { name: "Edit the cap table directly" })).toBeTruthy();
@@ -186,14 +189,14 @@ describe("the cap table, while the rounds build it", () => {
   it("drops the rounds and keeps the cap table, with the same payouts, if you say yes", () => {
     vi.spyOn(window, "confirm").mockReturnValueOnce(true);
     render(<App />);
-    openTab("Cap table");
+    openTab("Ledger");
     click("Edit the cap table directly");
     expect(screen.queryByRole("button", { name: "Edit the cap table directly" })).toBeNull();
     expect((screen.getByRole("textbox", { name: "Ana Ortiz, Common Stock" }) as HTMLInputElement).matches(":disabled")).toBe(false);
     expect(screen.getByText(/Millrace Robotics, with your changes/)).toBeTruthy();
     expect(screen.getByText("Not saved")).toBeTruthy();
     openTab("Rounds");
-    expect(within(roundsPanel()).getByText(/This cap table was entered directly/)).toBeTruthy();
+    expect(within(rounds()).getByText(/This cap table was entered directly/)).toBeTruthy();
     openTab("Payouts");
     expect(headline()).toBe("At $100M you get $9.75M");
   });
@@ -223,11 +226,11 @@ describe("saving and opening rounds", () => {
     expect(await screen.findByText("Opened millrace.json.")).toBeTruthy();
     expect(screen.getByText(/opened from millrace\.json, built from its 10 events/)).toBeTruthy();
     expect(headline()).toBe("At $100M you get $9.75M");
-    openTab("Rounds");
-    expect(within(roundsPanel()).getAllByRole("heading", { level: 3 })).toHaveLength(10);
+    openTab("Ledger");
+    expect(within(ledger()).getAllByRole("heading", { level: 3 })).toHaveLength(10);
     // Opened from a file, the way back to the rounds is the file.
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
-    openTab("Cap table");
+    openTab("Ledger");
     click("Edit the cap table directly");
     expect(confirm.mock.calls[0]![0]).toMatch(/To get the rounds back, open the file again\.$/);
   });
@@ -235,7 +238,7 @@ describe("saving and opening rounds", () => {
   it("saves the cap table, not the rounds, once it's edited directly", async () => {
     vi.spyOn(window, "confirm").mockReturnValueOnce(true);
     render(<App />);
-    openTab("Cap table");
+    openTab("Ledger");
     click("Edit the cap table directly");
     click("Save");
     const file = JSON.parse(await downloads[0]!.text());

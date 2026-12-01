@@ -20,7 +20,7 @@ type Json = Record<string, unknown>;
 
 /**
  * The holders the events can name. A starting table's are its own (R31): a cap table entered directly or imported names
- * them on the Cap table tab, and trial rounds on a record built from events have the record's, named there (11j1a).
+ * them on the Ledger, and trial rounds on a record built from events have the record's, named there (11j1a).
  */
 export function RoundsHolders(props: { draft: RoundsDraft; onDraft: (d: RoundsDraft) => void; problem: RoundsProblem | null; fromRecord?: boolean }) {
   const { draft, onDraft, problem, fromRecord = false } = props;
@@ -33,7 +33,7 @@ export function RoundsHolders(props: { draft: RoundsDraft; onDraft: (d: RoundsDr
         {draft.holders.map((h) => {
           const named = eventsNaming(draft, h.key);
           const id = holderFieldId(h.key);
-          // R31: the starting table's holders are its own, named and removed on the Cap table tab.
+          // R31: the starting table's holders are its own, named and removed on the Ledger (the Cap table tab until 11j1b).
           if (h.fromStart) {
             return (
               <li key={h.key} className="edit-row">
@@ -41,7 +41,7 @@ export function RoundsHolders(props: { draft: RoundsDraft; onDraft: (d: RoundsDr
                   {h.name || "Unnamed holder"}
                 </span>
                 <span className="field__hint">
-                  {fromRecord ? "In the record: rename or remove them there." : "In the cap table the company starts from: rename or remove them on the Cap table tab."}
+                  {fromRecord ? "In the record: rename or remove them there." : "In the cap table the company starts from: rename or remove them on the Ledger."}
                 </span>
               </li>
             );

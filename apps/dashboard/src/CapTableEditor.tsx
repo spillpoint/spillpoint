@@ -13,16 +13,17 @@
 //
 // The sale's own terms (M5 plan, item 13) are in an "Exit terms" card: its
 // date, a management carve-out (M5k3) and payment schedules for escrow and
-// earnouts (M5l). They aren't the cap table's, so the card stays editable on
-// a cap table built from rounds.
+// earnouts (M5l). They aren't the cap table's: since 11j1b they're Modeling's,
+// with the range of exit values, on the Payouts tab (`SaleTerms`).
 //
-// A cap table built from rounds (M4i) is shown read-only: the rounds build it,
-// so an edit here would contradict them. Its name and range stay editable.
-// "Edit the cap table directly" drops the rounds and keeps the table, after
-// asking (M4 plan, answer 9). A company whose rounds start from a cap table
-// (R31, 0.5.0) has that one here instead, editable, and the rounds after it are
-// built again on every change (0.5.0 plan, answer 8). A cap table entered
-// directly or imported can start a company's rounds: "Add a round".
+// Since 11j1b the editor is the Ledger's, the record's (notes/plan-2.0.md,
+// section 3). A cap table entered directly or imported is the record, edited
+// here, and so is the cap table a company's events start from (R31), the
+// events after it built again on every change. A record built from events from
+// founding has no table to edit here: its events and the cap table after the
+// last are below the name, and "Edit the cap table directly" turns the record
+// into that table, after asking (M4 plan, answer 9). A round is tried in
+// Modeling, never added here (Jordan's answer 4 to 11j0).
 
 import type React from "react";
 import { D } from "spillpoint";
@@ -43,67 +44,50 @@ export interface DraftError {
 }
 
 interface Props {
-  draft: Draft;
-  onDraft: (next: Draft) => void;
   /** What the cap table is called; a saved file is named after it. */
   name: string;
   onName: (name: string) => void;
-  error: DraftError | null;
-  /** One line on what the current cap table pays, shown while it's valid. */
-  summary: string;
   /**
-   * Set when the cap table is built from rounds: how many events build it, and how many trial rounds on them (11j1a),
-   * how to drop them, and where they start. A cap table entered directly or imported, with trial rounds on it, is
-   * edited here already, so it has no "Edit the cap table directly": a trial round is never written into it.
+   * The record's cap table, edited here: one entered directly or imported, or the one a company's events start from
+   * (R31). Null when the record's events build it from founding.
    */
-  rounds: { events: number; trials: number; onEditDirectly: (() => void) | null; start: StartTable | null } | null;
-  /** Starts the company's rounds on this cap table; null when it's built from rounds already. */
-  onAddRound: (() => void) | null;
+  table: { draft: Draft; onDraft: (next: Draft) => void; error: DraftError | null; start: StartTable | null } | null;
+  /** The engine's objection to anything typed and one line on what the payouts are, for a table edited here. */
+  status: { error: DraftError | null; summary: string } | null;
+  /** A record built from events: how many, and how to make it a cap table edited directly instead. */
+  record: { events: number; onEditDirectly: () => void } | null;
+  /** Opens a field the status line names, on whichever tab it's on. */
+  onField: (field: string) => void;
+  /** The record's events, and the cap table after the last: what the Ledger shows below the table. */
+  children?: React.ReactNode;
 }
 
-/** The cap table a company's rounds start from (R31), edited here. */
+/** The cap table something is built on (R31): when it stands, and what's built on it. */
 export interface StartTable {
-  draft: Draft;
-  onDraft: (next: Draft) => void;
-  /** The engine's objection to it, from building the rounds. */
-  error: DraftError | null;
   /** "Dec 31, 2025", or null with no date. */
   date: string | null;
-  /** The event whose cap table the payouts use, if it isn't this one: "Series B Preferred, a priced round". */
-  after: string | null;
+  /** What's built on it, and that a change here builds it again; null when nothing is. */
+  built: string | null;
 }
 
-export function CapTableEditor({ draft, onDraft, name, onName, error, summary, rounds, onAddRound }: Props) {
-  const errorFor = (field: string) => (error && error.field === field ? error.message : null);
-  // The table's own cards: the starting table, if the rounds start from one; otherwise the cap table itself.
-  const start = rounds?.start ?? null;
-  const table = start ? { draft: start.draft, onDraft: start.onDraft, error: start.error } : { draft, onDraft, error };
-  const tableErrorFor = (field: string) => (table.error && table.error.field === field ? table.error.message : null);
-  const preferred = table.draft.securities.filter((s): s is DraftPreferred => s.kind === "preferred");
+export function CapTableEditor({ name, onName, table, status, record, onField, children }: Props) {
+  const tableErrorFor = (field: string) => (table?.error && table.error.field === field ? table.error.message : null);
+  const preferred = (table?.draft.securities ?? []).filter((s): s is DraftPreferred => s.kind === "preferred");
   return (
     <div className="editor">
-      <EditorStatus error={start?.error ?? error} summary={summary} />
-      {start && (
+      {status && <EditorStatus error={status.error} summary={status.summary} onField={onField} />}
+      {(table?.start || record) && (
         <div className="notice editor__built" role="note">
-          <p>{startNotice(rounds!.events - 1, start)}</p>
-          {rounds!.onEditDirectly && (
-            <button type="button" className="file-button" onClick={rounds!.onEditDirectly}>
-              Edit the cap table directly
-            </button>
+          {table?.start ? (
+            <p>{startNotice(table.start)}</p>
+          ) : (
+            <p>
+              <strong>The record is the company's {record!.events === 1 ? "1 event" : `${record!.events} events`}, below, with the cap table after the last beside them.</strong>{" "}
+              A round is tried in Modeling, never added here.
+            </p>
           )}
-        </div>
-      )}
-      {rounds && !start && (
-        <div className="notice editor__built" role="note">
-          <p>
-            <strong>
-              This cap table is built from the {rounds.events} events on the Rounds tab
-              {rounds.trials > 0 ? `, and the ${rounds.trials === 1 ? "trial round" : `${rounds.trials} trial rounds`} on them` : ""}, so it can't be edited here.
-            </strong>{" "}
-            You can still rename it, set the sale's terms and change the range of exit values.
-          </p>
-          {rounds.onEditDirectly && (
-            <button type="button" className="file-button" onClick={rounds.onEditDirectly}>
+          {record && (
+            <button type="button" className="file-button" onClick={record.onEditDirectly}>
               Edit the cap table directly
             </button>
           )}
@@ -112,59 +96,50 @@ export function CapTableEditor({ draft, onDraft, name, onName, error, summary, r
       <section className="card" aria-label="Name">
         <Field id="edit-name" label="Name of this cap table" value={name} onChange={onName} error={null} hint="A saved file is named after it." />
       </section>
-      {onAddRound && (
-        <section className="card" aria-labelledby="next-round-heading">
-          <h2 id="next-round-heading">The next round</h2>
-          <p className="card__intro">
-            Model a round on this cap table: its price, its investors, the pool top-up and the SAFEs and notes it converts. This cap table becomes the one the
-            company's rounds start from, and the round opens on the Rounds tab. Remove the round, and you're back to this cap table.
-          </p>
-          <button type="button" className="add" onClick={onAddRound}>
-            Add a round
-          </button>
-        </section>
+      {table && (
+        <fieldset className="editor__table">
+          <legend className="visually-hidden">{table.start ? "The cap table the company starts from" : "The cap table"}</legend>
+          <HoldersCard draft={table.draft} onDraft={table.onDraft} errorFor={tableErrorFor} />
+          <ClassesCard draft={table.draft} onDraft={table.onDraft} errorFor={tableErrorFor} />
+          <SharesCard draft={table.draft} onDraft={table.onDraft} error={table.error} errorFor={tableErrorFor} />
+          <OutstandingCard draft={table.draft} onDraft={table.onDraft} errorFor={tableErrorFor} />
+          {preferred.length > 0 && <SeniorityCard draft={table.draft} onDraft={table.onDraft} errorFor={tableErrorFor} />}
+          {preferred.length > 0 && <GroupCard draft={table.draft} onDraft={table.onDraft} errorFor={tableErrorFor} />}
+        </fieldset>
       )}
-      {/* A disabled fieldset turns every field and button in it off, for the keyboard and screen readers too. */}
-      <fieldset className="editor__table" disabled={rounds !== null && !start}>
-        <legend className="visually-hidden">{start ? "The cap table the company starts from" : rounds ? "The cap table, built from the rounds" : "The cap table"}</legend>
-        <HoldersCard draft={table.draft} onDraft={table.onDraft} errorFor={tableErrorFor} />
-        <ClassesCard draft={table.draft} onDraft={table.onDraft} errorFor={tableErrorFor} />
-        <SharesCard draft={table.draft} onDraft={table.onDraft} error={table.error} errorFor={tableErrorFor} />
-        <OutstandingCard draft={table.draft} onDraft={table.onDraft} errorFor={tableErrorFor} />
-        {preferred.length > 0 && <SeniorityCard draft={table.draft} onDraft={table.onDraft} errorFor={tableErrorFor} />}
-        {preferred.length > 0 && <GroupCard draft={table.draft} onDraft={table.onDraft} errorFor={tableErrorFor} />}
-      </fieldset>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The sale's terms (M5 plan, item 13), Modeling's since 11j1b, on the Payouts tab: its date, carve-out and payment
+ * schedules, and the range of exit values to explore. They're the cap table the payouts use's, whichever part built it.
+ */
+export function SaleTerms({ draft, onDraft, error }: { draft: Draft; onDraft: (next: Draft) => void; error: DraftError | null }) {
+  const errorFor = (field: string) => (error && error.field === field ? error.message : null);
+  return (
+    <div className="editor sale-terms">
       <ExitTermsCard draft={draft} onDraft={onDraft} errorFor={errorFor} />
       <RangeCard draft={draft} onDraft={onDraft} errorFor={errorFor} />
     </div>
   );
 }
 
-/** What the Cap table tab says of a starting table: when it stands, what's built on it, and which table the payouts use. */
-function startNotice(later: number, start: StartTable) {
+/** What the Ledger says of a starting table: when it stands, and what's built on it. */
+function startNotice(start: StartTable) {
   const when = start.date ? `, on ${start.date}` : "";
-  if (later === 0) {
-    return (
-      <>
-        <strong>This is the cap table the company starts from{when}.</strong> No event follows it yet: add one on the Rounds tab.
-      </>
-    );
-  }
-  const events = later === 1 ? "The event after it on the Rounds tab is" : `The ${later} events after it on the Rounds tab are`;
-  const payouts = start.after ? `, and the payouts use the cap table after ${start.after}` : "";
   return (
     <>
-      <strong>
-        This is the cap table the company starts from{when}. {events} built on it{payouts}.
-      </strong>{" "}
-      Change it here and {later === 1 ? "that event is" : "they're"} built again.
+      <strong>This is the cap table the company starts from{when}.</strong>
+      {start.built && ` ${start.built}`}
     </>
   );
 }
 
 type CardProps = { draft: Draft; onDraft: (next: Draft) => void; errorFor: (field: string) => string | null };
 
-function EditorStatus({ error, summary }: { error: DraftError | null; summary: string }) {
+function EditorStatus({ error, summary, onField }: { error: DraftError | null; summary: string; onField: (field: string) => void }) {
   if (!error) {
     return (
       <p className="editor__status" role="status">
@@ -179,7 +154,7 @@ function EditorStatus({ error, summary }: { error: DraftError | null; summary: s
       {field && (
         <>
           {" "}
-          <button type="button" className="link-button" onClick={() => document.getElementById(field)?.focus()}>
+          <button type="button" className="link-button" onClick={() => onField(field)}>
             Go to the field
           </button>
         </>

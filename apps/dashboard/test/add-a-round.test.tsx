@@ -1,6 +1,6 @@
 // "Add a round" (0.5.0, 05b3a; R31), clicked through in a simulated browser: a cap table imported or entered directly
 // becomes the one a company's rounds start from, its next round is added on the Rounds tab, and the starting table is
-// edited on the Cap table tab, the rounds built again on every change. Quillfern imported with a Series B pays as
+// edited on the Ledger (the Cap table tab until 11j1b), the rounds built again on every change. Quillfern imported with a Series B pays as
 // 05b1's case 26 does, saved and opened again. Since 11j1a the round is a trial round, Modeling's: the file keeps the
 // imported table as the record's one event, and the round apart from it.
 
@@ -13,6 +13,7 @@ import type { OcfFile } from "spillpoint";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App.tsx";
+import { openTab, shown } from "./parts.ts";
 import { buildExit, draftFromExit } from "../src/draft.ts";
 import { fromRounds } from "../src/rounds.ts";
 import { addEvent, buildRounds, moveEvent, removeEvent, setEvent, startingRounds } from "../src/roundsDraft.ts";
@@ -24,7 +25,6 @@ const caseJson = (path: string) => JSON.parse(readFileSync(resolve(cases, path),
 const zip = (name: string) => new File([readFileSync(resolve(import.meta.dirname, "fixtures", name))], name, { type: "application/zip" });
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
-const openTab = (name: "Payouts" | "Cap table" | "Rounds") => fireEvent.click(screen.getByRole("tab", { name }));
 const panel = () => document.getElementById("panel-rounds")!;
 const card = (title: RegExp) => within(panel()).getByRole("heading", { level: 3, name: title }).closest("li")!;
 /**
@@ -97,7 +97,7 @@ function paid(fileText: string) {
 describe("Quillfern imported, a Series B added, saved and opened again (case 26)", () => {
   it("pays as case 26 does, to the cent at every breakpoint, and again once the file is opened", async () => {
     await importQuillfern();
-    openTab("Cap table");
+    openTab("Rounds");
     click("Add a round");
     // Straight to the Rounds tab, the new round open: Series B, after the starting table's Series A.
     expect(titles()).toEqual(["1. The cap table it starts from", "2. Series B Preferred, a priced round"]);
@@ -126,29 +126,28 @@ describe("Quillfern imported, a Series B added, saved and opened again (case 26)
     expect(paid(await save())).toEqual(case26());
   }, ROUND_TRIP_TIMEOUT);
 
-  it("edits the starting table on the Cap table tab, and builds the round again on it", async () => {
+  it("edits the starting table on the Ledger, and builds the round again on it", async () => {
     await importQuillfern();
-    openTab("Cap table");
+    openTab("Rounds");
     click("Add a round");
     typeSeriesB();
-    openTab("Cap table");
+    openTab("Ledger");
     // It's the record, edited here already: no "Edit the cap table directly", which would write the trial round into it (11j1a).
     expect(screen.getByRole("note").textContent).toBe(
-      "This is the cap table the company starts from, on Dec 31, 2025. The event after it on the Rounds tab is built on it, and the payouts use the cap table " +
-        "after Series B Preferred, a priced round. Change it here and that event is built again.",
+      "This is the cap table the company starts from, on Dec 31, 2025. The trial round in Modeling is built on it. Change it here and it's built again.",
     );
     // Fund U's pro-rata counts its Series A as it stands in the starting table: 3,000,000 of 18,462,499.2, with its Seed.
     const proRata = () => within(card(/^2\./)).getByText(/^Fund U may buy up to/).textContent;
     openTab("Rounds");
     expect(proRata()).toMatch(/^Fund U may buy up to \$1,728,910\.03 as pro-rata/);
-    openTab("Cap table");
+    openTab("Ledger");
     // A larger Series A stake: 4,360,000 of 19,462,499.2 as converted, times the $9.5M raised.
     type(screen.getByLabelText("Fund U, Series A Preferred"), "4000000");
     openTab("Rounds");
     await vi.waitFor(() => expect(proRata()).toMatch(/^Fund U may buy up to \$2,128,1\d\d\.\d\d as pro-rata/), { timeout: ANALYSIS_TIMEOUT });
 
     // A problem in the starting table is shown next to its field, and the payouts' "Fix it" goes there.
-    openTab("Cap table");
+    openTab("Ledger");
     type(screen.getByLabelText("Fund U, Series A Preferred"), "two million");
     expect(screen.getByLabelText("Fund U, Series A Preferred").getAttribute("aria-invalid")).toBe("true");
     openTab("Payouts");
@@ -158,7 +157,7 @@ describe("Quillfern imported, a Series B added, saved and opened again (case 26)
 
   it("keeps the starting table first: it can't be moved or removed, and nothing moves above it", async () => {
     await importQuillfern();
-    openTab("Cap table");
+    openTab("Rounds");
     click("Add a round");
     expect((screen.getByRole("button", { name: "Move Series B Preferred, a priced round earlier" }) as HTMLButtonElement).disabled).toBe(true);
     click("Edit The cap table it starts from");
@@ -170,10 +169,10 @@ describe("Quillfern imported, a Series B added, saved and opened again (case 26)
   it("never makes the trial round's table the record: removing the round goes back to the imported table (11j1a)", async () => {
     await importQuillfern();
     const before = JSON.parse(await save());
-    openTab("Cap table");
+    openTab("Rounds");
     click("Add a round");
     typeSeriesB();
-    openTab("Cap table");
+    openTab("Ledger");
     // Until 11j1a, "Edit the cap table directly" here kept the table after the round as the one entered directly.
     expect(screen.queryByRole("button", { name: "Edit the cap table directly" })).toBeNull();
     expect(screen.queryByLabelText("Fund W, Series B Preferred")).toBeNull();
@@ -183,7 +182,8 @@ describe("Quillfern imported, a Series B added, saved and opened again (case 26)
     expect(window.confirm).toHaveBeenCalledWith(
       "Remove event 2, Series B Preferred, a priced round? What it did goes, and you're back to the cap table the round started from, with no rounds.",
     );
-    expect(JSON.parse(await save())).toEqual(before);
+    // The same file, saved on the Rounds tab now (11j1b).
+    expect(JSON.parse(await save())).toEqual({ ...before, view: { ...before.view, tab: "rounds" } });
   });
 });
 
@@ -256,7 +256,7 @@ describe("Larkspur imported, its SAFEs and note converted in a Series B (case 27
       await importLarkspur();
       await screen.findByText(/^Imported Larkspur Instruments, Inc\. from 8 files\./);
       await screen.findByRole("heading", { name: "Breakpoints" }, { timeout: ANALYSIS_TIMEOUT });
-      openTab("Cap table");
+      openTab("Rounds");
       click("Add a round");
       expect(titles()).toEqual(["1. The cap table it starts from", "2. Series B Preferred, a priced round"]);
       const round = card(/^2\./);
@@ -318,6 +318,8 @@ describe("a cap table the engine can't use at a sale (05b3b)", () => {
     );
     click("Use it to add a round");
     await screen.findByText(/^Imported Larkspur Instruments, Inc\. from 9 files, with a round to convert its SAFEs and notes\./);
+    // It opens on Modeling's Rounds tab, as it opened on the Rounds tab before 11j1b.
+    expect(shown()).toEqual(["Modeling", "Rounds"]);
     expect(titles()).toEqual(["1. The cap table it starts from", "2. Series B Preferred, a priced round"]);
     const round = card(/^2\./);
     expect((within(round).getByLabelText("Converts the SAFEs still outstanding") as HTMLInputElement).checked).toBe(true);
@@ -341,7 +343,7 @@ describe("an imported cap table saved before a round is added (05b3b, Jordan's a
       target: { files: [new File([JSON.stringify(saved)], "quillfern.json", { type: "application/json" })] },
     });
     await screen.findByText("Opened quillfern.json.");
-    openTab("Cap table");
+    openTab("Rounds");
     click("Add a round");
     expect(within(card(/^1\./)).getByText("Dec 31, 2025")).toBeTruthy();
     // With the round filled in, it saves, its starting table dated and ordered as the import was.
