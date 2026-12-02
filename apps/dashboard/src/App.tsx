@@ -49,6 +49,8 @@ import { EXPORT_LINE } from "./firstVisit.ts";
 import { ImportReview } from "./ImportReview.tsx";
 import { LedgerTable } from "./LedgerTable.tsx";
 import { WorthChecking, refusedEvent } from "./WorthChecking.tsx";
+import { paperFieldId } from "./RecordCards.tsx";
+import { firstPlanAt, missingPapers, papersFor } from "./papers.ts";
 import { ModelingStart } from "./ModelingStart.tsx";
 import { recordBase, trialsDraft } from "./modeling.ts";
 import type { ImportUse } from "./ImportReview.tsx";
@@ -940,6 +942,26 @@ function Workspace(props: WorkspaceProps) {
     el?.scrollIntoView?.({ block: "center" });
     el?.focus();
   };
+  // 11j2b2: the papers not marked as had, and an event's form opened at the first of them.
+  const missing = useMemo(() => (record ? missingPapers(record.rounds) : []), [record?.rounds]);
+  const toPapers = (id: string) => {
+    if (!record) return;
+    const at = record.rounds.events.findIndex((e) => String(e.json.id) === id);
+    const event = record.rounds.events[at];
+    if (!event) return;
+    const first = Math.max(0, papersFor(event, firstPlanAt(record.rounds, at)).findIndex((p) => !p.marked?.have));
+    setEditingRecord((open) => new Set([...open, event.key]));
+    setTimeout(() => {
+      const el = document.getElementById(paperFieldId(event.key, first));
+      el?.scrollIntoView?.({ block: "center" });
+      el?.focus();
+    }, 0);
+  };
+  const toCompany = () => {
+    const el = document.getElementById("company-heading")?.closest("section")?.querySelector<HTMLButtonElement>("button");
+    el?.scrollIntoView?.({ block: "center" });
+    el?.focus();
+  };
 
   return (
     <main>
@@ -964,7 +986,16 @@ function Workspace(props: WorkspaceProps) {
             onField={toField}
             record={record ? { events: record.rounds.events.length, onEditDirectly } : null}
           >
-            {record && recordBuilt && record.events && <WorthChecking built={recordBuilt} events={record.events} onEvent={toEvent} />}
+            {record && recordBuilt && record.events && (
+              <WorthChecking
+                built={recordBuilt}
+                events={record.events}
+                onEvent={toEvent}
+                papers={missing}
+                onPapers={toPapers}
+                onCompany={record.rounds.company ? null : toCompany}
+              />
+            )}
             {record && (
               <div className="ledger">
                 {/* One list of events at a time, so their fields' ids are the page's own (11j1a). */}

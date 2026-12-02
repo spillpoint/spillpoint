@@ -32,8 +32,10 @@ import { parseExact } from "spillpoint";
 import type { CapTable } from "spillpoint";
 
 import { blankMessage, eventFieldName, exitFieldName } from "./blankNames.ts";
+import { documentsOf } from "./papers.ts";
 import { assignIds, buildExit, draftFromExit, fieldForPath, moneyText, multipleText, percentText, percentToFraction, shareText } from "./draft.ts";
 import type { Draft, DraftHolder } from "./draft.ts";
+import type { Paper } from "./papers.ts";
 import type { Rounds } from "./rounds.ts";
 
 type Json = Record<string, unknown>;
@@ -42,6 +44,8 @@ export interface EventDraft {
   /** The editor's own handle, stable while the event is edited. */
   key: string;
   json: Json;
+  /** The record's: the papers it comes from, as the founder marked them (11j2b2, P8), kept with the event as it moves. */
+  papers?: Paper[];
 }
 
 /** A holder the events can name. One from the starting table is that table's own: named, and removed, on the Cap table tab. */
@@ -63,7 +67,7 @@ export interface RoundsDraft {
    * the events build it from founding. The start event keeps its id, date and issue order; its cap table is this.
    */
   start: Draft | null;
-  /** A ledger's company record and plan (11j2a), kept as loaded. */
+  /** A ledger's company record and plan (11j2a), kept as loaded, and as the Company and Equity plan cards change them (11j2b2). */
   company?: Json;
   plan?: Json;
 }
@@ -130,10 +134,15 @@ export function draftFromRounds(rounds: Rounds): RoundsDraft {
     ...rounds.holders.filter((h) => !fromStart.has(String(h.id))).map((h) => ({ key: key(), fileId: String(h.id), name: String(h.name), ...kindOf(h.id) })),
   ];
   const keyOf = (id: unknown) => holders.find((h) => h.fileId === id)?.key ?? id;
+  // The papers each event comes from (11j2b2), kept with the event, so they move and go with it.
+  const papers = (ev: Json) => {
+    const marked = rounds.documents?.[String(ev.id)];
+    return marked ? { papers: marked } : {};
+  };
   const events = rounds.events.map((ev) => {
-    if (ev.type !== "start") return { key: key(), json: mapEvent(ev, keyOf, asPercent) };
+    if (ev.type !== "start") return { key: key(), json: mapEvent(ev, keyOf, asPercent), ...papers(ev) };
     const { cap_table: _table, ...json } = ev;
-    return { key: key(), json };
+    return { key: key(), json, ...papers(ev) };
   });
   return { holders, events, after: rounds.after, nextKey: n + 1, start, ...(rounds.company ? { company: rounds.company } : {}), ...(rounds.plan ? { plan: rounds.plan } : {}) };
 }
@@ -141,7 +150,9 @@ export function draftFromRounds(rounds: Rounds): RoundsDraft {
 /** The rounds with their starting table as typed: its holders lead the ones the events can name, as it names them. */
 export function withStart(d: RoundsDraft, table: Draft): RoundsDraft {
   const own = d.holders.filter((h) => !h.fromStart);
-  return { ...d, start: table, holders: [...table.holders.map((h) => ({ ...h, fromStart: true })), ...own] };
+  // A holder's kind is the record's (L20), not the table's: it stays as the table is edited.
+  const kinds = new Map(d.holders.filter((h) => "kind" in h).map((h) => [h.key, h.kind]));
+  return { ...d, start: table, holders: [...table.holders.map((h) => ({ ...h, fromStart: true, ...(kinds.has(h.key) ? { kind: kinds.get(h.key) } : {}) })), ...own] };
 }
 
 /**
@@ -196,7 +207,7 @@ function normalise(path: string, value: unknown): unknown {
  * A ledger event's fields as typed (11j2b1): a blank field is left out, as not given; a number keeps its places, only
  * "$", commas and spaces taken out ("$1,000.50" is "1000.50", "0.300000" stays); anything else is trimmed.
  */
-function asTypedAll(value: unknown): unknown {
+export function asTypedAll(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(asTypedAll);
   if (value && typeof value === "object") {
     const out: Json = {};
@@ -257,7 +268,9 @@ export function buildRounds(d: RoundsDraft): Rounds {
     if (LEDGER_FORMS.has(String(e.json.type))) return asTypedAll(withIds) as Json;
     return normaliseAll(withIds, "") as Json;
   });
-  return { ...(d.company ? { company: d.company } : {}), holders, ...(d.plan ? { plan: d.plan } : {}), events, after: d.after };
+  const documents = documentsOf(d.events);
+  // The company record as typed on its card, its numbers without "$" and commas, as a ledger event's are (11j2b2).
+  return { ...(d.company ? { company: asTypedAll(d.company) as Json } : {}), holders, ...(d.plan ? { plan: d.plan } : {}), events, ...(documents ? { documents } : {}), after: d.after };
 }
 
 // ---------- edits ----------
@@ -274,7 +287,8 @@ export function addHolder(d: RoundsDraft): RoundsDraft {
 export function eventsNaming(d: RoundsDraft, key: string): number {
   return d.events.filter((e) => {
     const list = LISTS[String(e.json.type)];
-    if (e.json.holder === key) return true;
+    // L9: a transfer names who it's to.
+    if (e.json.holder === key || e.json.to === key) return true;
     return list != null && Array.isArray(e.json[list]) && (e.json[list] as Json[]).some((row) => row.holder === key);
   }).length;
 }
@@ -652,6 +666,24 @@ export function eventFieldId(eventKey: string, path: string): string {
 }
 
 export const holderFieldId = (key: string) => `rounds-holder-${key}`;
+/** The DOM id of a field on the Company or Equity plan card (11j2b2): "authorized[0].shares" → "company-authorized-0-shares". */
+export const recordFieldId = (card: "company" | "plan", path: string) => `${card}-${path.replace(/\[(\d+)\]/g, "-$1").replace(/\./g, "-")}`;
+
+/** What the page calls a field of the company record or the plan, in a blank field's message. */
+function recordFieldName(card: string, path: string): string | null {
+  const field = path.replace(/\[\d+\]/g, "[]");
+  const names: Record<string, string> = {
+    "company.legal_name": "the company's legal name",
+    "company.state": "the company's state",
+    "company.incorporated": "the date of incorporation",
+    "company.par_value": "the par value",
+    "company.authorized[].class": "the class authorized",
+    "company.authorized[].shares": "the shares authorized",
+    "plan.id": "the plan's id",
+    "plan.name": "the plan's name",
+  };
+  return names[`${card}.${field}`] ?? null;
+}
 
 export interface RoundsProblem {
   /** What the page shows: the engine's words, without the path or assumption codes. */
@@ -675,6 +707,13 @@ export function locate(d: RoundsDraft, path: string, message: string): RoundsPro
   const blank = /^expected an exact number as a string, got null$|^expected a non-empty string$/.test(detail);
   // A blank field is named, wherever the message shows (05e).
   const text = (name: () => string | null) => (blank ? blankMessage(name()) : detail.charAt(0).toUpperCase() + detail.slice(1));
+  // L1, L4: the company record and the plan, on their cards (11j2b2), named in no event.
+  const card = /^inputs\.(company|plan)(?:\.(.+))?$/.exec(path);
+  if (card) {
+    const at = card[2] ?? "";
+    const message = text(() => recordFieldName(card[1]!, at));
+    return { message, event: null, fields: at ? [recordFieldId(card[1] as "company" | "plan", at)] : [], ...(blank ? { blank } : {}) };
+  }
   const holder = /^inputs\.holders\[(\d+)\]/.exec(path);
   if (holder) {
     const message = text(() => `holder ${Number(holder[1]) + 1}'s name`);

@@ -2,7 +2,12 @@
 // in its words, by event, each linking to its event on the Ledger. A recorded number that differs from the one worked
 // out is listed with the others, both numbers in its words, and marked when the stated price's own rounding explains it
 // (L14): never collapsed or hidden. An earlier file's rounds the ledger won't read are said here too, since nothing in
-// them is checked until they're fixed. The papers each event comes from join the list in 11j2b.
+// them is checked until they're fixed.
+//
+// Since 11j2b2 the papers each event usually comes from that the founder hasn't marked as had are listed too, event by
+// event, under the same line (notes/plan-2.0.md, answer 3; P8), and a record without the company's says what that
+// leaves unchecked. Neither is one of the engine's warnings: the checks that read the company say nothing until it's
+// entered (L16).
 
 import type { LedgerTable } from "spillpoint";
 
@@ -15,12 +20,17 @@ interface Props {
   events: EventView[];
   /** Opens an event's card on the Ledger, by its id. */
   onEvent: (id: string) => void;
+  /** The papers not marked as had, event by event, and opening an event's form at them (11j2b2). */
+  papers?: { id: string; papers: string[] }[];
+  onPapers?: (id: string) => void;
+  /** When the record has no company record: going to the Company card, to enter it (11j2b2). */
+  onCompany?: (() => void) | null;
 }
 
 /** The engine's words for an event's warning, without its assumption codes, as the page gives the engine's words. */
 export const warningText = (text: string) => withoutCodes(text);
 
-export function WorthChecking({ built, events, onEvent }: Props) {
+export function WorthChecking({ built, events, onEvent, papers = [], onPapers, onCompany = null }: Props) {
   const name = (id: string) => {
     const at = events.findIndex((e) => e.id === id);
     return at < 0 ? id : `event ${at + 1}, ${events[at]!.title}`;
@@ -50,7 +60,7 @@ export function WorthChecking({ built, events, onEvent }: Props) {
           )}
         </p>
       )}
-      {!refused && count === 0 && <p>Nothing to check.</p>}
+      {!refused && count === 0 && papers.length === 0 && <p>Nothing to check.</p>}
       {byEvent.length > 0 && (
         <ul className="worth-checking__list">
           {byEvent.map((t) => (
@@ -69,6 +79,33 @@ export function WorthChecking({ built, events, onEvent }: Props) {
             </li>
           ))}
         </ul>
+      )}
+      {papers.length > 0 && (
+        <>
+          {/* Not a heading: the Ledger's third-level headings are its events. */}
+          <p className="worth-checking__subhead">
+            <strong>Papers not marked as had</strong>
+          </p>
+          <p className="field__hint">Each event lists the papers an event like it usually comes from. These aren't marked as had yet.</p>
+          <ul className="worth-checking__papers">
+            {papers.map((e) => (
+              <li key={e.id}>
+                <button type="button" className="link-button worth-checking__event" onClick={() => (onPapers ?? onEvent)(e.id)}>
+                  {name(e.id).replace(/^e/, "E")}
+                </button>
+                : {e.papers.join(", ")}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {onCompany && (
+        <p className="worth-checking__company">
+          The company's record isn't entered, so nothing checks the shares its charter authorizes or its date of incorporation.{" "}
+          <button type="button" className="link-button" onClick={onCompany}>
+            Enter it
+          </button>
+        </p>
       )}
     </section>
   );

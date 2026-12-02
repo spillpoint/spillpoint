@@ -40,6 +40,8 @@ import { dateText } from "./rounds.ts";
 import type { EventView } from "./rounds.ts";
 import { EVENT_TYPES, LEDGER_EVENT_TYPES, LEDGER_FORMS, addEvent, draftTitle, eventFieldId, moveEvent, outstandingAtSale, removeEvent } from "./roundsDraft.ts";
 import { openBefore } from "./LedgerForms.tsx";
+import { CompanyCard, EventPapers, PlanCard } from "./RecordCards.tsx";
+import { firstPlanAt } from "./papers.ts";
 import type { LedgerTable } from "spillpoint";
 import type { EventDraft, EventType, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 
@@ -83,6 +85,12 @@ interface Props {
 
 /** The events the page has forms for; a ledger's own are shown, moved and removed, and edited from their papers in 11j2b. */
 const FORMS = new Set(["start", ...EVENT_TYPES.map((t) => t.type), ...LEDGER_FORMS]);
+
+/** The classes the charter can authorize, from the record's last table: its common stock and each series (L16). */
+function classesOf(tables: TableAfter[] | null): { id: string; name: string }[] {
+  const last = tables?.at(-1)?.capTable;
+  return (last?.securities ?? []).filter((s) => s.kind === "common" || s.kind === "preferred").map((s) => ({ id: s.id, name: s.name }));
+}
 
 /** "Add a round" on a cap table with no rounds, which the Payouts tab's line about its SAFEs and notes goes to. */
 const ADD_ROUND = "rounds-add-round";
@@ -349,6 +357,8 @@ export function RoundsView(props: Props) {
                   ) : (
                     <p className="field__hint">This event's details can't be changed on the page yet. It can be moved or removed here.</p>
                   )}
+                  {/* 11j2b2: the papers a record's event comes from, never a trial's. */}
+                  {part === "record" && <EventPapers event={event} draft={rounds} onDraft={onRounds} firstPlan={firstPlanAt(rounds, i)} />}
                   <div className="event-form__actions">
                     <button
                       type="button"
@@ -413,7 +423,14 @@ export function RoundsView(props: Props) {
           {part === "record" && " A round is tried in Modeling: add one under Trial rounds."}
         </p>
       </section>
-      <RoundsHolders draft={rounds} onDraft={onRounds} problem={problem} fromRecord={onRecord !== undefined} />
+      <RoundsHolders draft={rounds} onDraft={onRounds} problem={problem} fromRecord={onRecord !== undefined} kinds={part === "record"} />
+      {/* 11j2b2: the company and its equity plan, beside the record's holders. */}
+      {part === "record" && (
+        <>
+          <CompanyCard draft={rounds} onDraft={onRounds} problem={problem} classes={classesOf(tables)} />
+          <PlanCard draft={rounds} onDraft={onRounds} problem={problem} />
+        </>
+      )}
     </div>
   );
 }

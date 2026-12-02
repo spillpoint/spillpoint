@@ -59,8 +59,10 @@
 // Since 11j2a the record can be a whole ledger, as the engine reads one: its
 // company record and equity plan, each holder's kind, and the ledger's own
 // events, kept exactly as given ({"company": ..., "holders": ..., "plan": ...,
-// "events": ...}). The papers each event comes from, `documents`, come with
-// their page in 11j2b.
+// "events": ...}). Since 11j2b2 the page enters the company, the plan and each
+// holder's kind, and keeps the papers each event comes from beside the events,
+// whether the founder has each one and a note, never the papers themselves:
+// {..., "events": [...], "documents": {"<event id>": [{"paper", "have", "note"}]}}.
 //
 // Since 11j1b a version 8 file's view says where it was saved, the page's part
 // and its tab, and opens there: {"part": "cap_table", "tab": "ledger", ...}.
@@ -74,6 +76,7 @@ import { NotShownYet, buildExit, checkShown, draftFromExit } from "./draft.ts";
 import type { Draft } from "./draft.ts";
 import { shortDollars, withoutCodes } from "./format.ts";
 import { recordBase, tableRecord, trialPart, trialsOn } from "./modeling.ts";
+import { readDocuments } from "./papers.ts";
 import { fromRecord, fromRounds } from "./rounds.ts";
 import type { ExitTerms, Rounds } from "./rounds.ts";
 import type { Origin } from "./roundsDraft.ts";
@@ -86,8 +89,8 @@ const FIELDS_7 = [
   "format", "version", "name", "cap_table", "as_of", "issue_order", "holders", "events", "cap_table_after_event", "carve_out", "range", "exit_date",
   "payment_schedules", "view",
 ];
-/** Version 8's (11j1a): since 11j2a a ledger's `company` and `plan` too. The plan's `documents` come with their page (11j2b). */
-const FIELDS_8 = ["format", "version", "name", "company", "holders", "plan", "events", "modeling", "view"];
+/** Version 8's (11j1a): since 11j2a a ledger's `company` and `plan` too, and since 11j2b2 the papers, `documents`. */
+const FIELDS_8 = ["format", "version", "name", "company", "holders", "plan", "events", "documents", "modeling", "view"];
 const MODELING_FIELDS = ["from", "holders", "rounds", "range", "exit_date", "carve_out", "payment_schedules"];
 const VIEW_FIELDS = ["exit_value", "you"];
 /** Version 8's view: where you were, the part and its tab (11j1b), before the exit value and the holder you are. */
@@ -133,6 +136,8 @@ export function fileText(name: string, draft: Draft, view?: View, record?: Round
     holders: kept.holders,
     ...(kept.plan ? { plan: kept.plan } : {}),
     events: kept.events,
+    // The papers each event comes from (11j2b2): whether the founder has each, and a note. Only when any is marked.
+    ...(kept.documents ? { documents: kept.documents } : {}),
     modeling: {
       from: { after_event: kept.after },
       holders: tried.holders,
@@ -301,10 +306,13 @@ function openVersion7(file: Json): Opening {
  * events or a cap table's starting table, before anything is built on it, so a problem says which part it's in.
  */
 function openRecord(file: Json): Opening {
-  const { company: companyRecord, holders, plan, events, modeling } = file;
+  const { company: companyRecord, holders, plan, events, documents: papers, modeling } = file;
   if (!Array.isArray(holders) || !Array.isArray(events) || events.length === 0) {
     return { message: "Its record needs its holders and its events: a cap table entered directly is one event, the cap table the company starts from." };
   }
+  // The papers each event comes from (11j2b2): only the record's events have them.
+  const documents = papers == null ? undefined : readDocuments(papers, (events as Json[]).map((e) => String(e?.id)));
+  if (typeof documents === "string") return { message: documents };
   if (typeof modeling !== "object" || modeling === null || Array.isArray(modeling)) return { message: "It needs its modeling: where it starts, and the sale's terms." };
   const m = modeling as Json;
   const unknown = Object.keys(m).filter((k) => !MODELING_FIELDS.includes(k));
@@ -324,10 +332,11 @@ function openRecord(file: Json): Opening {
   const record: Rounds = {
     holders: holders as Json[], events: events as Json[], after: from.after_event,
     ...(companyRecord != null ? { company: companyRecord as Json } : {}), ...(plan != null ? { plan: plan as Json } : {}),
+    ...(documents ? { documents } : {}),
   };
   const trials = tried.events.length > 0 ? tried : null;
   // A ledger's own record (11j2a): with one, even a single starting table is a ledger's events, not a cap table alone.
-  const ledger = companyRecord != null || plan != null || (holders as Json[]).some((h) => h != null && typeof h === "object" && "kind" in h);
+  const ledger = companyRecord != null || plan != null || documents != null || (holders as Json[]).some((h) => h != null && typeof h === "object" && "kind" in h);
 
   // A cap table entered directly or imported: the record is its one event, the table the company starts from (C17).
   const first = events[0] as Json;

@@ -356,6 +356,21 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .worth-checking__list ul { margin: 4px 0 0; padding-left: 20px; }
 .worth-checking__event { font-weight: 600; }
 .worth-checking__rounding { margin-left: 8px; }
+.worth-checking__subhead { margin: 16px 0 4px; font-size: 0.9375rem; }
+.worth-checking .field__hint, .papers > .field__hint, .record-card .event-form > .field__hint, .record-card__question .field__hint { max-width: 64ch; }
+.worth-checking__papers { margin: 8px 0 0; padding-left: 0; list-style: none; display: grid; gap: 8px; }
+.worth-checking__company { margin: 16px 0 0; }
+/* 11j2b2: the Company and Equity plan cards, each holder's kind, and an event's papers. */
+.record-card__heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.record-card__summary { margin: 8px 0 0; padding-left: 20px; }
+.record-card__question { margin-top: 12px; }
+.edit-row__kind { max-width: 100%; }
+.papers { border: 0; padding: 0; margin: 16px 0 0; min-width: 0; }
+.papers legend { font-weight: 600; padding: 0; }
+.papers__list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+.papers__row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.papers__name { flex: 1 1 12em; min-width: 0; }
+.papers__note { flex: 1 1 12em; min-width: 0; max-width: 100%; }
 .rounds__warning { margin: 8px 0 0; }
 .rounds__warning .tag { margin-right: 6px; }
 .rounds__refused { margin: 8px 0 0; padding: 8px 12px; border-left: 4px solid var(--muted); background: var(--surface); }

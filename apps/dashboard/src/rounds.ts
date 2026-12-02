@@ -15,6 +15,7 @@ import { D, InputError, LedgerRefusal, UnsupportedTermError, buildCapTables, bui
 import type { AntiDilutionAdjustment, CapTable, CapTableAfterEvent, LedgerTable, RoundDetails } from "spillpoint";
 
 import { NotShownYet, checkShown, draftFromExit } from "./draft.ts";
+import type { Paper } from "./papers.ts";
 import type { Draft } from "./draft.ts";
 import { conversionLines, conversionRows } from "./conversions.ts";
 import { dateText, dollars, dollarsAndCents, halfUp, percent, sharePrice, strikeText, withoutCodes } from "./format.ts";
@@ -32,6 +33,8 @@ export interface Rounds {
   /** A ledger's company record and equity plan (L1, L4; 11j2a): what its checks read. A company's rounds have neither. */
   company?: Json;
   plan?: Json;
+  /** The papers each event comes from, as the founder marked them, by event id (11j2b2, P8): the page's, never the engine's. */
+  documents?: Record<string, Paper[]>;
 }
 
 /** The events `buildCapTables` reads: a company's rounds, as every file before the ledger kept them (C14, R31). */

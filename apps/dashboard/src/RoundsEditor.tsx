@@ -10,6 +10,7 @@ import type React from "react";
 import type { CapTableAfterEvent, Participation } from "spillpoint";
 
 import { LedgerFields } from "./LedgerForms.tsx";
+import { HolderKind } from "./RecordCards.tsx";
 import type { OpenBefore } from "./LedgerForms.tsx";
 import { blankMessage, eventFieldName } from "./blankNames.ts";
 import { CheckField, Field, SelectField } from "./fields.tsx";
@@ -24,13 +25,16 @@ type Json = Record<string, unknown>;
  * The holders the events can name. A starting table's are its own (R31): a cap table entered directly or imported names
  * them on the Ledger, and trial rounds on a record built from events have the record's, named there (11j1a).
  */
-export function RoundsHolders(props: { draft: RoundsDraft; onDraft: (d: RoundsDraft) => void; problem: RoundsProblem | null; fromRecord?: boolean }) {
-  const { draft, onDraft, problem, fromRecord = false } = props;
+export function RoundsHolders(props: { draft: RoundsDraft; onDraft: (d: RoundsDraft) => void; problem: RoundsProblem | null; fromRecord?: boolean; kinds?: boolean }) {
+  const { draft, onDraft, problem, fromRecord = false, kinds = false } = props;
   const rename = (key: string, name: string) => onDraft({ ...draft, holders: draft.holders.map((h) => (h.key === key ? { ...h, name } : h)) });
   return (
     <section className="card" aria-labelledby="rounds-holders-heading">
       <h2 id="rounds-holders-heading">Holders</h2>
-      <p className="card__intro">Everyone the events can name. Add someone here before naming them in an event.</p>
+      <p className="card__intro">
+        Everyone the events can name. Add someone here before naming them in an event.
+        {kinds && " Whether each is a person or an organization is optional: the export to OCF reads it."}
+      </p>
       <ul className="edit-rows">
         {draft.holders.map((h) => {
           const named = eventsNaming(draft, h.key);
@@ -42,6 +46,7 @@ export function RoundsHolders(props: { draft: RoundsDraft; onDraft: (d: RoundsDr
                 <span id={id} className="edit-row__name">
                   {h.name || "Unnamed holder"}
                 </span>
+                {kinds && <HolderKind draft={draft} onDraft={onDraft} holderKey={h.key} name={h.name} />}
                 <span className="field__hint">
                   {fromRecord ? "In the record: rename or remove them there." : "In the cap table the company starts from: rename or remove them on the Ledger."}
                 </span>
@@ -51,6 +56,7 @@ export function RoundsHolders(props: { draft: RoundsDraft; onDraft: (d: RoundsDr
           return (
             <li key={h.key} className="edit-row">
               <Field id={id} label="Holder name" hiddenLabel value={h.name} onChange={(v) => rename(h.key, v)} error={problem?.fields.includes(id) ? problem.message : null} />
+              {kinds && <HolderKind draft={draft} onDraft={onDraft} holderKey={h.key} name={h.name} />}
               <button
                 type="button"
                 className="remove"
