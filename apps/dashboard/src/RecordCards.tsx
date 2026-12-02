@@ -1,0 +1,320 @@
+// What the record keeps beside its events (11j2b2; notes/plan-2.0.md, sections 1 and 2): the company, from its
+// certificate of incorporation (L1, L16); the equity plan, from the plan document (L4); each holder's kind (L20); and the
+// papers each event comes from (answer 3; P8). Each is optional. Until the company is entered the checks that read it,
+// authorized shares and the date of incorporation, say nothing (L16); until the plan is, an option pool event sets the
+// pool, and a cancellation or a repurchase of plan stock can't be recorded, since whether its shares go back would be a
+// guess (L4). Each field keeps what's typed, and the record gets its numbers as typed, without "$" and commas, as the
+// ledger's events do (P7), when it's built (roundsDraft.ts's buildRounds).
+
+import { useState } from "react";
+
+import { Field, SelectField } from "./fields.tsx";
+import { dateText } from "./format.ts";
+import { markPaper, papersFor } from "./papers.ts";
+import { asTypedAll, recordFieldId } from "./roundsDraft.ts";
+import type { EventDraft, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
+
+type Json = Record<string, unknown>;
+
+/** The company record's fields, in the order the certificate of incorporation gives them (L1). */
+const COMPANY_FIELDS = ["legal_name", "state", "incorporated", "par_value", "authorized"] as const;
+
+const grouped = (v: unknown) => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+/** The engine's words for a card's field, when the problem names it. */
+const errorFor = (problem: RoundsProblem | null, id: string) => (problem?.fields.includes(id) ? problem.message : null);
+const names = (problem: RoundsProblem | null, card: "company" | "plan") => problem?.fields.some((f) => f.startsWith(`${card}-`)) ?? false;
+
+/** A class the company can authorize shares of: its common stock and each series, as last built. */
+export interface ClassOption {
+  id: string;
+  name: string;
+}
+
+/**
+ * The company, from its certificate of incorporation (L1): legal name, state, date of incorporation, par value and
+ * shares authorized by class (L16). Nothing is written until something is entered, so a record without it has no
+ * company record, and `no_authorized` says nothing (Jordan, 11h review).
+ */
+export function CompanyCard({ draft, onDraft, problem, classes }: { draft: RoundsDraft; onDraft: (d: RoundsDraft) => void; problem: RoundsProblem | null; classes: ClassOption[] }) {
+  const [opened, setOpened] = useState(false);
+  const company = draft.company;
+  const open = opened || names(problem, "company");
+  const authorized = Array.isArray(company?.authorized) ? (company.authorized as Json[]) : [];
+  const nameOf = (id: string) => classes.find((c) => c.id === id)?.name ?? id;
+
+  /** The record with one field changed: blank is left out, and a record with nothing in it is no record. */
+  const set = (field: (typeof COMPANY_FIELDS)[number], value: unknown) => {
+    const next: Json = { ...(company ?? {}), [field]: value };
+    if (value === "" || value == null || (Array.isArray(value) && value.length === 0)) delete next[field];
+    // In the certificate's order, so a saved file reads the same however it was typed.
+    const ordered = Object.fromEntries([...COMPANY_FIELDS.filter((k) => k in next).map((k) => [k, next[k]]), ...Object.entries(next).filter(([k]) => !(COMPANY_FIELDS as readonly string[]).includes(k))]);
+    const { company: _was, ...rest } = draft;
+    onDraft(Object.keys(ordered).length === 0 ? rest : { ...rest, company: ordered });
+  };
+  const row = (i: number, change: Json) => set("authorized", authorized.map((a, j) => (j === i ? { ...a, ...change } : a)));
+  const unlisted = classes.filter((c) => !authorized.some((a) => a.class === c.id));
+  const remove = () => {
+    if (!window.confirm("Remove the company's record? The checks that read it say nothing until it's entered again.")) return;
+    const { company: _was, ...rest } = draft;
+    onDraft(rest);
+    setOpened(false);
+  };
+  const text = (v: unknown) => (v == null ? "" : String(v));
+
+  const summary = company ? (
+    <ul className="record-card__summary">
+      <li>{text(company.legal_name) || "Legal name not entered"}</li>
+      {(company.state != null || company.incorporated != null) && (
+        <li>
+          Incorporated{company.state != null ? ` in ${text(company.state)}` : ""}
+          {company.incorporated != null ? ` on ${dateText(text(company.incorporated))}` : ""}
+        </li>
+      )}
+      {company.par_value != null && <li>Par value ${text(asTypedAll(company.par_value))} a share</li>}
+      <li>
+        {authorized.length === 0
+          ? "No shares authorized entered"
+          : `Authorized: ${authorized.map((a) => `${a.shares == null ? "?" : grouped(asTypedAll(a.shares))} ${nameOf(text(a.class))}`).join(", ")}`}
+      </li>
+    </ul>
+  ) : (
+    <p>Not entered. Until it is, nothing checks the shares the charter authorizes or the date of incorporation.</p>
+  );
+
+  return (
+    <section className="card record-card" aria-labelledby="company-heading">
+      <div className="record-card__heading">
+        <h2 id="company-heading">Company</h2>
+        <button type="button" className="file-button" aria-expanded={open} aria-controls="company-form" onClick={() => setOpened(!open)}>
+          {open ? "Done" : company ? "Edit" : "Enter it"}
+        </button>
+      </div>
+      <p className="card__intro">From the certificate of incorporation. Only the checks and the export read it: no payout does.</p>
+      {!open && summary}
+      {open && (
+        <div id="company-form" className="event-form">
+          <Field id={recordFieldId("company", "legal_name")} label="Legal name" value={text(company?.legal_name)} onChange={(v) => set("legal_name", v.trim() === "" ? "" : v)} error={errorFor(problem, recordFieldId("company", "legal_name"))} />
+          <Field id={recordFieldId("company", "state")} label="State of incorporation" value={text(company?.state)} onChange={(v) => set("state", v.trim() === "" ? "" : v)} error={errorFor(problem, recordFieldId("company", "state"))} hint="Delaware, say." />
+          <Field
+            id={recordFieldId("company", "incorporated")}
+            type="date"
+            label="Date of incorporation"
+            value={text(company?.incorporated)}
+            onChange={(v) => set("incorporated", v)}
+            error={errorFor(problem, recordFieldId("company", "incorporated"))}
+            hint="No event can be dated before it."
+          />
+          <Field id={recordFieldId("company", "par_value")} numeric label="Par value ($ a share)" value={text(company?.par_value)} onChange={(v) => set("par_value", v.trim() === "" ? "" : v)} error={errorFor(problem, recordFieldId("company", "par_value"))} />
+          <h4>Shares authorized</h4>
+          <p className="field__hint">By class, as the charter gives them. The checks compare each class's shares, and what's reserved for it, with these.</p>
+          {authorized.length > 0 && (
+            <ul className="edit-rows">
+              {authorized.map((a, i) => {
+                const cls = text(a.class);
+                const options = [...(classes.some((c) => c.id === cls) ? [] : [{ id: cls, name: cls }]), ...classes].map((c) => ({ value: c.id, label: c.name }));
+                return (
+                  <li key={i} className="edit-row">
+                    <SelectField id={recordFieldId("company", `authorized[${i}].class`)} label="Class" value={cls} options={options} onChange={(v) => row(i, { class: v })} error={errorFor(problem, recordFieldId("company", `authorized[${i}].class`))} />
+                    <Field
+                      id={recordFieldId("company", `authorized[${i}].shares`)}
+                      numeric
+                      label="Shares authorized"
+                      value={text(a.shares)}
+                      onChange={(v) => row(i, { shares: v.trim() === "" ? null : v })}
+                      error={errorFor(problem, recordFieldId("company", `authorized[${i}].shares`))}
+                    />
+                    <button type="button" className="remove" aria-label={`Remove ${nameOf(cls)}'s authorized shares`} onClick={() => set("authorized", authorized.filter((_, j) => j !== i))}>
+                      Remove
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <button type="button" className="add" disabled={unlisted.length === 0} onClick={() => set("authorized", [...authorized, { class: unlisted[0]!.id, shares: null }])}>
+            Add a class
+          </button>
+          {company && (
+            <div className="event-form__actions">
+              <button type="button" className="remove" onClick={remove}>
+                Remove the company's record
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The equity plan, from the plan document (L4): its name, and whether cancelled grants and repurchased plan stock go
+ * back to it, asked and never preset. Its shares reserved are its events', `plan_increase`, the first its adoption.
+ */
+export function PlanCard({ draft, onDraft, problem }: { draft: RoundsDraft; onDraft: (d: RoundsDraft) => void; problem: RoundsProblem | null }) {
+  const [opened, setOpened] = useState(false);
+  const plan = draft.plan;
+  const open = opened || names(problem, "plan");
+  /** The plan with one field changed, in the plan document's order: its id, its name, and whether shares go back. */
+  const set = (change: Json) => {
+    const next: Json = { ...(plan ?? { id: "plan", name: "" }), ...change };
+    const ordered = Object.fromEntries([...["id", "name", "returns_to_pool"].filter((k) => k in next).map((k) => [k, next[k]]), ...Object.entries(next).filter(([k]) => !["id", "name", "returns_to_pool"].includes(k))]);
+    onDraft({ ...draft, plan: ordered });
+  };
+  const enter = () => {
+    if (!plan) set({});
+    setOpened(true);
+  };
+  const remove = () => {
+    if (!window.confirm("Remove the equity plan? Its shares reserved are its events', which need it: remove or change those too.")) return;
+    const { plan: _was, ...rest } = draft;
+    onDraft(rest);
+    setOpened(false);
+  };
+  const returns = plan?.returns_to_pool;
+  const returnsId = recordFieldId("plan", "returns_to_pool");
+  const returnsError = errorFor(problem, returnsId);
+
+  return (
+    <section className="card record-card" aria-labelledby="plan-heading">
+      <div className="record-card__heading">
+        <h2 id="plan-heading">Equity plan</h2>
+        {plan ? (
+          <button type="button" className="file-button" aria-expanded={open} aria-controls="plan-form" onClick={() => setOpened(!open)}>
+            {open ? "Done" : "Edit"}
+          </button>
+        ) : (
+          <button type="button" className="file-button" onClick={enter}>
+            Enter it
+          </button>
+        )}
+      </div>
+      <p className="card__intro">From the plan document. The shares it reserves are its events: the plan's reserve increased, the first its adoption.</p>
+      {!open &&
+        (plan ? (
+          <ul className="record-card__summary">
+            <li>{String(plan.name ?? "") || "Name not entered"}</li>
+            <li>
+              {returns === true
+                ? "Cancelled grants and repurchased plan stock go back to it."
+                : returns === false
+                  ? "Cancelled grants and repurchased plan stock don't go back to it: they're retired."
+                  : "Whether cancelled grants and repurchased plan stock go back to it isn't entered."}
+            </li>
+          </ul>
+        ) : (
+          <p>
+            Not entered. Without it, an option pool event sets the pool, and a grant can't be cancelled, nor plan stock repurchased: whether their shares go
+            back to the plan would be a guess.
+          </p>
+        ))}
+      {open && plan && (
+        <div id="plan-form" className="event-form">
+          <Field
+            id={recordFieldId("plan", "name")}
+            label="Name"
+            value={String(plan.name ?? "")}
+            onChange={(v) => set({ name: v })}
+            error={errorFor(problem, recordFieldId("plan", "name"))}
+            hint="As the plan document gives it: 2021 Stock Plan, say."
+          />
+          <fieldset className="import__question record-card__question" aria-invalid={returnsError ? true : undefined} aria-describedby={returnsError ? `${returnsId}-error` : undefined}>
+            <legend>Do cancelled grants and repurchased plan stock go back to the plan?</legend>
+            <p className="field__hint">From the plan document. It's asked, never assumed. One answer covers cancellations, expiries, forfeitures and repurchases.</p>
+            <label className="import__choice">
+              <input id={returnsId} type="radio" name="plan-returns" checked={returns === true} onChange={() => set({ returns_to_pool: true })} /> Yes, they go back to the plan
+            </label>
+            <label className="import__choice">
+              <input type="radio" name="plan-returns" checked={returns === false} onChange={() => set({ returns_to_pool: false })} /> No, they're retired
+            </label>
+            {returnsError && (
+              <span id={`${returnsId}-error`} className="field-error">
+                {returnsError}
+              </span>
+            )}
+          </fieldset>
+          <div className="event-form__actions">
+            <button type="button" className="remove" onClick={remove}>
+              Remove the plan
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** L20: a holder's kind, a person or an organization, optional, for the export to OCF. */
+export const KINDS = [
+  { value: "", label: "Not given" },
+  { value: "person", label: "A person" },
+  { value: "organization", label: "An organization" },
+];
+
+/** One holder's kind, beside their name on the record's Holders card. Not given, it's left out. */
+export function HolderKind({ draft, onDraft, holderKey, name }: { draft: RoundsDraft; onDraft: (d: RoundsDraft) => void; holderKey: string; name: string }) {
+  const holder = draft.holders.find((h) => h.key === holderKey);
+  const value = typeof holder?.kind === "string" ? holder.kind : "";
+  const choose = (v: string) =>
+    onDraft({
+      ...draft,
+      holders: draft.holders.map((h) => {
+        if (h.key !== holderKey) return h;
+        const { kind: _was, ...rest } = h;
+        return v ? { ...rest, kind: v } : rest;
+      }),
+    });
+  return (
+    <select className="edit-row__kind" aria-label={`${name || "This holder"}: a person or an organization`} value={value} onChange={(e) => choose(e.target.value)}>
+      {KINDS.map((k) => (
+        <option key={k.value} value={k.value}>
+          {k.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** The DOM id of a paper's "I have it" box on an event's form. */
+export const paperFieldId = (eventKey: string, i: number) => `paper-${eventKey}-${i}`;
+
+/**
+ * The papers an event usually comes from, on its form (answer 3; P8): a box for each, "I have it", and a note. The
+ * file keeps only this, never the papers.
+ */
+export function EventPapers({ event, draft, onDraft, firstPlan }: { event: EventDraft; draft: RoundsDraft; onDraft: (d: RoundsDraft) => void; firstPlan: boolean }) {
+  const papers = papersFor(event, firstPlan);
+  if (papers.length === 0) return null;
+  const mark = (paper: string, change: { have?: boolean; note?: string }) =>
+    onDraft({ ...draft, events: draft.events.map((e) => (e.key === event.key ? { ...e, papers: markPaper(e, paper, change) } : e)) });
+  return (
+    <fieldset className="papers" id={`papers-${event.key}`}>
+      <legend>Its papers</legend>
+      <p className="field__hint">
+        An event like this usually comes from these. Mark the ones you have, with a note if you like, such as where it's kept. The file keeps only this,
+        never the papers.
+      </p>
+      <ul className="papers__list">
+        {papers.map(({ paper, marked }, i) => (
+          <li key={paper} className="papers__row">
+            <span className="papers__name">{paper}</span>
+            <label className="check">
+              <input id={paperFieldId(event.key, i)} type="checkbox" aria-label={`${paper}: I have it`} checked={marked?.have ?? false} onChange={(e) => mark(paper, { have: e.target.checked })} /> I have it
+            </label>
+            <input
+              className="papers__note"
+              type="text"
+              aria-label={`${paper}: note`}
+              placeholder="Note"
+              value={marked?.note ?? ""}
+              onChange={(e) => mark(paper, { note: e.target.value })}
+              spellCheck={false}
+              autoComplete="off"
+            />
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  );
+}

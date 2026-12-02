@@ -101,7 +101,9 @@ export function LedgerFields({ f, type, draft, open }: { f: Fields; type: string
   };
   /** A SAFE or note by its own id, as `{safe}` or `{note}`: whichever is chosen replaces the other. */
   const convertible = (label: string, safesOnly: boolean) => {
-    const value = json.safe != null ? `safe:${String(json.safe)}` : json.note != null ? `note:${String(json.note)}` : "";
+    // Nothing chosen yet, a new event's blank, is "Choose one", as a lot's is; the marked entry is for an id the list hasn't.
+    const named = (id: unknown) => id != null && String(id) !== "";
+    const value = named(json.safe) ? `safe:${String(json.safe)}` : named(json.note) ? `note:${String(json.note)}` : "";
     const options = [
       { value: "", label: "Choose one" },
       ...open.safes.map((s) => ({ value: `safe:${s.id}`, label: `${name(s.holder)}'s SAFE, ${dollars(s.amount)} (${s.id})` })),

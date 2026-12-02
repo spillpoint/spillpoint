@@ -9,7 +9,7 @@
 // - **A grant beyond the plan's pool** is recorded with a warning (L4): rounds-editor.test.tsx, where it was refused.
 // - **The Ledger's top line** says it's Modeling's payout when trial events are counted, naming them.
 // - **A trial event other than a round** starts Modeling's trial events, with no round first.
-// - **Privacy:** the new fields go nowhere.
+// - **Privacy:** the new fields go nowhere: since 11j2b2 the company, the plan, a holder's kind and a paper's note too.
 //
 // Nothing here uses today's date.
 
@@ -69,6 +69,8 @@ function quillfernFile(): Json {
   return { format: "spillpoint", version: 8, name: "Quillfern Labs, Inc.", ...l, modeling: { from: { after_event: events.at(-1)!.id }, holders: [], rounds: [], range: ["0", "100000000"] } };
 }
 const worth = () => within(ledger()).getByRole("region", { name: "Worth checking" });
+/** Its warnings, apart from the papers not marked as had, which link to their events too (11j2b2). */
+const warningList = () => worth().querySelector<HTMLElement>(".worth-checking__list")!;
 
 describe("Quillfern's ledger, opened as a version 8 file", () => {
   it("shows its 18 events on the Ledger, the ledger's own among them, and its two warnings in the engine's words", async () => {
@@ -97,7 +99,7 @@ describe("Quillfern's ledger, opened as a version 8 file", () => {
     // On each event's card too.
     expect(card(/^7\. Seed Preferred/).querySelector(".rounds__warning")!.textContent).toBe(`Worth checking ${withoutCodes(warned[0]!.warnings[0]!.text)}`);
     // Its link goes to the event.
-    fireEvent.click(within(worth()).getByRole("button", { name: "Event 15, Series A Preferred, recorded as issued" }));
+    fireEvent.click(within(warningList()).getByRole("button", { name: "Event 15, Series A Preferred, recorded as issued" }));
     expect(document.activeElement).toBe(within(ledger()).getByRole("heading", { level: 3, name: /^15\. Series A Preferred/ }));
     // The cap table after its last event, beside them (answer 5).
     expect(within(ledger()).getByRole("region", { name: /^The cap table after event 18, Transferred$/ })).toBeTruthy();
@@ -456,7 +458,7 @@ describe("trial events without a round (Jordan, before 11j2)", () => {
 });
 
 describe("a ledger stays on this computer", () => {
-  it("sends nothing anywhere, puts nothing in the address, and keeps nothing in browser storage, with a company, a plan and holders' kinds", async () => {
+  it("sends nothing anywhere, puts nothing in the address, and keeps nothing in browser storage, with a company, a plan, holders' kinds and the papers' notes", async () => {
     const sent: string[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation((input) => (sent.push(String(input)), Promise.reject(new Error("no requests"))));
     vi.spyOn(XMLHttpRequest.prototype, "open").mockImplementation(function (_method: string, url: string | URL) {
@@ -466,7 +468,7 @@ describe("a ledger stays on this computer", () => {
     render(<App />);
     await openFile("quillfern.json", JSON.stringify(quillfernFile()));
     openTab("Ledger");
-    fireEvent.click(within(worth()).getByRole("button", { name: /^Event 7/ }));
+    fireEvent.click(within(warningList()).getByRole("button", { name: /^Event 7/ }));
     // A ledger event typed on its form (11j2b1): a lot, its shares and the price paid.
     choose(within(ledger()).getByLabelText("Type of event"), "Options or warrants exercised");
     click("Add it at the end");
@@ -475,9 +477,22 @@ describe("a ledger stays on this computer", () => {
     choose(within(added).getByLabelText("Grant or warrant exercised"), within(within(added).getByLabelText("Grant or warrant exercised")).getAllByRole("option")[1]!.textContent!);
     type(within(added).getByLabelText("Shares exercised"), "1000");
     type(within(added).getByLabelText("Price paid ($ a share)"), "0.25");
+    // The company, the plan, a holder's kind and a paper's note, entered on their cards (11j2b2).
+    const company = within(ledger()).getByRole("region", { name: "Company" });
+    fireEvent.click(within(company).getByRole("button", { name: "Edit" }));
+    type(within(company).getByLabelText("Legal name"), "Quillfern Labs, Inc. (renamed)");
+    const plan = within(ledger()).getByRole("region", { name: "Equity plan" });
+    fireEvent.click(within(plan).getByRole("button", { name: "Edit" }));
+    type(within(plan).getByLabelText("Name"), "2021 Equity Incentive Plan");
+    choose(within(ledger()).getByLabelText("Founder A: a person or an organization"), "An organization");
+    fireEvent.click(within(added).getByLabelText("Exercise notice: I have it"));
+    type(within(added).getByLabelText("Exercise notice: note"), "Signed copy in the minute book");
     const saved = await save();
     expect((saved.events as Json[]).at(-1)).toMatchObject({ type: "exercise", shares: "1000", price_paid: "0.25" });
-    expect(saved.company).toEqual(quillfernLedger().company);
+    expect(saved.company).toEqual({ ...(quillfernLedger().company as Json), legal_name: "Quillfern Labs, Inc. (renamed)" });
+    expect(saved.plan).toEqual({ ...(quillfernLedger().plan as Json), name: "2021 Equity Incentive Plan" });
+    expect((saved.holders as Json[])[0]).toEqual({ id: "founder_a", name: "Founder A", kind: "organization" });
+    expect(saved.documents).toEqual({ exercise: [{ paper: "Exercise notice", have: true, note: "Signed copy in the minute book" }] });
     expect(sent).toEqual([]);
     expect(window.location.href).toBe(address);
     expect([window.location.search, window.location.hash]).toEqual(["", ""]);
