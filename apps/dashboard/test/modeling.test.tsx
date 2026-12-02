@@ -193,7 +193,12 @@ describe("the record adds no round (Jordan's answer 4 to 11j0)", () => {
   it("offers every event but a priced round on the Ledger, and a priced round among the trial rounds", () => {
     render(<App />);
     openTab("Ledger");
-    expect(types()).toEqual(["Shares issued", "Shares issued for a percentage of the company", "An option pool", "Options granted", "Warrants issued", "SAFEs", "Convertible notes"]);
+    // Since 11j2b1, with what happens between rounds after them.
+    expect(types()).toEqual([
+      "Shares issued", "Shares issued for a percentage of the company", "An option pool", "Options granted", "Warrants issued", "SAFEs", "Convertible notes",
+      "The plan's reserve increased", "Options or warrants exercised", "Options or warrants cancelled, expired or forfeited", "Options repriced", "Stock repurchased",
+      "Stock, warrants, a SAFE or a note transferred", "A stock split", "A SAFE or note repaid or cancelled", "A SAFE amended",
+    ]);
     expect(within(panel()).getByText(/A round is tried in Modeling: add one under Trial rounds\./)).toBeTruthy();
     expect(within(panel()).queryByRole("button", { name: "Add a round" })).toBeNull();
     openTab("Rounds");

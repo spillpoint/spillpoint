@@ -9,10 +9,12 @@
 import type React from "react";
 import type { CapTableAfterEvent, Participation } from "spillpoint";
 
+import { LedgerFields } from "./LedgerForms.tsx";
+import type { OpenBefore } from "./LedgerForms.tsx";
 import { blankMessage, eventFieldName } from "./blankNames.ts";
 import { CheckField, Field, SelectField } from "./fields.tsx";
 import { amountHint } from "./format.ts";
-import { addHolder, antiDilutionBefore, eventFieldId, eventsNaming, getIn, holderFieldId, outstandingBefore, setEvent, setIn } from "./roundsDraft.ts";
+import { LEDGER_FORMS, addHolder, antiDilutionBefore, eventFieldId, eventsNaming, getIn, holderFieldId, outstandingBefore, setEvent, setIn } from "./roundsDraft.ts";
 import type { EventDraft, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 
 type Json = Record<string, unknown>;
@@ -86,17 +88,27 @@ export interface EventFormProps {
   before: Pick<CapTableAfterEvent, "event" | "capTable"> | null;
   /** The series this event created from its SAFEs and notes, as last built (R28: they rank with its new series). */
   conversions: string[];
+  /**
+   * The record's event, on a ledger (11j2b1): what's open just before it, for the lots, SAFEs and notes a ledger event
+   * names, and the ledger's fields on today's events (a lot's id, a grant's expiry, a SAFE's MFN). Absent for a
+   * trial event, which is built as a round, and for an earlier file's rounds the ledger won't read.
+   */
+  ledger?: OpenBefore | null;
 }
 
 /** One event's fields. */
 export function EventForm(props: EventFormProps) {
-  const { event, draft, onDraft, problem } = props;
+  const { event, draft, onDraft, problem, ledger } = props;
   const json = event.json;
   const f = fieldsFor(event, draft, onDraft, problem);
   const type = String(json.type);
+  // A ledger asks for every event's date, from its papers (L2; 11j2b1).
+  const dateHint = ledger
+    ? "From its papers. A ledger keeps its events in date order; one without a date is worth checking."
+    : "Leave blank if it has none. A round that converts notes needs one, for their interest.";
   return (
     <div className="event-form">
-      {f.text("date", "Date", { type: "date", hint: "Leave blank if it has none. A round that converts notes needs one, for their interest." })}
+      {f.text("date", "Date", { type: "date", hint: dateHint })}
       {type === "issue" && (
         <>
           {f.text("security.name", "Class")}
@@ -104,6 +116,13 @@ export function EventForm(props: EventFormProps) {
             <>
               {f.holder(`issues[${i}].holder`, "Holder")}
               {f.text(`issues[${i}].shares`, "Shares", { numeric: true })}
+              {ledger && (
+                <>
+                  {f.text(`issues[${i}].lot`, "Lot (certificate number)", { hint: "Left blank, it's this event's id and the holder's." })}
+                  {f.check(`issues[${i}].under_plan`, "Delivered from the equity plan", false)}
+                  {f.text(`issues[${i}].price_paid`, "Price paid ($ a share)", { numeric: true, hint: "For the record: it changes no payout." })}
+                </>
+              )}
             </>
           ))}
         </>
@@ -122,17 +141,31 @@ export function EventForm(props: EventFormProps) {
             {f.holder(`grants[${i}].holder`, "Holder")}
             {f.text(`grants[${i}].shares`, "Options", { numeric: true })}
             {f.text(`grants[${i}].strike`, "Strike ($ a share)", { numeric: true })}
+            {ledger && (
+              <>
+                {f.text(`grants[${i}].lot`, "Lot (grant number)", { hint: "Left blank, it's this event's id and the holder's." })}
+                {f.text(`grants[${i}].expires`, "Expires", { type: "date" })}
+                {f.select(`grants[${i}].kind`, "ISO or NSO", GRANT_KINDS, { narrow: true })}
+              </>
+            )}
           </>
         ))}
-      {type === "issue_warrants" && <WarrantRows f={f} draft={draft} event={event} before={props.before} />}
-      {type === "safes" && <SafeRows f={f} json={json} draft={draft} />}
-      {type === "notes" && <NoteRows f={f} json={json} draft={draft} />}
+      {type === "issue_warrants" && <WarrantRows f={f} draft={draft} event={event} before={props.before} ledger={!!ledger} />}
+      {type === "safes" && <SafeRows f={f} json={json} draft={draft} ledger={!!ledger} />}
+      {type === "notes" && <NoteRows f={f} json={json} draft={draft} ledger={!!ledger} />}
       {type === "priced_round" && <RoundFields {...props} f={f} />}
+      {ledger && LEDGER_FORMS.has(type) && <LedgerFields f={f} type={type} draft={draft} open={ledger} />}
     </div>
   );
 }
 
 const firstHolder = (d: RoundsDraft) => d.holders[0]?.key ?? "";
+/** L18: a grant's kind, as information. Blank for not given. */
+const GRANT_KINDS = [
+  { value: "", label: "Not given" },
+  { value: "iso", label: "ISO" },
+  { value: "nso", label: "NSO" },
+];
 
 /** A unique id for a new SAFE or note, from its event's id. */
 function newId(draft: RoundsDraft, base: string): string {
@@ -142,7 +175,7 @@ function newId(draft: RoundsDraft, base: string): string {
   return `${base}_${n}`;
 }
 
-type Fields = ReturnType<typeof fieldsFor>;
+export type Fields = ReturnType<typeof fieldsFor>;
 
 /** The field makers for one event: each reads and writes its value by path, and shows the engine's message when it names the field. */
 function fieldsFor(event: EventDraft, draft: RoundsDraft, onDraft: (d: RoundsDraft) => void, problem: RoundsProblem | null) {
@@ -236,7 +269,8 @@ function fieldsFor(event: EventDraft, draft: RoundsDraft, onDraft: (d: RoundsDra
  * issued, by the events before it as typed, and as last built for the series
  * a round made from its SAFEs and notes.
  */
-function WarrantRows({ f, draft, event, before }: { f: Fields; draft: RoundsDraft; event: EventDraft; before: Pick<CapTableAfterEvent, "event" | "capTable"> | null }) {
+function WarrantRows(props: { f: Fields; draft: RoundsDraft; event: EventDraft; before: Pick<CapTableAfterEvent, "event" | "capTable"> | null; ledger: boolean }) {
+  const { f, draft, event, before, ledger } = props;
   const at = draft.events.findIndex((e) => e.key === event.key);
   const typed = draft.events.slice(0, at).flatMap((e) => {
     const series = e.json.type === "priced_round" ? (e.json.series as Json | undefined) : undefined;
@@ -250,6 +284,7 @@ function WarrantRows({ f, draft, event, before }: { f: Fields; draft: RoundsDraf
       {f.text(`warrants[${i}].shares`, "Shares", { numeric: true })}
       {f.text(`warrants[${i}].strike`, "Strike ($ a share)", { numeric: true })}
       {f.select(`warrants[${i}].underlying`, "It buys", underlyings, { fallback: "common", narrow: true })}
+      {ledger && f.text(`warrants[${i}].lot`, "Lot (warrant number)", { hint: "Left blank, it's this event's id and the holder's." })}
     </>
   ));
 }
@@ -260,7 +295,7 @@ const CAPS = [
   { value: "none", label: "No cap: it converts at its discount" },
 ];
 
-function SafeRows({ f, json, draft }: { f: Fields; json: Json; draft: RoundsDraft }) {
+function SafeRows({ f, json, draft, ledger }: { f: Fields; json: Json; draft: RoundsDraft; ledger: boolean }) {
   const rows = (json.safes as Json[] | undefined) ?? [];
   const fresh = { id: newId(draft, String(json.id)), holder: firstHolder(draft), purchase_amount: "", post_money_cap: "", discount: "" };
   return f.rows("safes", "SAFE", fresh, (i) => {
@@ -281,6 +316,8 @@ function SafeRows({ f, json, draft }: { f: Fields; json: Json; draft: RoundsDraf
         {f.select(`safes[${i}].cap`, "Cap", CAPS, { onChange: setKind, value: kind })}
         {kind !== "none" && f.text(capPath, "Valuation cap ($)", { numeric: true, money: true })}
         {f.text(`safes[${i}].discount`, "Discount (%)", { numeric: true, hint: "Blank for none." })}
+        {/* L11: marked, for when a later SAFE has better terms; the clause itself isn't modeled. */}
+        {ledger && f.check(`safes[${i}].mfn`, "Most favored nation (MFN)", false)}
       </>
     );
   });
@@ -292,7 +329,7 @@ const BASES = [
   { value: "common_only", label: "Common stock only" },
 ];
 
-function NoteRows({ f, json, draft }: { f: Fields; json: Json; draft: RoundsDraft }) {
+function NoteRows({ f, json, draft, ledger }: { f: Fields; json: Json; draft: RoundsDraft; ledger: boolean }) {
   const fresh = {
     id: newId(draft, String(json.id)),
     holder: firstHolder(draft),
@@ -316,6 +353,8 @@ function NoteRows({ f, json, draft }: { f: Fields; json: Json; draft: RoundsDraf
       {f.select(`notes[${i}].conversion_base`, "The cap divides by", BASES, { fallback: "with_pool" })}
       {f.text(`notes[${i}].discount`, "Discount (%)", { numeric: true, hint: "Blank for none." })}
       {f.text(`notes[${i}].repayment_multiple`, "Repaid at a sale (× principal and interest)", { numeric: true })}
+      {/* L17: for the record, and for what's worth checking. */}
+      {ledger && f.text(`notes[${i}].maturity`, "Matures", { type: "date" })}
     </>
   ));
 }

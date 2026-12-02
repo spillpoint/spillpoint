@@ -38,7 +38,9 @@ import { EventForm, RoundsHolders } from "./RoundsEditor.tsx";
 import { halfUp, percent, withoutCodes } from "./format.ts";
 import { dateText } from "./rounds.ts";
 import type { EventView } from "./rounds.ts";
-import { EVENT_TYPES, addEvent, draftTitle, eventFieldId, moveEvent, outstandingAtSale, removeEvent } from "./roundsDraft.ts";
+import { EVENT_TYPES, LEDGER_EVENT_TYPES, LEDGER_FORMS, addEvent, draftTitle, eventFieldId, moveEvent, outstandingAtSale, removeEvent } from "./roundsDraft.ts";
+import { openBefore } from "./LedgerForms.tsx";
+import type { LedgerTable } from "spillpoint";
 import type { EventDraft, EventType, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 
 interface Props {
@@ -80,7 +82,7 @@ interface Props {
 }
 
 /** The events the page has forms for; a ledger's own are shown, moved and removed, and edited from their papers in 11j2b. */
-const FORMS = new Set(["start", ...EVENT_TYPES.map((t) => t.type)]);
+const FORMS = new Set(["start", ...EVENT_TYPES.map((t) => t.type), ...LEDGER_FORMS]);
 
 /** "Add a round" on a cap table with no rounds, which the Payouts tab's line about its SAFEs and notes goes to. */
 const ADD_ROUND = "rounds-add-round";
@@ -92,7 +94,8 @@ const ADD_TYPE = "rounds-add-type";
 export function RoundsView(props: Props) {
   const { part, events, you, rounds, onRounds, problem, tables, editing, onEditing, onCapTable, onAddRound, onBackToTable, direct, onRecord, warnings, refusal } = props;
   // Jordan's answer 4 to 11j0: a round is added in Modeling, never worked out into the record.
-  const types = part === "record" ? EVENT_TYPES.filter((t) => t.type !== "priced_round") : EVENT_TYPES;
+  // The record adds no worked-out round (answer 4), and adds what happens between rounds (11j2b1); trial events are rounds.
+  const types = part === "record" ? [...EVENT_TYPES.filter((t) => t.type !== "priced_round"), ...LEDGER_EVENT_TYPES] : EVENT_TYPES;
   const [adding, setAdding] = useState<EventType>(part === "record" ? "grant_options" : "priced_round");
   if ((!events || !rounds) && onRecord) {
     // 11j1a: no trial rounds yet on a record built from events.
@@ -131,6 +134,9 @@ export function RoundsView(props: Props) {
   // What the engine last built, by event id: events added, moved or edited since are matched by id.
   const views = new Map(events.map((e) => [e.id, e]));
   const built = new Map((tables ?? []).map((t) => [t.event, t]));
+  // The record's tables, when the engine's ledger built them (11j2a): what's open before each event, for its form (11j2b1).
+  const ledgerTables = part === "record" && tables && tables.length > 0 && "movements" in tables[0]! ? (tables as LedgerTable[]) : null;
+  const ids = rounds.events.map((e) => String(e.json.id));
   const idOf = (e: EventDraft) => String(e.json.id);
   // From the latest state, so quick clicks on several events each open their own.
   const toggle = (key: string) => onEditing((open) => (open.has(key) ? new Set([...open].filter((k) => k !== key)) : new Set([...open, key])));
@@ -331,7 +337,15 @@ export function RoundsView(props: Props) {
               {open && (
                 <div id={formId}>
                   {FORMS.has(String(event.json.type)) ? (
-                    <EventForm event={event} draft={rounds} onDraft={onRounds} problem={problem} before={before} conversions={made} />
+                    <EventForm
+                      event={event}
+                      draft={rounds}
+                      onDraft={onRounds}
+                      problem={problem}
+                      before={before}
+                      conversions={made}
+                      ledger={ledgerTables ? openBefore(ledgerTables, ids, i) : null}
+                    />
                   ) : (
                     <p className="field__hint">This event's details can't be changed on the page yet. It can be moved or removed here.</p>
                   )}

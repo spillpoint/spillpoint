@@ -116,6 +116,191 @@ describe("Quillfern's ledger, opened as a version 8 file", () => {
   });
 });
 
+describe("each ledger event, entered on its form (11j2b1)", () => {
+  // A small company's ledger: Ana's founder stock, the plan, Ben's grant and Ivy Fund's SAFE; Trust T holds nothing yet.
+  const base = {
+    holders: [{ id: "ana", name: "Ana" }, { id: "ben", name: "Ben" }, { id: "ivy", name: "Ivy Fund" }, { id: "trust", name: "Trust T" }],
+    plan: { id: "plan", name: "2023 Stock Plan", returns_to_pool: true },
+    events: [
+      { id: "founding", date: "2023-01-02", type: "issue", security: { id: "common", name: "Common Stock", kind: "common" }, issues: [{ lot: "cs-1", holder: "ana", shares: 10000000 }] },
+      { id: "plan_adopted", date: "2023-01-10", type: "plan_increase", shares_reserved: 1000000 },
+      { id: "grants", date: "2023-02-01", type: "grant_options", grants: [{ lot: "opt-1", holder: "ben", shares: 100000, strike: "0.1", expires: "2033-02-01" }] },
+      { id: "safe", date: "2023-03-01", type: "safes", safes: [{ id: "safe-1", holder: "ivy", purchase_amount: "500000", post_money_cap: "10000000" }] },
+    ] as Json[],
+  };
+  const fileOf = (ledgerInput: Json) => {
+    const events = ledgerInput.events as Json[];
+    return JSON.stringify({ format: "spillpoint", version: 8, name: "Small Co", ...ledgerInput, modeling: { from: { after_event: events.at(-1)!.id }, holders: [], rounds: [], range: ["0", "50000000"] } });
+  };
+  const last = () => within(ledger()).getAllByRole("listitem").filter((li) => li.classList.contains("rounds__event")).at(-1)!;
+  const field = (label: string) => within(last()).getByLabelText(label);
+
+  /** Adds an event of this kind on the Ledger, fills it in, saves, and checks the save against the engine's ledger. */
+  async function entered(label: string, fill: () => void, expected: Json, ledgerInput: Json = base) {
+    render(<App />);
+    await openFile("small.json", fileOf(ledgerInput));
+    openTab("Ledger");
+    choose(within(ledger()).getByLabelText("Type of event"), label);
+    click("Add it at the end");
+    type(field("Date"), "2024-01-15");
+    fill();
+    expect(within(ledger()).queryAllByRole("alert")).toEqual([]);
+    const saved = await save();
+    const events = saved.events as Json[];
+    // The form saves exactly the ledger's fields, each number as typed.
+    expect(events.at(-1)).toEqual({ id: expected.id, date: "2024-01-15", type: expected.type, ...expected });
+    // And the page builds what buildLedger builds on the saved record: the payouts use its last table, every holder listed.
+    const record = { holders: saved.holders, ...(saved.plan ? { plan: saved.plan } : {}), events };
+    const table = buildLedger(record).at(-1)!.capTable;
+    const holders = (saved.holders as Json[]).map((h) => ({ id: h.id, name: h.name })) as CapTable["holders"];
+    expect(plain(readExit(exitOf(JSON.stringify(saved))).capTable)).toEqual(plain(readExit({ cap_table: capTableJson({ ...table, holders }), range: ["0", "1"], exit_values: [] }).capTable));
+    return saved;
+  }
+
+  it("the plan's reserve increased", async () => {
+    await entered("The plan's reserve increased", () => type(field("Shares the plan reserves, in all"), "1,500,000"), { id: "plan_increase", type: "plan_increase", shares_reserved: "1500000" });
+  });
+
+  it("options exercised, the price paid kept to its places", async () => {
+    await entered(
+      "Options or warrants exercised",
+      () => {
+        choose(field("Grant or warrant exercised"), "opt-1: Ben, 100,000 Options ($0.10 strike)");
+        type(field("Shares exercised"), "40,000");
+        type(field("The stock's lot (certificate number)"), "cs-2");
+        type(field("Price paid ($ a share)"), "0.10");
+      },
+      { id: "exercise", type: "exercise", lot: "opt-1", shares: "40000", new_lot: "cs-2", price_paid: "0.10" },
+    );
+  });
+
+  it("options forfeited", async () => {
+    await entered(
+      "Options or warrants cancelled, expired or forfeited",
+      () => {
+        choose(field("Grant or warrant"), "opt-1: Ben, 100,000 Options ($0.10 strike)");
+        type(field("Shares cancelled"), "25000");
+        choose(field("Why"), "Forfeited, as when someone leaves before vesting");
+      },
+      { id: "cancel", type: "cancel", lot: "opt-1", shares: "25000", reason: "forfeited" },
+    );
+  });
+
+  it("options repriced", async () => {
+    await entered(
+      "Options repriced",
+      () => {
+        choose(field("Grant repriced"), "opt-1: Ben, 100,000 Options ($0.10 strike)");
+        type(field("New strike ($ a share)"), "0.05");
+      },
+      { id: "reprice", type: "reprice", lot: "opt-1", strike: "0.05" },
+    );
+  });
+
+  it("stock repurchased", async () => {
+    await entered(
+      "Stock repurchased",
+      () => {
+        choose(field("Stock repurchased"), "cs-1: Ana, 10,000,000 Common Stock");
+        type(field("Shares repurchased"), "500000");
+        type(field("Price paid ($ a share)"), "$0.0001");
+      },
+      { id: "repurchase", type: "repurchase", lot: "cs-1", shares: "500000", price_paid: "0.0001" },
+    );
+  });
+
+  it("stock transferred, in part, to a new lot", async () => {
+    await entered(
+      "Stock, warrants, a SAFE or a note transferred",
+      () => {
+        choose(field("From the lot"), "cs-1: Ana, 10,000,000 Common Stock");
+        type(field("Shares moved"), "1,000,000");
+        choose(field("To"), "Trust T");
+        type(field("Their new lot (certificate number)"), "cs-t1");
+      },
+      { id: "transfer", type: "transfer", lot: "cs-1", shares: "1000000", to: "trust", new_lot: "cs-t1" },
+    );
+  });
+
+  it("a SAFE transferred whole", async () => {
+    await entered(
+      "Stock, warrants, a SAFE or a note transferred",
+      () => {
+        choose(field("What moves"), "A SAFE or a note");
+        choose(field("SAFE or note"), "Ivy Fund's SAFE, $500,000 (safe-1)");
+        choose(field("To"), "Trust T");
+      },
+      { id: "transfer", type: "transfer", to: "trust", safe: "safe-1" },
+    );
+  });
+
+  it("a stock split, on a company with nothing outstanding on its common", async () => {
+    const plain = { holders: base.holders, events: [base.events[0]!] };
+    await entered("A stock split", () => type(field("New shares for each share"), "2"), { id: "split", type: "split", security: "common", ratio: "2" }, plain);
+  });
+
+  it("a SAFE repaid", async () => {
+    await entered(
+      "A SAFE or note repaid or cancelled",
+      () => choose(field("SAFE or note"), "Ivy Fund's SAFE, $500,000 (safe-1)"),
+      { id: "ended", type: "end_convertible", reason: "repaid", safe: "safe-1" },
+    );
+  });
+
+  it("a SAFE amended, its discount a fraction as a SAFE's own is", async () => {
+    await entered(
+      "A SAFE amended",
+      () => {
+        choose(field("SAFE amended"), "Ivy Fund's SAFE, $500,000 (safe-1)");
+        type(field("New post-money cap ($)"), "8,000,000");
+        type(field("New discount (%)"), "20");
+      },
+      { id: "amended", type: "amend_safe", post_money_cap: "8000000", safe: "safe-1", discount: "0.2" },
+    );
+  });
+
+  it("a refused event's field, marked where the engine names it, and fixed on its form", async () => {
+    render(<App />);
+    await openFile("small.json", fileOf(base));
+    openTab("Ledger");
+    choose(within(ledger()).getByLabelText("Type of event"), "Options or warrants exercised");
+    click("Add it at the end");
+    type(field("Date"), "2024-01-15");
+    choose(field("Grant or warrant exercised"), "opt-1: Ben, 100,000 Options ($0.10 strike)");
+    type(field("Shares exercised"), "150000");
+    const changed = structuredClone(base);
+    changed.events.push({ id: "exercise", date: "2024-01-15", type: "exercise", lot: "opt-1", shares: "150000" });
+    let refusal: LedgerRefusal | null = null;
+    try {
+      buildLedger(changed);
+    } catch (e) {
+      refusal = e as LedgerRefusal;
+    }
+    expect([refusal?.event, refusal?.field]).toEqual(["exercise", "shares"]);
+    const shares = field("Shares exercised");
+    expect(shares.getAttribute("aria-invalid")).toBe("true");
+    // The engine's words, begun with a capital as the page begins every message.
+    const words = withoutCodes(refusal!.message);
+    expect(document.getElementById(`${shares.id}-error`)!.textContent).toBe(words.charAt(0).toUpperCase() + words.slice(1));
+    type(shares, "100000");
+    expect(within(last()).queryByRole("alert")).toBeNull();
+    expect(shares.getAttribute("aria-invalid")).not.toBe("true");
+  });
+
+  it("opens a ledger event's own form from its Edit, with what Quillfern's papers gave", async () => {
+    render(<App />);
+    await openFile("quillfern.json", JSON.stringify(quillfernFile()));
+    openTab("Ledger");
+    fireEvent.click(within(card(/^10\. Exercised/)).getByRole("button", { name: "Edit Exercised" }));
+    const exercise = card(/^10\. Exercised/);
+    expect((within(exercise).getByLabelText("Grant or warrant exercised") as HTMLSelectElement).value).toBe("opt-e1");
+    expect((within(exercise).getByLabelText("Shares exercised") as HTMLInputElement).value).toBe("50000");
+    expect((within(exercise).getByLabelText("The stock's lot (certificate number)") as HTMLInputElement).value).toBe("cs-e1");
+    // Unchanged, it saves as it came.
+    expect(JSON.stringify((await save()).events)).toBe(JSON.stringify(quillfernFile().events));
+  });
+});
+
 describe("a SAFE's line follows the ledger (Jordan, 11j2a review)", () => {
   const atSale = (title: RegExp) => [...card(title).querySelectorAll(".rounds__at-sale")].map((p) => p.textContent);
 
@@ -282,7 +467,16 @@ describe("a ledger stays on this computer", () => {
     await openFile("quillfern.json", JSON.stringify(quillfernFile()));
     openTab("Ledger");
     fireEvent.click(within(worth()).getByRole("button", { name: /^Event 7/ }));
+    // A ledger event typed on its form (11j2b1): a lot, its shares and the price paid.
+    choose(within(ledger()).getByLabelText("Type of event"), "Options or warrants exercised");
+    click("Add it at the end");
+    const added = within(ledger()).getAllByRole("listitem").filter((li) => li.classList.contains("rounds__event")).at(-1)!;
+    type(within(added).getByLabelText("Date"), "2025-06-01");
+    choose(within(added).getByLabelText("Grant or warrant exercised"), within(within(added).getByLabelText("Grant or warrant exercised")).getAllByRole("option")[1]!.textContent!);
+    type(within(added).getByLabelText("Shares exercised"), "1000");
+    type(within(added).getByLabelText("Price paid ($ a share)"), "0.25");
     const saved = await save();
+    expect((saved.events as Json[]).at(-1)).toMatchObject({ type: "exercise", shares: "1000", price_paid: "0.25" });
     expect(saved.company).toEqual(quillfernLedger().company);
     expect(sent).toEqual([]);
     expect(window.location.href).toBe(address);
