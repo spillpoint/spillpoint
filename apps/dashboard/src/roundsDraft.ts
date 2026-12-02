@@ -47,10 +47,15 @@ export interface EventDraft {
   /** The record's: the papers it comes from, as the founder marked them (11j2b2, P8), kept with the event as it moves. */
   papers?: Paper[];
   /**
-   * A ledger event as the file gave it (11j2c1): a number it gave as a JSON number, retyped to the same, is saved as
-   * the file had it, so an event retyped as it was saves byte for byte (P9).
+   * An event as the file gave it (11j2c1; every event since 11j2c2): a number it gave as a JSON number, retyped to the
+   * same, is saved as the file had it, so an event retyped as it was saves byte for byte (P9).
    */
   loaded?: Json;
+  /**
+   * The record's, recorded from a trial event (11j2c2, P10): the trial's numbers, in this event's shape, shown beside
+   * each blank number as "In Modeling: …", never filled in. The page's alone: a save doesn't keep it.
+   */
+  trial?: Json;
 }
 
 /** A holder the events can name. One from the starting table is that table's own: named, and removed, on the Cap table tab. */
@@ -150,8 +155,8 @@ export function draftFromRounds(rounds: Rounds): RoundsDraft {
   const events = rounds.events.map((ev) => {
     if (ev.type !== "start") {
       const json = mapEvent(ev, keyOf, asPercent);
-      // A ledger event as the file gave it, for its numbers retyped (11j2c1).
-      return { key: key(), json, ...(LEDGER_FORMS.has(String(ev.type)) ? { loaded: structuredClone(json) } : {}), ...papers(ev) };
+      // The event as the file gave it, for its numbers retyped (11j2c1, P9; every event since 11j2c2).
+      return { key: key(), json, loaded: structuredClone(json), ...papers(ev) };
     }
     const { cap_table: _table, ...json } = ev;
     return { key: key(), json, ...papers(ev) };
@@ -288,10 +293,11 @@ export function buildRounds(d: RoundsDraft): Rounds {
     }
     // A ledger's own event with no form yet, exactly as loaded (11j2a): a round as recorded, a later closing.
     if (!ROUND_TYPES.has(String(e.json.type)) && !LEDGER_FORMS.has(String(e.json.type))) return structuredClone(e.json);
-    // A ledger event's numbers as typed (11j2b1): never rewritten, so their places are kept (L14). One the file gave as a
-    // JSON number, retyped to the same, stays as the file had it (11j2c1, P9).
-    const typed = LEDGER_FORMS.has(String(e.json.type)) && e.loaded ? (keepLoadedNumbers(e.json, e.loaded) as Json) : e.json;
+    // A number the file gave as a JSON number, retyped to the same, stays as the file had it (11j2c1, P9), on every
+    // event's form since 11j2c2: an issue's or a grant's shares as a recorded round's.
+    const typed = e.loaded ? (keepLoadedNumbers(e.json, e.loaded) as Json) : e.json;
     const withIds = mapEvent(typed, (k) => ids.get(String(k)) ?? k, asFraction);
+    // A ledger event's numbers as typed (11j2b1): never rewritten, so their places are kept (L14).
     if (LEDGER_FORMS.has(String(e.json.type))) return asTypedAll(withIds) as Json;
     return normaliseAll(withIds, "") as Json;
   });
@@ -363,7 +369,7 @@ export const LEDGER_EVENT_TYPES: { type: EventType; label: string }[] = [
 ];
 
 /** An id not yet used by any event, from a base: "safes", "safes_2". */
-function freshId(taken: Set<string>, base: string): string {
+export function freshId(taken: Set<string>, base: string): string {
   let id = base;
   for (let n = 2; taken.has(id); n++) id = `${base}_${n}`;
   return id;
@@ -472,6 +478,16 @@ export function addEvent(d: RoundsDraft, type: EventType, before: CapTable | nul
     json = { id, date: "", type, ...fresh[type] };
   }
   return keepingAfter(d, { ...d, events: [...d.events, { key, json }], nextKey: d.nextKey + 1 });
+}
+
+/**
+ * An event added at the end, with the holders it names that the events don't have yet (11j2c2): Modeling's start
+ * follows it, as "Add an event" does, when it followed the last event.
+ */
+export function appendEvent(d: RoundsDraft, event: Omit<EventDraft, "key">, holders: RoundsHolder[]): { draft: RoundsDraft; key: string } {
+  const key = `r${d.nextKey + holders.length}`;
+  const next = { ...d, holders: [...d.holders, ...holders], events: [...d.events, { ...event, key }], nextKey: d.nextKey + holders.length + 1 };
+  return { draft: keepingAfter(d, next), key };
 }
 
 /** A starting table stays first, and stays: dropping it is "Edit the cap table directly", which drops every event. */

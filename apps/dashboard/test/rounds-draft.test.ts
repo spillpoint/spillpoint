@@ -87,12 +87,13 @@ describe("what people type", () => {
     const edited = setEvent(
       setEvent(d, seed.key, { ...seed.json, pre_money: "$7.5M", pool_target_unissued_percent_post: "18%", series: { ...(seed.json.series as object), preference_multiple: "1x" } }),
       founding.key,
-      { ...founding.json, issues: [{ holder: d.holders[0]!.key, shares: "5,500,000" }, (founding.json.issues as unknown[])[1]] },
+      { ...founding.json, issues: [{ holder: d.holders[0]!.key, shares: "5,500,000" }, { ...(founding.json.issues as object[])[1], shares: "4,500,001" }] },
     );
     const built = buildRounds(edited);
     const builtSeed = built.events.find((e) => e.id === "seed")!;
     expect(builtSeed).toMatchObject({ pre_money: "7500000", pool_target_unissued_percent_post: "18", series: { preference_multiple: "1" } });
-    expect(built.events[0]!.issues).toEqual([{ holder: "ana", shares: "5500000" }, { holder: "dev", shares: 4500000 }]);
+    // P9 (11j2c2): "5,500,000" typed where the file had the number 5500000 is that number again; another count is as typed.
+    expect(built.events[0]!.issues).toEqual([{ holder: "ana", shares: 5500000 }, { holder: "dev", shares: "4500001" }]);
   });
 
   it("leaves out a field typed blank: a SAFE with no discount, an event with no date", () => {

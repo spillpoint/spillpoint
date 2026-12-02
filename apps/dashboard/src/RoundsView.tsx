@@ -82,10 +82,17 @@ interface Props {
   warnings?: ReadonlyMap<string, LedgerWarning[]>;
   /** The record's: an earlier file's event the ledger won't read, by its id, and why (11j2a). Its rounds still pay as before. */
   refusal?: { event: string; message: string } | null;
+  /** Modeling's: "Record it from its papers" on a trial event, by its key (11j2c2, P10). */
+  onRecordTrial?: (key: string) => void;
+  /** The record's: Modeling's trial events, by name, while there are any, and the way to them (11j2c2). */
+  trialNote?: { names: string[]; onGo: () => void } | null;
 }
 
 /** The events the page has forms for; a ledger's own are shown, moved and removed, and edited from their papers in 11j2b. */
 const FORMS = new Set(["start", ...EVENT_TYPES.map((t) => t.type), ...LEDGER_FORMS]);
+
+/** "a SAFE and Series C Preferred": names in a sentence. */
+const listed = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 /** The classes the charter can authorize, from the record's last table: its common stock and each series (L16). */
 function classesOf(tables: TableAfter[] | null): { id: string; name: string }[] {
@@ -101,7 +108,7 @@ const ZERO = new D(0);
 const ADD_TYPE = "rounds-add-type";
 
 export function RoundsView(props: Props) {
-  const { part, events, you, rounds, onRounds, problem, tables, editing, onEditing, onCapTable, onAddRound, onBackToTable, direct, onRecord, warnings, refusal } = props;
+  const { part, events, you, rounds, onRounds, problem, tables, editing, onEditing, onCapTable, onAddRound, onBackToTable, direct, onRecord, warnings, refusal, onRecordTrial, trialNote } = props;
   // Jordan's answer 4 to 11j0: a round is added in Modeling, never worked out into the record.
   // The record adds no worked-out round (answer 4), and adds what happens between rounds (11j2b1); trial events are rounds.
   const types = part === "record" ? [...EVENT_TYPES.filter((t) => t.type !== "priced_round"), ...LEDGER_EVENT_TYPES] : EVENT_TYPES;
@@ -408,6 +415,23 @@ export function RoundsView(props: Props) {
                   </div>
                 </div>
               )}
+              {/* 11j2c2 (P10): once it's happened, a trial event goes on the record from its papers, and leaves Modeling. */}
+              {part === "trials" && !start && onRecordTrial && (
+                <div className="rounds__record-it">
+                  <button
+                    type="button"
+                    className="file-button"
+                    aria-label={`Record ${title.replace(/^A /, "a ")} from its papers`}
+                    onClick={() => {
+                      if (!window.confirm(`Record ${title.replace(/^A /, "a ")} from its papers? It goes on the Ledger as the record's last event, every number blank with this trial's beside it, and leaves Modeling.`)) return;
+                      onRecordTrial(event.key);
+                    }}
+                  >
+                    Record it from its papers
+                  </button>
+                  <span className="field__hint">Once it's happened. Every number is then entered from its papers.</span>
+                </div>
+              )}
               {id === rounds.after && <p className="tag rounds__used">{part === "record" ? "Modeling starts after this event." : "The payouts use the cap table after this event."}</p>}
               {view ? (
                 <Built view={view} previous={previous ? views.get(idOf(previous)) : undefined} you={start ? null : you} atSale={atSaleLines(event)} />
@@ -444,6 +468,17 @@ export function RoundsView(props: Props) {
           It opens for you to fill in. Move it earlier from its own card.
           {part === "record" && " A round that has closed is recorded here, from its closing papers. One you're weighing is tried in Modeling, under Trial rounds."}
         </p>
+        {/* 11j2c2: an event Modeling already has as a trial is recorded from its trial, so it isn't entered twice. */}
+        {part === "record" && trialNote && (
+          <p className="rounds__trial-note">
+            Modeling has {trialNote.names.length === 1 ? "a trial event" : `${trialNote.names.length} trial events`}: {listed(trialNote.names)}. If what you're adding is
+            one of them, record it from its trial instead, with "Record it from its papers" on{" "}
+            <button type="button" className="link-button" onClick={trialNote.onGo}>
+              Modeling's Rounds
+            </button>
+            , so it isn't entered twice.
+          </p>
+        )}
       </section>
       <RoundsHolders draft={rounds} onDraft={onRounds} problem={problem} fromRecord={onRecord !== undefined} kinds={part === "record"} />
       {/* 11j2b2: the company and its equity plan, beside the record's holders. */}

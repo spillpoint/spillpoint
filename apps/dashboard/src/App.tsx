@@ -66,7 +66,8 @@ import { shortDollars, withoutCodes } from "./format.ts";
 import { saleLimitText } from "./saleLimits.ts";
 import { dateText, eventViews, exampleContents, fromRecord, fromRounds, recordTables } from "./rounds.ts";
 import type { FromRecord, FromRounds, RecordTables, Rounds, TableAfter } from "./rounds.ts";
-import { addEvent, blankRounds, buildRounds, draftFromRounds, draftTitle, eventFieldId, locate, otherBlanks, startingRounds, withStart } from "./roundsDraft.ts";
+import { addEvent, blankRounds, buildRounds, draftFromRounds, draftTitle, eventFieldId, locate, otherBlanks, removeEvent, startingRounds, withStart } from "./roundsDraft.ts";
+import { recordFromTrial } from "./recordTrial.ts";
 import type { EventType, Origin, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 
 const SCRATCH = "scratch";
@@ -267,6 +268,18 @@ function withRecord(s: Session, next: RoundsDraft): Session {
   return withTrials(kept, on.trials);
 }
 
+/**
+ * Modeling without its trial events (11c2): the payouts on the record's own table, where Modeling starts, or the cap
+ * table entered directly or imported that the trial events started from. Null when the record has no table built yet.
+ */
+function withoutTrials(s: Session): Session | null {
+  if (!s.trials) return s;
+  const table = s.record ? (s.recordGood ? fromRecord(s.recordGood, s.draft.range) : null) : null;
+  const draft = s.record ? (table?.ok ? table.draft : null) : s.trials.start;
+  if (!draft) return null;
+  return { ...s, trials: null, trialsGood: null, trialsProblem: null, ...paidOn(s, draft) };
+}
+
 /** The holder you are, by id in this cap table: the one chosen, or else whoever holds the most common stock. */
 function youIn(built: Built, capTable: CapTable, youKey: string | null): string {
   return (youKey !== null ? built.holderIds.get(youKey) : undefined) ?? defaultHolder(capTable);
@@ -415,14 +428,28 @@ export function App() {
    * rounds go with them.
    */
   const backToTable = () => {
-    setSession((s) => {
-      if (!s.trials) return s;
-      const table = s.record ? (s.recordGood ? fromRecord(s.recordGood, s.draft.range) : null) : null;
-      const draft = s.record ? (table?.ok ? table.draft : null) : s.trials.start;
-      if (!draft) return s;
-      return { ...s, trials: null, trialsGood: null, trialsProblem: null, ...paidOn(s, draft) };
-    });
+    setSession((s) => withoutTrials(s) ?? s);
     edit();
+  };
+  /**
+   * "Record it from its papers" (11j2c2, P10): a trial event put on the record as its last event, every number blank
+   * with the trial's beside it, and taken out of Modeling, which starts from the record, so it's never counted twice.
+   * A cap table entered directly or imported becomes the record's starting table, the event after it (R31), its date
+   * and issue order in the start. Its key on the Ledger and its title, or null if there's nothing to record.
+   */
+  const recordTrial = (key: string): { key: string; title: string } | null => {
+    const s = session;
+    if (!s.trials || !s.trials.events.some((e) => e.key === key && e.json.type !== "start")) return null;
+    const record = s.record ?? startingRounds(s.trials.start ?? s.draft, s.origin);
+    const made = recordFromTrial(record, s.trials, key, trialsTables);
+    const rest = removeEvent(s.trials, key);
+    let next = rest.events.length > 1 ? withTrials(s, rest) : (withoutTrials(s) ?? { ...s, trials: null, trialsGood: null, trialsProblem: null });
+    // The table on its own first, as "Add a round" builds it, so the payouts have it while the event's numbers are blank.
+    if (!s.record) next = withRecord({ ...next, origin: null }, record);
+    next = withRecord(next, made.record);
+    setSession(next);
+    edit();
+    return { key: made.key, title: made.title };
   };
 
   const choose = (id: string) => {
@@ -661,6 +688,7 @@ export function App() {
         trials={{ rounds: trials, onRounds: changeTrials, problem: session.trialsProblem, tables: trialsTables, events: trialsEvents }}
         onEditDirectly={editDirectly}
         onAddRound={addRound}
+        onRecordTrial={recordTrial}
         onBackToTable={backToTable}
         imported={session.origin !== null}
         tableDate={trials ? String(trials.events[0]?.json.date ?? "") : (session.origin?.date ?? "")}
@@ -763,6 +791,8 @@ interface WorkspaceProps {
   onAddRound: (type?: EventType) => string | null;
   /** Takes the payouts back to the record's own: the last trial round removed. */
   onBackToTable: () => void;
+  /** "Record it from its papers" (11j2c2): a trial event put on the record; its key there and title, or null. */
+  onRecordTrial: (key: string) => { key: string; title: string } | null;
   /** Whether a cap table with no rounds came from an import (it has an import's date and issue order). */
   imported: boolean;
   /** The date a cap table entered directly or imported stands at, or "": where Modeling starts on it. */
@@ -776,7 +806,7 @@ interface WorkspaceProps {
 
 function Workspace(props: WorkspaceProps) {
   const { start, draft, name, built, checked, edited, unsaved, onDraft, onName, youKey, onYouKey, chosenExitValue, onExitValue: setExitValue } = props;
-  const { record, trials, onEditDirectly, onAddRound, onBackToTable, imported, tableDate, opening, where, onWhere } = props;
+  const { record, trials, onEditDirectly, onAddRound, onBackToTable, onRecordTrial, imported, tableDate, opening, where, onWhere } = props;
   // The rounds' problem the payouts mention: the record's first, as the trial rounds start from it.
   const roundsProblem = record?.problem ?? trials.problem;
   const lastGood = useRef<Good | null>(null);
@@ -876,6 +906,25 @@ function Workspace(props: WorkspaceProps) {
     setTimeout(() => {
       const field = roundsProblem.fields.map((f) => document.getElementById(f)).find((el) => el);
       (field ?? document.getElementById(`round-problem-${roundsProblem.event ?? "rounds"}`))?.focus();
+    }, 0);
+  };
+
+  // 11j2c2: a trial event recorded from its papers, said on Rounds while it's on the Ledger, with the way to it there.
+  const [recorded, setRecorded] = useState<{ key: string; title: string } | null>(null);
+  const recordTrial = (key: string) => {
+    const made = onRecordTrial(key);
+    if (!made) return;
+    setRecorded(made);
+    setTimeout(() => document.getElementById("recorded-from-trial")?.focus(), 0);
+  };
+  const toRecorded = () => {
+    if (!recorded) return;
+    setEditingRecord((open) => new Set([...open, recorded.key]));
+    go("ledger");
+    setTimeout(() => {
+      const el = document.getElementById(eventFieldId(recorded.key, "date"));
+      el?.scrollIntoView?.({ block: "center" });
+      el?.focus();
     }, 0);
   };
 
@@ -1017,6 +1066,7 @@ function Workspace(props: WorkspaceProps) {
                       direct={null}
                       warnings={warnings}
                       refusal={refused && recordBuilt?.refusal ? { event: refused, message: withoutCodes(recordBuilt.refusal.message) } : null}
+                      trialNote={trialNames.length > 0 ? { names: trialNames, onGo: () => go("rounds") } : null}
                     />
                   )}
                 </div>
@@ -1033,8 +1083,19 @@ function Workspace(props: WorkspaceProps) {
           {tab === "rounds" && (
             <>
               <ModelingStart record={record ? { rounds: record.rounds, onRounds: record.onRounds } : null} table={record ? null : { date: tableDate, imported }} onExitTerms={toExitTerms} />
+              {/* 11j2c2: a trial event recorded from its papers is the record's now, on the Ledger, and no longer Modeling's. */}
+              {recorded && record?.rounds.events.some((e) => e.key === recorded.key) && (
+                <p className="notice notice--pointer" role="status" id="recorded-from-trial" tabIndex={-1}>
+                  <strong>Now on the Ledger: {recorded.title.replace(/^A /, "a ")},</strong> to record from the papers. Its numbers are blank there, with the trial's beside each.
+                  It's no longer one of Modeling's trial events, so it isn't counted twice.{" "}
+                  <button type="button" className="link-button" onClick={toRecorded}>
+                    Go to it on the Ledger
+                  </button>
+                </p>
+              )}
               <RoundsView
                 part="trials"
+                onRecordTrial={recordTrial}
                 events={trials.events}
                 you={you}
                 rounds={trials.rounds}

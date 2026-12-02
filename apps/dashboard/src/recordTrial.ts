@@ -1,0 +1,197 @@
+// "Record it from its papers" (11j2c2; notes/plan-2.0.md, section 3; Jordan, answer 1 to 11j0; P10): a trial event in
+// Modeling, once it has happened, recorded on the Ledger from its papers. What isn't a number is filled in from the
+// trial: the series and its terms, the holders' names, a SAFE's kind (post- or pre-money, by which cap it has) and
+// MFN, a note's interest method and cap type, a class's name. Every number is left blank, the date with them, each
+// with the trial's beside it, never filled in: the papers give it, and a recorded round's check works from the price and
+// amounts recorded, so a trial's number kept by mistake would make a wrong record check out clean. A priced round
+// becomes a round as recorded (L13): its counts show spillpoint's working beside them, as any recorded round's do.
+//
+// The trial then leaves Modeling (App.tsx): Modeling starts after the record's last event, so it would be counted twice.
+
+import type { CapTableAfterEvent } from "spillpoint";
+
+import { appendEvent, buildRounds, eventTitle, freshId } from "./roundsDraft.ts";
+import type { RoundsDraft, RoundsHolder } from "./roundsDraft.ts";
+
+type Json = Record<string, unknown>;
+
+/** Each event type's numbers, by path, `[]` for every line: what's left blank, the trial's beside each. */
+const NUMBERS: Record<string, string[]> = {
+  issue: ["date", "issues[].shares"],
+  create_pool: ["date", "percent"],
+  grant_options: ["date", "grants[].shares", "grants[].strike"],
+  issue_warrants: ["date", "warrants[].shares", "warrants[].strike"],
+  safes: ["date", "safes[].purchase_amount", "safes[].post_money_cap", "safes[].pre_money_cap", "safes[].discount"],
+  notes: ["date", "notes[].principal", "notes[].interest_rate", "notes[].issue_date", "notes[].valuation_cap", "notes[].discount", "notes[].repayment_multiple"],
+  recorded_round: ["date", "price_per_share", "purchases[].amount", "pre_money", "pool_target_unissued_percent_post"],
+};
+
+/** The event with each number blank: a key it has is kept, so a SAFE keeps the cap that says its kind. */
+function blanked(json: Json, paths: string[]): Json {
+  const out = structuredClone(json);
+  for (const path of paths) {
+    const [list, field] = path.split("[].") as [string, string?];
+    if (field === undefined) {
+      if (list in out) out[list] = "";
+      continue;
+    }
+    for (const row of (out[list] as Json[] | undefined) ?? []) if (field in row) row[field] = "";
+  }
+  return out;
+}
+
+/** Only the trial's numbers, in the event's shape: what's shown beside each blank, and nothing beside what's filled in. */
+function numbersOf(json: Json, paths: string[]): Json {
+  const out: Json = {};
+  for (const path of paths) {
+    const [list, field] = path.split("[].") as [string, string?];
+    if (field === undefined) {
+      if (json[list] != null && json[list] !== "") out[list] = json[list];
+      continue;
+    }
+    const rows = (json[list] as Json[] | undefined) ?? [];
+    const kept = (out[list] as Json[] | undefined) ?? rows.map((): Json => ({}));
+    rows.forEach((row, i) => {
+      if (row[field] != null && row[field] !== "") kept[i]![field] = row[field];
+    });
+    out[list] = kept;
+  }
+  return out;
+}
+
+/** The recorded event, the trial's numbers beside it, the holders it adds, and what it's called. */
+export interface FromTrial {
+  record: RoundsDraft;
+  key: string;
+  title: string;
+}
+
+/**
+ * A trial event recorded at the end of the record (P10). `tables` are Modeling's, as last built: the first is the
+ * record's table where Modeling starts, whose SAFEs and notes are the record's, and the trial event's own gives what
+ * the trial worked out (a priced round's price, the SAFEs it converted, a percentage's shares).
+ */
+export function recordFromTrial(record: RoundsDraft, trials: RoundsDraft, key: string, tables: CapTableAfterEvent[] | null): FromTrial {
+  const event = trials.events.find((e) => e.key === key);
+  if (!event || event.json.type === "start") throw new Error("only a trial event is recorded from its papers");
+  const json = event.json;
+
+  // Holders: the record's own, matched by id; a holder only Modeling has, added to the record by name.
+  const ids = new Map(buildRounds(record).holders.map((h, i) => [String(h.id), record.holders[i]!.key]));
+  const added: RoundsHolder[] = [];
+  const holder = (trialKey: unknown): string => {
+    const h = trials.holders.find((x) => x.key === trialKey);
+    if (!h) return String(trialKey ?? "");
+    const mine = h.fromStart && h.fileId ? ids.get(h.fileId) : undefined;
+    if (mine) return mine;
+    const already = added.find((a) => a.name === h.name);
+    if (already) return already.key;
+    const fresh = { key: `r${record.nextKey + added.length}`, fileId: null, name: h.name };
+    added.push(fresh);
+    return fresh.key;
+  };
+  const rows = (list: unknown, map: (row: Json) => Json) => ((list as Json[] | undefined) ?? []).map(map);
+  const taken = new Set(record.events.map((e) => String(e.json.id)));
+  const id = freshId(taken, String(json.id));
+
+  const built = tables?.find((t) => t.event === String(json.id));
+  const details = built?.details;
+  // The record's SAFEs and notes where Modeling starts, by id: only these can convert in a round the record records.
+  const start = tables?.[0]?.capTable;
+  const recordConvertibles = new Set([...(start?.unconvertedSafes ?? []).map((f) => f.id), ...(start?.unconvertedNotes ?? []).map((n) => n.id)]);
+  const safeIds = new Set(record.events.flatMap((e) => [...rows(e.json.safes, (r) => r), ...rows(e.json.notes, (r) => r)].map((r) => String(r.id))));
+
+  let full: Json;
+  switch (String(json.type)) {
+    case "issue":
+      full = { id, date: json.date ?? "", type: "issue", security: json.security, issues: rows(json.issues, (r) => ({ ...r, holder: holder(r.holder) })) };
+      break;
+    // R1's percentage is worked out from the table; its papers give the shares issued, so it's recorded as an issue.
+    case "issue_percent":
+      full = {
+        id, date: json.date ?? "", type: "issue", security: json.security,
+        issues: [{ holder: holder(json.holder), shares: details?.kind === "issue_percent" ? details.sharesIssued.toFixed() : "" }],
+      };
+      break;
+    case "safes":
+    case "notes": {
+      const list = String(json.type);
+      full = {
+        ...json,
+        id,
+        date: json.date ?? "",
+        [list]: rows(json[list], (r) => {
+          const fresh = freshId(safeIds, String(r.id));
+          safeIds.add(fresh);
+          return { ...r, id: fresh, holder: holder(r.holder) };
+        }),
+      };
+      break;
+    }
+    case "grant_options":
+    case "issue_warrants": {
+      const list = json.type === "grant_options" ? "grants" : "warrants";
+      full = { ...json, id, date: json.date ?? "", [list]: rows(json[list], (r) => ({ ...r, holder: holder(r.holder) })) };
+      break;
+    }
+    case "priced_round": {
+      const round = details?.kind === "priced_round" ? details : null;
+      const series = (json.series as Json | undefined) ?? {};
+      const seriesId = String(series.id);
+      // Each SAFE or note of the record's it converted, into the round's series or one of its own (R28, L13).
+      const securities = built?.capTable.securities ?? [];
+      const given = new Set<string>();
+      const into = (sid: string): unknown => {
+        if (sid === seriesId) return seriesId;
+        if (given.has(sid)) return sid;
+        given.add(sid);
+        const s = securities.find((x) => x.id === sid);
+        return { id: sid, name: s?.name ?? sid, original_issue_price: s && "originalIssuePrice" in s ? s.originalIssuePrice.toFixed() : "" };
+      };
+      const conversions = [
+        ...(round?.safeConversions ?? []).filter((c) => recordConvertibles.has(c.safe)).map((c) => ({ safe: c.safe, shares: "", series: into(c.series) })),
+        ...(round?.noteConversions ?? []).filter((c) => recordConvertibles.has(c.note)).map((c) => ({ note: c.note, shares: "", series: into(c.series) })),
+      ];
+      // L13's toggles the trial sets: a round as recorded is checked under them, as a priced round is worked out.
+      const toggles = Object.fromEntries(
+        ["anti_dilution_shares_in_post", "anti_dilution_include_unissued_pool_in_a", "anti_dilution_exempts_conversions", "anti_dilution_cp2_rounding"].filter((k) => json[k] != null).map((k) => [k, json[k]]),
+      );
+      full = {
+        id,
+        date: json.date ?? "",
+        type: "recorded_round",
+        series,
+        price_per_share: json.price_per_share ?? (round ? round.price.toFixed() : ""),
+        purchases: rows(json.investments, (r) => ({ holder: holder(r.holder), amount: r.amount, shares: "" })),
+        conversions,
+        seniority: json.seniority,
+        pre_money: json.pre_money ?? (round ? round.preMoney.toFixed() : ""),
+        ...(json.pool_target_unissued_percent_post != null && json.pool_target_unissued_percent_post !== "" ? { pool_target_unissued_percent_post: json.pool_target_unissued_percent_post } : {}),
+        ...toggles,
+      };
+      break;
+    }
+    default:
+      full = { ...json, id, date: json.date ?? "" };
+  }
+  const paths = NUMBERS[String(full.type)] ?? ["date"];
+  const blank = blanked(full, paths);
+  const numbers = numbersOf(full, paths);
+  if (blank.type === "recorded_round") {
+    // The term sheet's fields are the check's, optional: the trial's beside them, nothing in the record until typed.
+    delete blank.pre_money;
+    delete blank.pool_target_unissued_percent_post;
+    // A series of its own's issue price is a number too.
+    (blank.conversions as Json[]).forEach((c, i) => {
+      if (typeof c.series !== "object" || c.series === null) return;
+      (c.series as Json).original_issue_price = "";
+      const conversions = (numbers.conversions as Json[] | undefined) ?? (blank.conversions as Json[]).map(() => ({}));
+      conversions[i] = { series: { original_issue_price: ((full.conversions as Json[])[i]!.series as Json).original_issue_price } };
+      numbers.conversions = conversions;
+    });
+  }
+  const { draft, key: recorded } = appendEvent(record, { json: blank, trial: numbers }, added);
+  // A round by its series' name, "Series C Preferred"; anything else by its title, "SAFEs".
+  const title = blank.type === "recorded_round" ? String((blank.series as Json | undefined)?.name ?? eventTitle(draft, blank)) : eventTitle(draft, blank);
+  return { record: draft, key: recorded, title };
+}

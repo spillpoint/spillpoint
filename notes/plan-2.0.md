@@ -302,7 +302,7 @@ It says what the SAFE's text gives at that price by spillpoint's reading (R4, R2
 **From a trial to the record:** when the round closes, the founder records it on the Ledger. On a trial round, "Record it from its papers" (Jordan, answer 1 to 11j0; 11j2):
 - **What it fills in:** the series, its terms and the investors' names.
 - **What it leaves blank:** every number. That's the price and each amount as well as each count, each with the trial's number beside it, never filled in (section 2). The check works from the recorded price and amounts, so a trial's number kept by mistake would make a wrong record check out clean.
-- **The trial stays** in Modeling until the founder removes it.
+- **The trial leaves Modeling** once it's recorded (Jordan, 11j2 and 11j2c2, in place of "the trial stays in Modeling until the founder removes it"): Modeling starts after the record's last event, so it would be counted twice. Rounds says it's now on the Ledger (ASSUMPTIONS P10).
 
 ### The two parts, and where a file opens (changed before 11j)
 
