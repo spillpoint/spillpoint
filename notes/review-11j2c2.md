@@ -71,6 +71,10 @@ Branch `11j2c2-record-it-from-its-papers`, from main at `df17037` (#164 merged).
 
 **Changed:** `rounds-draft.test.ts`, as above.
 
+**After CI on #165: the two retype tests' own timeout.** GitHub's `test-node-22` job failed on "saves Quillfern's ledger byte for byte": it ran past the suite's 20-second timeout.
+- **Why it's slow:** each of Quillfern's 95 fields is cleared and retyped, and each change builds the record's ledger again. Alone it takes about 12 seconds here. Millrace's, about 5, is next in line.
+- **The fix:** both now have their own 120-second timeout. What they check is unchanged, and so is every other test's timeout.
+
 **Unchanged and passing:**
 - **Every earlier file pays as before:**
   - `file.test.ts`: versions 1 to 7

@@ -232,6 +232,11 @@ describe("the Ledger's note while Modeling has trial events", () => {
 });
 
 describe("the record, every field retyped as it was (P9, from the 11j2c1 review)", () => {
+  // Each field is blanked and retyped, and each change builds the record's ledger again: Quillfern's 95 fields take
+  // about 12 seconds alone, Millrace's about 5, and longer on CI's runner beside the other test files. Their own
+  // timeout, not the suite's 20 seconds; what they check is unchanged.
+  const RETYPE_TIMEOUT = 120_000;
+
   /** Opens every event's form on the Ledger and retypes each field that has a value, clearing it first. */
   function retypeEvery() {
     openTab("Ledger");
@@ -253,7 +258,7 @@ describe("the record, every field retyped as it was (P9, from the 11j2c1 review)
     const after = JSON.parse(await savedText()) as Json;
     expect(JSON.stringify(after.events)).toBe(JSON.stringify((JSON.parse(before) as Json).events));
     expect(JSON.stringify(after.holders)).toBe(JSON.stringify((JSON.parse(before) as Json).holders));
-  });
+  }, RETYPE_TIMEOUT);
 
   it("saves Quillfern's ledger byte for byte", async () => {
     const { case: _c, description: _d, ...l } = JSON.parse(readFileSync(resolve(cases, "ledger-01-quillfern/inputs.json"), "utf8")) as Json;
@@ -262,7 +267,7 @@ describe("the record, every field retyped as it was (P9, from the 11j2c1 review)
     retypeEvery();
     const after = await save();
     expect(JSON.stringify(recordIn(after))).toBe(JSON.stringify(recordIn(l)));
-  });
+  }, RETYPE_TIMEOUT);
 });
 
 describe("recording a trial stays on this computer", () => {
