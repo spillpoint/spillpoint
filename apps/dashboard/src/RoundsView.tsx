@@ -30,7 +30,7 @@
 // where Modeling starts and where the sale's terms are (ModelingStart.tsx).
 
 import { useState } from "react";
-import { D } from "spillpoint";
+import { D, InputError, LedgerRefusal, workOutRecordedRound } from "spillpoint";
 import type { LedgerWarning } from "spillpoint";
 import type { TableAfter } from "./rounds.ts";
 
@@ -38,7 +38,8 @@ import { EventForm, RoundsHolders } from "./RoundsEditor.tsx";
 import { halfUp, percent, withoutCodes } from "./format.ts";
 import { dateText } from "./rounds.ts";
 import type { EventView } from "./rounds.ts";
-import { EVENT_TYPES, LEDGER_EVENT_TYPES, LEDGER_FORMS, addEvent, draftTitle, eventFieldId, moveEvent, outstandingAtSale, removeEvent } from "./roundsDraft.ts";
+import { EVENT_TYPES, LEDGER_EVENT_TYPES, LEDGER_FORMS, addEvent, buildRounds, draftTitle, eventFieldId, eventTitle, moveEvent, outstandingAtSale, removeEvent } from "./roundsDraft.ts";
+import type { Worked } from "./RecordedForms.tsx";
 import { openBefore } from "./LedgerForms.tsx";
 import { CompanyCard, EventPapers, PlanCard } from "./RecordCards.tsx";
 import { firstPlanAt } from "./papers.ts";
@@ -223,6 +224,26 @@ export function RoundsView(props: Props) {
     setTimeout(() => document.getElementById(back ? ADD_ROUND : ADD_TYPE)?.focus(), 0);
   };
 
+  // 11j2c1: a recorded round's or later closing's working at its stated price, from the record as typed, for its form.
+  const workedFor = (event: EventDraft, i: number): Worked => {
+    const type = String(event.json.type);
+    if (part !== "record" || (type !== "recorded_round" && type !== "later_closing") || !editing.has(event.key)) return null;
+    const { company, holders, plan, events } = buildRounds(rounds);
+    const id = String(event.json.id);
+    const round = type === "later_closing" ? String(event.json.round ?? "") : id;
+    const at = rounds.events.findIndex((e) => String(e.json.id) === round && e.json.type === "recorded_round");
+    if (at < 0 || at > i) return { ok: false, why: "spillpoint works each count out once the closing names a round recorded before it." };
+    try {
+      return { ok: true, worked: workOutRecordedRound({ ...(company ? { company } : {}), holders, ...(plan ? { plan } : {}), events }, id, "inputs") };
+    } catch (e) {
+      if (!(e instanceof InputError || e instanceof LedgerRefusal)) throw e;
+      if (e instanceof InputError && /\.price_per_share$/.test(e.path)) return { ok: false, why: "spillpoint works each count out once the round has its price." };
+      const k = /^inputs\.events\[(\d+)\]/.exec(e.path)?.[1];
+      if (e instanceof LedgerRefusal || (k != null && Number(k) < at)) return { ok: false, why: "spillpoint works each count out once the events before the round build." };
+      return { ok: false, why: `spillpoint can't work the round out yet: ${withoutCodes(e.message.replace(/^[^:]*: /, ""))}.` };
+    }
+  };
+
   // The trial rounds after the table they start from.
   const tried = rounds.events.length - 1;
   return (
@@ -274,7 +295,7 @@ export function RoundsView(props: Props) {
           const made = (built.get(id)?.capTable.securities ?? []).map((s) => s.id).filter((s) => s !== series && !before?.capTable.securities.some((b) => b.id === s));
           const start = event.json.type === "start";
           // 11j1a: trial rounds on a record built from events start from the record's own cap table.
-          const title = start && onRecord ? "The record's cap table" : draftTitle(event.json);
+          const title = start && onRecord ? "The record's cap table" : eventTitle(rounds, event.json);
           const open = editing.has(event.key);
           const formId = `round-form-${event.key}`;
           const date = typeof event.json.date === "string" && event.json.date ? dateText(event.json.date) : null;
@@ -353,6 +374,7 @@ export function RoundsView(props: Props) {
                       before={before}
                       conversions={made}
                       ledger={ledgerTables ? openBefore(ledgerTables, ids, i) : null}
+                      worked={workedFor(event, i)}
                     />
                   ) : (
                     <p className="field__hint">This event's details can't be changed on the page yet. It can be moved or removed here.</p>
@@ -420,7 +442,7 @@ export function RoundsView(props: Props) {
         </div>
         <p className="field__hint">
           It opens for you to fill in. Move it earlier from its own card.
-          {part === "record" && " A round is tried in Modeling: add one under Trial rounds."}
+          {part === "record" && " A round that has closed is recorded here, from its closing papers. One you're weighing is tried in Modeling, under Trial rounds."}
         </p>
       </section>
       <RoundsHolders draft={rounds} onDraft={onRounds} problem={problem} fromRecord={onRecord !== undefined} kinds={part === "record"} />

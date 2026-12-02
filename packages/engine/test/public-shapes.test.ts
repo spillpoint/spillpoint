@@ -10,13 +10,13 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { D, buildCapTables, buildLedger, findBreakpoints, ledgerAsOf, paySchedule, prepare, readOcf, readOcx, solve } from "../src/index.ts";
+import { D, buildCapTables, buildLedger, findBreakpoints, ledgerAsOf, paySchedule, prepare, readOcf, readOcx, solve, workOutRecordedRound } from "../src/index.ts";
 import type {
   AntiDilutionAdjustment, AntiDilutionPiece, Answer, Breakpoint, CapTable, CapTableAfterEvent, CapTableImport, CarveOut, CarveOutHere, CommonStock,
   ConversionGroup, CumulativeDividend, Decisions, EventDetails, ExitInput, Holder, ImportBlank, ImportNote, ImportReport, LedgerAsOf, LedgerTable, LedgerWarning,
   LotMovement, Note, NoteConversion, NoteHere, NoteMovement, SafeMovement,
   OcxWorkbook, OptionClass, PaymentSchedule, PaymentTake, PayToPlay, PayToPlayHolder, PayToPlaySeries, Payout, PayoutLine, Position, PreferredSeries,
-  PreparedCapTable, ProRata, Reason, Safe, SafeConversion, SafeHere, SeriesHere, Solution, TierPayment, WarrantClass,
+  PreparedCapTable, ProRata, Reason, Safe, SafeConversion, SafeHere, SeriesHere, Solution, TierPayment, WarrantClass, WorkedOutRound,
 } from "../src/index.ts";
 import { readInputs } from "../src/case.ts";
 import { ALL_CASES, CASES_DIR, EXIT_CASES, OCX_CASES, expectedPoints, readCaseFile } from "./support/cases.ts";
@@ -252,6 +252,7 @@ const SAFE_MOVEMENT = fieldsOf<SafeMovement>()(["kind", "safe", "holder", "amoun
 const NOTE_MOVEMENT = fieldsOf<NoteMovement>()(["kind", "note", "holder", "principal", "after"]);
 const WARNING = fieldsOf<LedgerWarning>()(["code", "event", "subject", "text", "withinRounding"]);
 const AS_OF = fieldsOf<LedgerAsOf>()(["asOf", "event", "capTable", "warnings", "issueOrder"]);
+const WORKED_OUT = fieldsOf<WorkedOutRound>()(["round", "price", "purchases", "conversions", "pool", "conversionPrices", "preMoney", "notWorkedOut"]);
 
 function expectLedgerTable(t: LedgerTable, what: string): void {
   expectFields(t, LEDGER_TABLE, what);
@@ -270,6 +271,17 @@ describe("a ledger", () => {
     const dated = ledgerAsOf(ledger, "2025-12-31");
     expectFields(dated, AS_OF, "Quillfern as of 2025-12-31");
     expectCapTable(dated.capTable, "Quillfern as of 2025-12-31: the cap table");
+  });
+
+  it("works Quillfern's two recorded rounds out to exactly a worked-out round's fields (11j2c1)", () => {
+    for (const round of ["seed", "series_a"]) {
+      const w = workOutRecordedRound(ledger, round);
+      expectFields(w, WORKED_OUT, `Quillfern's ${round} worked out`);
+      for (const p of w.purchases) expectFields(p, ["event", "index", "shares"], `${round}: a purchase`);
+      for (const c of w.conversions) expectFields(c, ["index", "price", "shares"], `${round}: a conversion`);
+      if (w.pool) expectFields(w.pool, ["unissued", "sharesReserved"], `${round}: the pool`);
+      for (const cp of w.conversionPrices) expectFields(cp, ["series", "price"], `${round}: a conversion price`);
+    }
   });
 
   it.each(ROUND_CASES)("builds %s, read as a ledger, to tables with exactly a ledger table's fields", (name) => {

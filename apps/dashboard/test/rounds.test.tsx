@@ -166,7 +166,7 @@ describe("the cap table, while the record's events build it", () => {
     render(<App />);
     openTab("Ledger");
     expect(screen.getByRole("note").textContent).toBe(
-      "The record is the company's 10 events, below, with the cap table after the last beside them. A round is tried in Modeling, never added here.Edit the cap table directly",
+      "The record is the company's 10 events, below, with the cap table after the last beside them. A round that has closed is recorded here, from its closing papers. One you're weighing is tried in Modeling.Edit the cap table directly",
     );
     // No table to type into: the events build it.
     expect(screen.queryByRole("textbox", { name: "Ana Ortiz, Common Stock" })).toBeNull();

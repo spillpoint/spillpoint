@@ -46,6 +46,11 @@ export interface EventDraft {
   json: Json;
   /** The record's: the papers it comes from, as the founder marked them (11j2b2, P8), kept with the event as it moves. */
   papers?: Paper[];
+  /**
+   * A ledger event as the file gave it (11j2c1): a number it gave as a JSON number, retyped to the same, is saved as
+   * the file had it, so an event retyped as it was saves byte for byte (P9).
+   */
+  loaded?: Json;
 }
 
 /** A holder the events can name. One from the starting table is that table's own: named, and removed, on the Cap table tab. */
@@ -74,12 +79,15 @@ export interface RoundsDraft {
 
 /** The events the page has forms for: a company's rounds (C14, R31). A ledger's own are kept as loaded (11j2a). */
 const ROUND_TYPES = new Set(["start", "issue", "issue_percent", "create_pool", "grant_options", "issue_warrants", "safes", "notes", "priced_round"]);
-/** The ledger's own events with a form on the page (11j2b1; L4 to L11). A round as recorded and a later closing are 11j2c's. */
-export const LEDGER_FORMS = new Set(["plan_increase", "exercise", "cancel", "reprice", "repurchase", "transfer", "split", "end_convertible", "amend_safe"]);
+/** The ledger's own events with a form on the page (11j2b1; L4 to L11), and since 11j2c1 a round as recorded and a later closing (L12, L13). */
+export const LEDGER_FORMS = new Set([
+  "plan_increase", "exercise", "cancel", "reprice", "repurchase", "transfer", "split", "end_convertible", "amend_safe", "recorded_round", "later_closing",
+]);
 
 /** The list of lines each event type has, and which of their fields name a holder or are percentages. */
 const LISTS: Record<string, string> = {
   issue: "issues", grant_options: "grants", issue_warrants: "warrants", safes: "safes", notes: "notes", priced_round: "investments",
+  recorded_round: "purchases", later_closing: "purchases",
 };
 const PERCENTS: Record<string, string[]> = { safes: ["discount"], notes: ["interest_rate", "discount"] };
 
@@ -99,7 +107,7 @@ function mapEvent(ev: Json, holder: (v: unknown) => unknown, percent: (v: unknow
     });
   }
   // R30: a round's series may carry cumulative dividends, its rate a fraction like the others.
-  const dividend = type === "priced_round" ? ((out.series as Json | undefined)?.cumulative_dividend as Json | undefined) : undefined;
+  const dividend = type === "priced_round" || type === "recorded_round" ? ((out.series as Json | undefined)?.cumulative_dividend as Json | undefined) : undefined;
   if (dividend && dividend.rate != null) dividend.rate = percent(dividend.rate);
   return out;
 }
@@ -140,7 +148,11 @@ export function draftFromRounds(rounds: Rounds): RoundsDraft {
     return marked ? { papers: marked } : {};
   };
   const events = rounds.events.map((ev) => {
-    if (ev.type !== "start") return { key: key(), json: mapEvent(ev, keyOf, asPercent), ...papers(ev) };
+    if (ev.type !== "start") {
+      const json = mapEvent(ev, keyOf, asPercent);
+      // A ledger event as the file gave it, for its numbers retyped (11j2c1).
+      return { key: key(), json, ...(LEDGER_FORMS.has(String(ev.type)) ? { loaded: structuredClone(json) } : {}), ...papers(ev) };
+    }
     const { cap_table: _table, ...json } = ev;
     return { key: key(), json, ...papers(ev) };
   });
@@ -222,6 +234,19 @@ export function asTypedAll(value: unknown): unknown {
   return /^\s*\$?\s*-?[\d,]*\.?\d+\s*$|^\s*\$?[\d,]+\.?\s*$/.test(value) ? value.replace(/[$,\s]/g, "") : value.trim();
 }
 
+/**
+ * P9 (11j2c1): a number the file gave as a JSON number, retyped to the same, as typed: the number, as the file had it.
+ * "2,500,000" retyped where the file had 2500000 is 2500000 again; "2500001" is "2500001".
+ */
+function keepLoadedNumbers(typed: unknown, loaded: unknown): unknown {
+  if (typeof loaded === "number" && typeof typed === "string") return asTypedAll(typed) === String(loaded) ? loaded : typed;
+  if (Array.isArray(typed)) return typed.map((t, i) => keepLoadedNumbers(t, Array.isArray(loaded) ? loaded[i] : undefined));
+  if (typed && typeof typed === "object" && loaded && typeof loaded === "object" && !Array.isArray(loaded)) {
+    return Object.fromEntries(Object.entries(typed).map(([k, v]) => [k, keepLoadedNumbers(v, (loaded as Json)[k])]));
+  }
+  return typed;
+}
+
 /** Every string in the event, normalised by its path. */
 function normaliseAll(value: unknown, path: string): unknown {
   if (Array.isArray(value)) return value.map((v, i) => normaliseAll(v, `${path}[${i}]`));
@@ -263,8 +288,10 @@ export function buildRounds(d: RoundsDraft): Rounds {
     }
     // A ledger's own event with no form yet, exactly as loaded (11j2a): a round as recorded, a later closing.
     if (!ROUND_TYPES.has(String(e.json.type)) && !LEDGER_FORMS.has(String(e.json.type))) return structuredClone(e.json);
-    const withIds = mapEvent(e.json, (k) => ids.get(String(k)) ?? k, asFraction);
-    // A ledger event's numbers as typed (11j2b1): never rewritten, so their places are kept (L14).
+    // A ledger event's numbers as typed (11j2b1): never rewritten, so their places are kept (L14). One the file gave as a
+    // JSON number, retyped to the same, stays as the file had it (11j2c1, P9).
+    const typed = LEDGER_FORMS.has(String(e.json.type)) && e.loaded ? (keepLoadedNumbers(e.json, e.loaded) as Json) : e.json;
+    const withIds = mapEvent(typed, (k) => ids.get(String(k)) ?? k, asFraction);
     if (LEDGER_FORMS.has(String(e.json.type))) return asTypedAll(withIds) as Json;
     return normaliseAll(withIds, "") as Json;
   });
@@ -304,6 +331,7 @@ function keepingAfter(before: RoundsDraft, next: RoundsDraft): RoundsDraft {
 
 export type EventType =
   | "issue" | "issue_percent" | "create_pool" | "grant_options" | "issue_warrants" | "safes" | "notes" | "priced_round"
+  | "recorded_round" | "later_closing"
   | "plan_increase" | "exercise" | "cancel" | "reprice" | "repurchase" | "transfer" | "split" | "end_convertible" | "amend_safe";
 
 /** What "Add an event" offers, in the order a company usually meets them. */
@@ -320,6 +348,9 @@ export const EVENT_TYPES: { type: EventType; label: string }[] = [
 
 /** What the Ledger's "Add an event" offers beside them (11j2b1; L4 to L11): what happens between rounds. */
 export const LEDGER_EVENT_TYPES: { type: EventType; label: string }[] = [
+  // L13, L12 (11j2c1): a round that has closed, from its closing papers.
+  { type: "recorded_round", label: "A priced round, recorded from its closing papers" },
+  { type: "later_closing", label: "A later closing of a recorded round" },
   { type: "plan_increase", label: "The plan's reserve increased" },
   { type: "exercise", label: "Options or warrants exercised" },
   { type: "cancel", label: "Options or warrants cancelled, expired or forfeited" },
@@ -361,7 +392,7 @@ export function addEvent(d: RoundsDraft, type: EventType, before: CapTable | nul
     (builtCommon ? { id: builtCommon.id, name: builtCommon.name, kind: "common" } : { id: "common", name: "Common Stock", kind: "common" });
   const rows = (id: string) => ({ id, holder });
   let json: Json;
-  if (type === "priced_round") {
+  if (type === "priced_round" || type === "recorded_round") {
     const typed = d.events.flatMap((e) => ((e.json.series as Json | undefined)?.id ? [e.json.series as Json] : []));
     const classes = new Set([...typed.map((x) => String(x.id)), ...(before?.securities ?? []).map((x) => x.id)]);
     const named = [...typed.map((x) => String(x.name ?? "")), ...(before?.securities ?? []).filter((x) => x.kind === "preferred").map((x) => x.name)];
@@ -369,15 +400,32 @@ export function addEvent(d: RoundsDraft, type: EventType, before: CapTable | nul
     const rounds = Math.max(d.events.filter((e) => e.json.type === "priced_round").length, ...lettered.map((i) => i + 1));
     const letter = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[rounds] ?? String(rounds + 1);
     const series = freshId(new Set([...classes, ...ids]), `series_${letter.toLowerCase()}`);
-    json = {
+    const newSeries = { id: series, name: `Series ${letter} Preferred`, kind: "preferred", preference_multiple: "1", participation: "non_participating", cap_multiple: null, anti_dilution: "broad_based" };
+    const ranked = seniority.length === 0 ? [[series]] : [[series, ...seniority[0]!], ...seniority.slice(1)];
+    // L13 (11j2c1): a round as its closing papers record it. The SAFEs and notes outstanding before it are listed, to
+    // convert into its series, each count blank for the papers: one that didn't convert is taken out.
+    const recorded: Json = {
       id: series,
       date: "",
       type,
-      series: { id: series, name: `Series ${letter} Preferred`, kind: "preferred", preference_multiple: "1", participation: "non_participating", cap_multiple: null, anti_dilution: "broad_based" },
+      series: newSeries,
+      price_per_share: "",
+      purchases: [{ holder, amount: "", shares: "" }],
+      conversions: [
+        ...(before?.unconvertedSafes ?? []).map((f) => ({ safe: f.id, shares: "", series })),
+        ...(before?.unconvertedNotes ?? []).map((n) => ({ note: n.id, shares: "", series })),
+      ],
+      seniority: ranked,
+    };
+    json = type === "recorded_round" ? recorded : {
+      id: series,
+      date: "",
+      type,
+      series: newSeries,
       pre_money: "",
       investments: [{ holder, amount: "" }],
       pool_target_unissued_percent_post: "",
-      seniority: seniority.length === 0 ? [[series]] : [[series, ...seniority[0]!], ...seniority.slice(1)],
+      seniority: ranked,
       // A new round converts the notes still outstanding, as it does the SAFEs (M5k review). The engine's
       // default, for a round that doesn't say, stays not converting them (C14).
       convert_notes: true,
@@ -388,10 +436,12 @@ export function addEvent(d: RoundsDraft, type: EventType, before: CapTable | nul
       {
         issue: "issue", issue_percent: "issue_percent", create_pool: "option_pool", grant_options: "grants", issue_warrants: "warrants", safes: "safes", notes: "notes",
         plan_increase: "plan_increase", exercise: "exercise", cancel: "cancel", reprice: "reprice", repurchase: "repurchase", transfer: "transfer", split: "split",
-        end_convertible: "ended", amend_safe: "amended",
+        end_convertible: "ended", amend_safe: "amended", later_closing: "later_closing",
       }[type],
     );
-    const fresh: Record<Exclude<EventType, "priced_round">, Json> = {
+    // L12: a later closing of the last round recorded before it.
+    const lastRecorded = [...d.events].reverse().find((e) => e.json.type === "recorded_round");
+    const fresh: Record<Exclude<EventType, "priced_round" | "recorded_round">, Json> = {
       issue: { security: common, issues: [{ holder, shares: "" }] },
       issue_percent: { security: common, holder, percent: "" },
       create_pool: { percent: "" },
@@ -417,6 +467,7 @@ export function addEvent(d: RoundsDraft, type: EventType, before: CapTable | nul
       split: { security: common.id, ratio: "" },
       end_convertible: { safe: "", reason: "repaid" },
       amend_safe: { safe: "", post_money_cap: "" },
+      later_closing: { round: String(lastRecorded?.json.id ?? ""), purchases: [{ holder, amount: "", shares: "" }] },
     };
     json = { id, date: "", type, ...fresh[type] };
   }
@@ -594,11 +645,20 @@ export function draftTitle(json: Json): string {
       return "A SAFE amended";
     case "recorded_round":
       return `${String((json.series as Json | undefined)?.name ?? json.series ?? "A series")}, recorded as issued`;
+    // L12: named by its round's series where the events give it (eventTitle).
     case "later_closing":
-      return `${String(json.series ?? "A series")}, a later closing`;
+      return "A later closing";
     default:
       return String(json.type);
   }
+}
+
+/** An event's title as the record's events name it (11j2c1): a later closing by its round's series. */
+export function eventTitle(d: RoundsDraft, json: Json): string {
+  if (json.type !== "later_closing") return draftTitle(json);
+  const round = d.events.find((e) => e.json.id === json.round && e.json.type === "recorded_round");
+  const name = (round?.json.series as Json | undefined)?.name;
+  return name ? `${String(name)}, a later closing` : draftTitle(json);
 }
 
 // ---------- where the engine's message goes ----------
@@ -704,7 +764,8 @@ export interface RoundsProblem {
 export function locate(d: RoundsDraft, path: string, message: string): RoundsProblem {
   const detail = message.startsWith(`${path}: `) ? message.slice(path.length + 2) : message;
   // A field left blank reaches the engine as nothing at all; say so plainly.
-  const blank = /^expected an exact number as a string, got null$|^expected a non-empty string$/.test(detail);
+  // A ledger event's blank field is left out (11j2b1), so the engine finds it undefined rather than null (11j2c1).
+  const blank = /^expected an exact number as a string, got (null|undefined)$|^expected a non-empty string$/.test(detail);
   // A blank field is named, wherever the message shows (05e).
   const text = (name: () => string | null) => (blank ? blankMessage(name()) : detail.charAt(0).toUpperCase() + detail.slice(1));
   // L1, L4: the company record and the plan, on their cards (11j2b2), named in no event.

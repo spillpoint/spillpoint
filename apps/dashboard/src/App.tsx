@@ -435,11 +435,11 @@ export function App() {
       return;
     }
     if (session.recordProblem) {
-      setFileStatus({ kind: "problem", text: `Not saved: the rounds have a problem to fix first. ${session.recordProblem.message}` });
+      setFileStatus({ kind: "problem", text: `Not saved: the record has a problem to fix first. ${session.recordProblem.message}` });
       return;
     }
     if (session.trialsProblem) {
-      setFileStatus({ kind: "problem", text: `Not saved: the trial rounds have a problem to fix first. ${session.trialsProblem.message}` });
+      setFileStatus({ kind: "problem", text: `Not saved: Modeling's trial events have a problem to fix first. ${session.trialsProblem.message}` });
       return;
     }
     const name = fileName(session.name);
@@ -1058,7 +1058,13 @@ function Workspace(props: WorkspaceProps) {
             <>
             {roundsProblem && (
               <div className="notice notice--problem" role="status">
-                <strong>Your last change to the rounds has a problem, so these payouts are from before it.</strong> {roundsProblem.message}{" "}
+                {/* From the 11j2b2 review: the part the change was in, the record on the Ledger or Modeling's trial events. */}
+                <strong>
+                  {record?.problem
+                    ? "Your last change to the record, on the Ledger, has a problem, so these payouts are from before it."
+                    : "Your last change to Modeling's trial events has a problem, so these payouts are from before it."}
+                </strong>{" "}
+                {roundsProblem.message}{" "}
                 <button type="button" className="link-button" onClick={fixRounds}>
                   Fix it
                 </button>

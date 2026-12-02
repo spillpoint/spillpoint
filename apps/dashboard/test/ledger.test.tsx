@@ -9,7 +9,8 @@
 // - **A grant beyond the plan's pool** is recorded with a warning (L4): rounds-editor.test.tsx, where it was refused.
 // - **The Ledger's top line** says it's Modeling's payout when trial events are counted, naming them.
 // - **A trial event other than a round** starts Modeling's trial events, with no round first.
-// - **Privacy:** the new fields go nowhere: since 11j2b2 the company, the plan, a holder's kind and a paper's note too.
+// - **Privacy:** the new fields go nowhere: since 11j2b2 the company, the plan, a holder's kind and a paper's note too,
+//   and since 11j2c1 a round as recorded.
 //
 // Nothing here uses today's date.
 
@@ -368,7 +369,7 @@ describe("a refused event", () => {
     );
     expect(withoutCodes(refusal!.message)).toBe("2021-01-01 is before the company's incorporation on 2021-01-15");
     openTab("Payouts");
-    expect(screen.getByText(/Your last change to the rounds has a problem, so these payouts are from before it\./)).toBeTruthy();
+    expect(screen.getByText(/Your last change to the record, on the Ledger, has a problem, so these payouts are from before it\./)).toBeTruthy();
     expect(headline()).toBe(before);
     // Fixed, it builds again.
     openTab("Ledger");
@@ -458,7 +459,7 @@ describe("trial events without a round (Jordan, before 11j2)", () => {
 });
 
 describe("a ledger stays on this computer", () => {
-  it("sends nothing anywhere, puts nothing in the address, and keeps nothing in browser storage, with a company, a plan, holders' kinds and the papers' notes", async () => {
+  it("sends nothing anywhere, puts nothing in the address, and keeps nothing in browser storage, with a company, a plan, holders' kinds, the papers' notes and a recorded round", async () => {
     const sent: string[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation((input) => (sent.push(String(input)), Promise.reject(new Error("no requests"))));
     vi.spyOn(XMLHttpRequest.prototype, "open").mockImplementation(function (_method: string, url: string | URL) {
@@ -487,8 +488,18 @@ describe("a ledger stays on this computer", () => {
     choose(within(ledger()).getByLabelText("Founder A: a person or an organization"), "An organization");
     fireEvent.click(within(added).getByLabelText("Exercise notice: I have it"));
     type(within(added).getByLabelText("Exercise notice: note"), "Signed copy in the minute book");
+    // A round as recorded, typed on its form (11j2c1): its price, a purchase's amount, shares and lot.
+    choose(within(ledger()).getByLabelText("Type of event"), "A priced round, recorded from its closing papers");
+    click("Add it at the end");
+    const round = within(ledger()).getAllByRole("listitem").filter((li) => li.classList.contains("rounds__event")).at(-1)!;
+    type(within(round).getByLabelText("Date"), "2025-06-30");
+    type(within(round).getByLabelText("Price per share ($)"), "2.000000");
+    type(within(round).getAllByLabelText("Amount ($)")[0]!, "4,000,000");
+    type(within(round).getAllByLabelText("Shares issued")[0]!, "2,000,000");
+    type(within(round).getAllByLabelText("Lot (certificate number)")[0]!, "PB-1");
     const saved = await save();
-    expect((saved.events as Json[]).at(-1)).toMatchObject({ type: "exercise", shares: "1000", price_paid: "0.25" });
+    expect((saved.events as Json[]).at(-2)).toMatchObject({ type: "exercise", shares: "1000", price_paid: "0.25" });
+    expect((saved.events as Json[]).at(-1)).toMatchObject({ type: "recorded_round", price_per_share: "2.000000", purchases: [{ lot: "PB-1", amount: "4000000", shares: "2000000" }] });
     expect(saved.company).toEqual({ ...(quillfernLedger().company as Json), legal_name: "Quillfern Labs, Inc. (renamed)" });
     expect(saved.plan).toEqual({ ...(quillfernLedger().plan as Json), name: "2021 Equity Incentive Plan" });
     expect((saved.holders as Json[])[0]).toEqual({ id: "founder_a", name: "Founder A", kind: "organization" });

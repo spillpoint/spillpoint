@@ -50,7 +50,8 @@ export type {
 } from "./rounds.ts";
 // A company's ledger (2.0, L1–L22): its papers as dated events, the cap table after each, what each moved, and
 // what's worth checking; and the cap table as of a date.
-export { buildLedger, ledgerAsOf } from "./ledger.ts";
+export { buildLedger, ledgerAsOf, workOutRecordedRound } from "./ledger.ts";
+export type { WorkedOutRound } from "./ledger-check.ts";
 export type { LedgerAsOf, LedgerDetails, LedgerMovement, LedgerTable, LedgerWarning, LotMovement, NoteMovement, SafeMovement } from "./ledger.ts";
 export type { LedgerWarningCode } from "./stable-names.ts";
 export type { Breakpoint } from "./breakpoints.ts";
