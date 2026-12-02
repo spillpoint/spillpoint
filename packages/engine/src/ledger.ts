@@ -34,8 +34,8 @@ import {
   warrantSecurityId,
 } from "./rounds.ts";
 import type { EventDetails, RoundDetails } from "./rounds.ts";
-import { checkPurchase, checkRecordedRound } from "./ledger-check.ts";
-import type { LaterClosing, RecordedConversion, RecordedPurchase } from "./ledger-check.ts";
+import { checkPurchase, checkRecordedRound, workedOutRound } from "./ledger-check.ts";
+import type { LaterClosing, RecordedConversion, RecordedPurchase, RoundToWorkOut, WorkedOutRound } from "./ledger-check.ts";
 import type { LedgerWarningCode } from "./stable-names.ts";
 
 type Json = Record<string, unknown>;
@@ -1094,6 +1094,80 @@ class Builder {
     return { kind: "recorded_round" };
   }
 
+  /**
+   * 11j2c1: the recorded round at `i`, worked out at its stated price on the table before it, as the ledger has it, from
+   * what it records but its counts, as its check works it out (L14): for the page to show beside each count the papers
+   * give, never in its place. Its price and series are read as the round reads them. A count is never asked for, and a
+   * purchase or conversion not given in full yet leaves the round as a whole waiting for it, each purchase given still
+   * worked out. Its later closings are read ahead, as the check reads them (L12).
+   */
+  workOut(ev: Json, i: number): WorkedOutRound {
+    const at = `${this.path}.events[${i}]`;
+    const id = text(ev.id, `${at}.id`);
+    const ctx: Ctx = { id, at, index: i, warnings: [], movements: [] };
+    const price = positive(ev.price_per_share, `${at}.price_per_share`);
+    const rights = roundSeries({ ...ev, series: this.withoutAuthorized(ev.series, `${at}.series`) }, at);
+    const seriesId = text(rights.id, `${at}.series.id`);
+    let missing: string | null = null;
+    const lenient = <T>(read: () => T, why: string): T | null => {
+      try {
+        return read();
+      } catch (e) {
+        if (!(e instanceof InputError || e instanceof LedgerRefusal)) throw e;
+        missing ??= why;
+        return null;
+      }
+    };
+    const purchases: RoundToWorkOut["purchases"] = [];
+    const readPurchases = (event: string, list: unknown, field: string) =>
+      (Array.isArray(list) ? (list as unknown[]) : []).forEach((v, k) => {
+        const p = (typeof v === "object" && v !== null ? v : {}) as Json;
+        const read = lenient(() => ({ holder: this.holder(p.holder, `${field}[${k}].holder`, ctx), amount: positive(p.amount, `${at}.${field}[${k}].amount`) }), "every purchase needs its holder and amount first");
+        if (read) purchases.push({ event, index: k, ...read });
+      });
+    readPurchases(id, ev.purchases, "purchases");
+    // L12: its later closings, read ahead, on the round's whole size.
+    const laterClosings: RoundToWorkOut["laterClosings"] = [];
+    for (const { index, ev: closing } of this.closings.get(id) ?? []) {
+      if (index <= i) continue;
+      const date = typeof closing.date === "string" ? lenient(() => (dayNumber(closing.date, "date"), closing.date as string), "every later closing needs a readable date first") : null;
+      laterClosings.push({ event: String(closing.id), date });
+      readPurchases(String(closing.id), closing.purchases, "purchases");
+    }
+    const conversions: RoundToWorkOut["conversions"] = [];
+    (Array.isArray(ev.conversions) ? (ev.conversions as unknown[]) : []).forEach((v, k) => {
+      const c = (typeof v === "object" && v !== null ? v : {}) as Json;
+      const read = lenient(() => {
+        if ((c.safe == null) === (c.note == null)) throw new InputError(`${at}.conversions[${k}]`, "a conversion names one SAFE or note");
+        const which = c.safe != null ? this.outstandingSafe(c.safe, `conversions[${k}].safe`, ctx) : this.outstandingNote(c.note, `conversions[${k}].note`, ctx);
+        return { index: k, kind: "purchaseAmount" in which ? ("safe" as const) : ("note" as const), id: which.id };
+      }, "every conversion needs the SAFE or note it converts first");
+      if (read) conversions.push(read);
+    });
+    const date = typeof ev.date === "string" ? lenient(() => (dayNumber(ev.date, "date"), ev.date as string), "the round needs a readable date first") : null;
+    const target = ev.pool_target_unissued_percent_post;
+    if (target != null) lenient(() => notNegative(target, `${at}.pool_target_unissued_percent_post`), "its pool target needs to be a number first");
+    const w = workedOutRound({
+      event: id,
+      date,
+      before: this.company.clone(),
+      rights,
+      seriesId,
+      price,
+      purchases,
+      conversions,
+      laterClosings,
+      missing,
+      poolTarget: target == null ? null : String(target),
+      toggles: Object.fromEntries(
+        ["anti_dilution_shares_in_post", "anti_dilution_include_unissued_pool_in_a", "anti_dilution_exempts_conversions", "anti_dilution_cp2_rounding"].filter((k) => ev[k] != null).map((k) => [k, ev[k]]),
+      ),
+    });
+    // L4: the plan's total in all that leaves that pool, when the plan sets it: a shortfall is covered first.
+    const byPlan = this.ledger.plan != null && this.poolSetBy?.by !== "create_pool";
+    return { ...w, pool: w.pool == null ? null : { unissued: w.pool, sharesReserved: byPlan ? w.pool.minus(this.balance).plus(this.reserved) : null } };
+  }
+
   /** L12: the round's later closings in the ledger, read ahead for its check. One that won't read is refused on its own event. */
   private laterClosingsOf(ctx: Ctx): LaterClosing[] {
     const out: LaterClosing[] = [];
@@ -1445,6 +1519,28 @@ export function buildLedger(value: unknown, path = "ledger"): LedgerTable[] {
   const ledger = readLedger(value, path);
   const builder = new Builder(ledger, path);
   return ledger.events.map((ev, i) => builder.apply(ev, i));
+}
+
+/**
+ * L13, L14 (11j2c1): a recorded round worked out at its stated price, as its check works it out, from what it records
+ * but its counts: each purchase's shares, each conversion's price and shares, the pool against its target and the plan's
+ * total that gives it, each earlier series' conversion price, and the pre-money the price implies. So the page can show
+ * each beside the count the closing papers give, and never fill one in (notes/plan-2.0.md, section 2). `event` is the
+ * round or one of its later closings (L12). Every event before the round is built first, so one refused refuses this.
+ */
+export function workOutRecordedRound(value: unknown, event: string, path = "ledger"): WorkedOutRound {
+  const ledger = readLedger(value, path);
+  const named = ledger.events.findIndex((ev) => ev.id === event);
+  const ev = ledger.events[named];
+  if (!ev || (ev.type !== "recorded_round" && ev.type !== "later_closing")) {
+    throw new InputError(`${path}.events`, `${event} isn't a recorded round or a later closing in the ledger (L12, L13)`);
+  }
+  const round = ev.type === "later_closing" ? ev.round : event;
+  const i = ledger.events.findIndex((x) => x.id === round && x.type === "recorded_round");
+  if (i < 0 || i > named) throw new InputError(`${path}.events[${named}].round`, `${String(round)} isn't a recorded round before ${event} (L12)`);
+  const builder = new Builder(ledger, path);
+  for (let k = 0; k < i; k++) builder.apply(ledger.events[k]!, k);
+  return builder.workOut(ledger.events[i]!, i);
 }
 
 /**

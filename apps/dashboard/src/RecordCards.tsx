@@ -156,15 +156,17 @@ export function PlanCard({ draft, onDraft, problem }: { draft: RoundsDraft; onDr
   const [opened, setOpened] = useState(false);
   const plan = draft.plan;
   const open = opened || names(problem, "plan");
-  /** The plan with one field changed, in the plan document's order: its id, its name, and whether shares go back. */
+  /**
+   * The plan with one field changed, in the plan document's order: its id, its name, and whether shares go back. As
+   * the Company card does (from the 11j2b2 review), nothing is written until something is entered, and with its name
+   * cleared and nothing answered there's no plan again.
+   */
   const set = (change: Json) => {
-    const next: Json = { ...(plan ?? { id: "plan", name: "" }), ...change };
+    const next: Json = { ...(plan ?? { id: "plan" }), ...change };
     const ordered = Object.fromEntries([...["id", "name", "returns_to_pool"].filter((k) => k in next).map((k) => [k, next[k]]), ...Object.entries(next).filter(([k]) => !["id", "name", "returns_to_pool"].includes(k))]);
-    onDraft({ ...draft, plan: ordered });
-  };
-  const enter = () => {
-    if (!plan) set({});
-    setOpened(true);
+    const entered = Object.keys(ordered).some((k) => k !== "id" && !(k === "name" && ordered.name === ""));
+    const { plan: _was, ...rest } = draft;
+    onDraft(entered ? { ...rest, plan: ordered } : rest);
   };
   const remove = () => {
     if (!window.confirm("Remove the equity plan? Its shares reserved are its events', which need it: remove or change those too.")) return;
@@ -180,15 +182,9 @@ export function PlanCard({ draft, onDraft, problem }: { draft: RoundsDraft; onDr
     <section className="card record-card" aria-labelledby="plan-heading">
       <div className="record-card__heading">
         <h2 id="plan-heading">Equity plan</h2>
-        {plan ? (
-          <button type="button" className="file-button" aria-expanded={open} aria-controls="plan-form" onClick={() => setOpened(!open)}>
-            {open ? "Done" : "Edit"}
-          </button>
-        ) : (
-          <button type="button" className="file-button" onClick={enter}>
-            Enter it
-          </button>
-        )}
+        <button type="button" className="file-button" aria-expanded={open} aria-controls="plan-form" onClick={() => setOpened(!open)}>
+          {open ? "Done" : plan ? "Edit" : "Enter it"}
+        </button>
       </div>
       <p className="card__intro">From the plan document. The shares it reserves are its events: the plan's reserve increased, the first its adoption.</p>
       {!open &&
@@ -209,12 +205,12 @@ export function PlanCard({ draft, onDraft, problem }: { draft: RoundsDraft; onDr
             back to the plan would be a guess.
           </p>
         ))}
-      {open && plan && (
+      {open && (
         <div id="plan-form" className="event-form">
           <Field
             id={recordFieldId("plan", "name")}
             label="Name"
-            value={String(plan.name ?? "")}
+            value={String(plan?.name ?? "")}
             onChange={(v) => set({ name: v })}
             error={errorFor(problem, recordFieldId("plan", "name"))}
             hint="As the plan document gives it: 2021 Stock Plan, say."
@@ -234,11 +230,13 @@ export function PlanCard({ draft, onDraft, problem }: { draft: RoundsDraft; onDr
               </span>
             )}
           </fieldset>
-          <div className="event-form__actions">
-            <button type="button" className="remove" onClick={remove}>
-              Remove the plan
-            </button>
-          </div>
+          {plan && (
+            <div className="event-form__actions">
+              <button type="button" className="remove" onClick={remove}>
+                Remove the plan
+              </button>
+            </div>
+          )}
         </div>
       )}
     </section>

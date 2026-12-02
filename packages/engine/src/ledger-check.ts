@@ -194,7 +194,7 @@ class NotWorkedOut extends Error {
  * exactly the SAFEs and notes the record converts (L14), at a stated price or, for the term sheet's own price, from
  * its pre-money (R3 to R28).
  */
-function workOut(r: RecordedRound, investments: { holder: string; amount: Decimal }[], at: { price: Decimal } | { preMoney: Decimal }): Worked {
+function workOut(r: ToWorkOut, investments: { holder: string; amount: Decimal }[], at: { price: Decimal } | { preMoney: Decimal }): Worked {
   const company = r.before.clone();
   const safes = new Set(r.conversions.filter((c) => c.kind === "safe").map((c) => c.id));
   const notes = new Set(r.conversions.filter((c) => c.kind === "note").map((c) => c.id));
@@ -226,6 +226,9 @@ function workOut(r: RecordedRound, investments: { holder: string; amount: Decima
   }
 }
 
+/** What working a round out reads: everything a recorded round gives but its counts, and the SAFEs and notes it converts. */
+type ToWorkOut = Pick<RecordedRound, "before" | "event" | "date" | "rights" | "seriesId" | "poolTarget" | "toggles"> & { conversions: Pick<RecordedConversion, "kind" | "id">[] };
+
 /** A worked round at the stated price and at its band's two ends. A band end that doesn't work out stands at the price. */
 interface Three {
   at: Worked;
@@ -243,6 +246,86 @@ function workThree(r: RecordedRound, investments: { holder: string; amount: Deci
     }
   };
   return { at, lo: end(lo), hi: end(hi) };
+}
+
+// ---------- the round worked out, for the page (11j2c1) ----------
+
+/**
+ * A recorded round to work out, from what it records but its counts (11j2c1): its purchases' amounts, the round's and
+ * each later closing's, by event and place; the SAFEs and notes it converts, by place; and why it can't be, if
+ * something it needs isn't given.
+ */
+export interface RoundToWorkOut extends ToWorkOut {
+  price: Decimal;
+  purchases: { event: string; index: number; holder: string; amount: Decimal }[];
+  conversions: { index: number; kind: "safe" | "note"; id: string }[];
+  laterClosings: Pick<LaterClosing, "event" | "date">[];
+  /** Why the round as a whole can't be worked out yet, such as an amount not given; each purchase given still is. */
+  missing: string | null;
+}
+
+/** What a recorded round works out to at its stated price (L14, 11j2c1), as `workOutRecordedRound` gives it. */
+export interface WorkedOutRound {
+  /** The recorded round, by its id, and its stated price. */
+  round: string;
+  price: Decimal;
+  /** Each purchase's shares, its amount ÷ the price, rounded down (R3): the round's, then each later closing's, by event and place. */
+  purchases: { event: string; index: number; shares: Decimal }[];
+  /** Each conversion's price, the lower of its cap price and discount price, and its shares, by its place in the round. */
+  conversions: { index: number; price: Decimal; shares: Decimal }[];
+  /**
+   * With a pool target: the unissued pool after the round, on its whole size (L12), and the plan's total in all that
+   * gives it, when the ledger's plan sets the pool (L4). Null with no target.
+   */
+  pool: { unissued: Decimal; sharesReserved: Decimal | null } | null;
+  /** Each earlier series' conversion price after the round: under its anti-dilution, counting the closings within 90 days; else as before. */
+  conversionPrices: { series: string; price: Decimal }[];
+  /** The pre-money the price implies, on the round's whole size. */
+  preMoney: Decimal | null;
+  /** Why the round as a whole isn't worked out, in L15's words, when it isn't: then only the purchases are. */
+  notWorkedOut: string | null;
+}
+
+/**
+ * L14's working, without the comparing (11j2c1): the round at its stated price, on its whole size (L12), converting
+ * exactly the SAFEs and notes it names, as its check works it out. Nothing it gives depends on a count recorded.
+ */
+export function workedOutRound(r: RoundToWorkOut): Omit<WorkedOutRound, "pool"> & { pool: Decimal | null } {
+  const purchases = r.purchases.map((p) => ({ event: p.event, index: p.index, shares: roundDownShares(p.amount.div(r.price)) }));
+  const none = { round: r.event, price: r.price, purchases, conversions: [], pool: null, conversionPrices: [], preMoney: null };
+  if (r.missing) return { ...none, notWorkedOut: r.missing };
+  if (r.date == null && r.conversions.some((c) => c.kind === "note")) return { ...none, notWorkedOut: NOT_WORKED_OUT.undatedNote };
+  const all = r.purchases.map((p) => ({ holder: p.holder, amount: p.amount }));
+  // L12: an earlier series' conversion price counts the closings within 90 days of the first, the 90th day included.
+  const past90 = new Set(
+    r.laterClosings
+      .filter((c) => {
+        const days = daysAfter(r.date, c.date);
+        return days != null && days > 90;
+      })
+      .map((c) => c.event),
+  );
+  try {
+    const whole = workOut(r, all, { price: r.price });
+    const near = past90.size === 0 ? whole : workOut(r, r.purchases.filter((p) => !past90.has(p.event)), { price: r.price });
+    return {
+      ...none,
+      conversions: r.conversions.map((c) => {
+        const found = c.kind === "safe" ? whole.details.safeConversions.find((x) => x.safe === c.id) : whole.details.noteConversions.find((x) => x.note === c.id);
+        if (!found) throw new Error(`${c.id} didn't convert in the working`);
+        return { index: c.index, price: found.conversionPrice, shares: found.shares };
+      }),
+      pool: r.poolTarget != null ? whole.company.unissuedPool : null,
+      conversionPrices: r.before.securities
+        .filter((x): x is PreferredSeries => x.kind === "preferred")
+        .map((x) => ({ series: x.id, price: x.antiDilution === "none" ? x.conversionPrice : (near.company.security(x.id) as PreferredSeries).conversionPrice })),
+      preMoney: whole.details.preMoney,
+      notWorkedOut: null,
+    };
+  } catch (e) {
+    if (e instanceof NotWorkedOut) return { ...none, notWorkedOut: e.why };
+    throw e;
+  }
 }
 
 // ---------- the comparisons ----------

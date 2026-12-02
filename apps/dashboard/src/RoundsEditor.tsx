@@ -10,6 +10,8 @@ import type React from "react";
 import type { CapTableAfterEvent, Participation } from "spillpoint";
 
 import { LedgerFields } from "./LedgerForms.tsx";
+import { LaterClosingFields, RecordedRoundFields } from "./RecordedForms.tsx";
+import type { Worked } from "./RecordedForms.tsx";
 import { HolderKind } from "./RecordCards.tsx";
 import type { OpenBefore } from "./LedgerForms.tsx";
 import { blankMessage, eventFieldName } from "./blankNames.ts";
@@ -100,6 +102,8 @@ export interface EventFormProps {
    * trial event, which is built as a round, and for an earlier file's rounds the ledger won't read.
    */
   ledger?: OpenBefore | null;
+  /** A recorded round's or later closing's working at its stated price, beside each count it asks for (11j2c1). */
+  worked?: Worked;
 }
 
 /** One event's fields. */
@@ -161,11 +165,24 @@ export function EventForm(props: EventFormProps) {
       {type === "notes" && <NoteRows f={f} json={json} draft={draft} ledger={!!ledger} />}
       {type === "priced_round" && <RoundFields {...props} f={f} />}
       {ledger && LEDGER_FORMS.has(type) && <LedgerFields f={f} type={type} draft={draft} open={ledger} />}
+      {/* L13, L12 (11j2c1): a round as recorded and a later closing, the working beside each count. */}
+      {ledger && type === "recorded_round" && <RecordedRoundFields f={f} draft={draft} open={ledger} before={earlierSeries(props.before)} worked={props.worked ?? null} />}
+      {ledger && type === "later_closing" && <LaterClosingFields f={f} draft={draft} event={event} worked={props.worked ?? null} />}
     </div>
   );
 }
 
-const firstHolder = (d: RoundsDraft) => d.holders[0]?.key ?? "";
+/** The series before a round, as last built: how they rank, their names, and each preferred series' anti-dilution (11j2c1). */
+function earlierSeries(before: Pick<CapTableAfterEvent, "event" | "capTable"> | null | undefined) {
+  const securities = before?.capTable.securities ?? [];
+  return {
+    seniority: before?.capTable.seniority ?? [],
+    names: new Map(securities.map((s) => [s.id, s.name])),
+    preferred: securities.flatMap((s) => (s.kind === "preferred" ? [{ id: s.id, name: s.name, antiDilution: s.antiDilution }] : [])),
+  };
+}
+
+export const firstHolder = (d: RoundsDraft) => d.holders[0]?.key ?? "";
 /** L18: a grant's kind, as information. Blank for not given. */
 const GRANT_KINDS = [
   { value: "", label: "Not given" },
@@ -370,13 +387,13 @@ const GIVEN_BY = [
   { value: "price", label: "Its price per share" },
 ];
 
-const PARTICIPATION: { value: Participation; label: string }[] = [
+export const PARTICIPATION: { value: Participation; label: string }[] = [
   { value: "non_participating", label: "Non-participating: its preference or converting, whichever pays more" },
   { value: "participating", label: "Participating: its preference, then a share as common too" },
   { value: "participating_capped", label: "Participating up to a cap, then converting if that pays more" },
 ];
 
-const ANTI_DILUTION = [
+export const ANTI_DILUTION = [
   { value: "none", label: "None" },
   { value: "broad_based", label: "Broad-based weighted average" },
   { value: "narrow_based", label: "Narrow-based weighted average" },
@@ -396,7 +413,7 @@ export function seniorityFor(choice: "alongside" | "senior", series: string, bef
   return choice === "senior" ? [[series], ...before] : [[series, ...before[0]!], ...before.slice(1)];
 }
 
-function seniorityChoice(json: Json, series: string, before: string[][], conversions: string[]): "alongside" | "senior" | "written" {
+export function seniorityChoice(json: Json, series: string, before: string[][], conversions: string[]): "alongside" | "senior" | "written" {
   const written = ((json.seniority as string[][] | undefined) ?? []).map((t) => t.filter((id) => !conversions.includes(id))).filter((t) => t.length > 0);
   const same = (a: string[][]) => JSON.stringify(a) === JSON.stringify(written);
   if (same(seniorityFor("alongside", series, before))) return "alongside";
@@ -552,7 +569,7 @@ const ON_CONVERSION = [
  * they accrue from the round's date, on this series and on the series its
  * SAFEs and notes convert into, each on its own issue price.
  */
-function RoundDividend({ f, series }: { f: Fields; series: Json }) {
+export function RoundDividend({ f, series }: { f: Fields; series: Json }) {
   const on = series.cumulative_dividend != null;
   return (
     <>

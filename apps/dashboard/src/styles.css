@@ -356,6 +356,7 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .worth-checking__list ul { margin: 4px 0 0; padding-left: 20px; }
 .worth-checking__event { font-weight: 600; }
 .worth-checking__rounding { margin-left: 8px; }
+.event-form .recorded__intro, .event-form .recorded__note { max-width: 64ch; margin: 8px 0 0; }
 .worth-checking__subhead { margin: 16px 0 4px; font-size: 0.9375rem; }
 .worth-checking .field__hint, .papers > .field__hint, .record-card .event-form > .field__hint, .record-card__question .field__hint { max-width: 64ch; }
 .worth-checking__papers { margin: 8px 0 0; padding-left: 0; list-style: none; display: grid; gap: 8px; }

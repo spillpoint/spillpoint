@@ -127,11 +127,12 @@ describe("a change to the rounds", () => {
     expect(within(card(/Seed Preferred/)).getByRole("alert").textContent).toBe(`This event has a problem, so the payouts can't update: ${message}`);
 
     openTab("Payouts");
-    expect(screen.getByText(/Your last change to the rounds has a problem, so these payouts are from before it\./)).toBeTruthy();
+    // From the 11j2b2 review: it names the part the change was in.
+    expect(screen.getByText(/Your last change to the record, on the Ledger, has a problem, so these payouts are from before it\./)).toBeTruthy();
     expect(headline()).toBe("At $100M you get $9.75M");
     click("Save");
     expect(downloads).toEqual([]);
-    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain(`Not saved: the rounds have a problem to fix first. ${message}`);
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain(`Not saved: the record has a problem to fix first. ${message}`);
 
     // Back to the record's event, on the Ledger (11j1b), which shows its events afresh.
     click("Fix it");

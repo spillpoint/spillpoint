@@ -27,6 +27,7 @@ it("exports exactly the public API", () => {
     "readOcx",
     "solve",
     "toCents",
+    "workOutRecordedRound",
   ]);
 });
 

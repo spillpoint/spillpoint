@@ -146,6 +146,20 @@ export function eventFieldName(holders: readonly { key: string; name: string }[]
     const key = path.replace(/^series\./, "");
     return /^[a-z_]+$/.test(key) && FIELD[key] ? `${possessive(series)} ${FIELD[key]}` : null;
   }
+  // L13, L12 (11j2c1): a round as recorded, named by its series, and a later closing; each purchase by its investor.
+  if (ev.type === "recorded_round" || ev.type === "later_closing") {
+    const series = ev.type === "recorded_round" ? (named((ev.series as Json | undefined)?.name) ?? "the new series") : "the later closing";
+    if (path === "series.name") return "the new series' name";
+    if ((m = /^purchases\[(\d+)\]\.(amount|shares)$/.exec(path))) {
+      const h = holder(rows(ev.purchases)[Number(m[1])]?.holder);
+      return h ? `${possessive(h)} ${m[2] === "amount" ? "amount" : "shares issued"} in ${series}` : `purchase ${Number(m[1]) + 1}'s ${m[2] === "amount" ? "amount" : "shares issued"}`;
+    }
+    if ((m = /^conversions\[(\d+)\]\.shares$/.exec(path))) return `conversion ${Number(m[1]) + 1}'s shares issued`;
+    if ((m = /^conversions\[(\d+)\]\.series\.original_issue_price$/.exec(path))) return `conversion ${Number(m[1]) + 1}'s series' issue price`;
+    if (path === "plan_shares_reserved") return "the plan's new total";
+    const key = path.replace(/^series\./, "");
+    return /^[a-z_]+$/.test(key) && FIELD[key] ? `${possessive(series)} ${FIELD[key]}` : null;
+  }
   if ((m = /^(issues|grants|warrants|safes|notes)\[(\d+)\]\.(\w+)$/.exec(path))) {
     const h = holder(rows(ev[m[1]!])[Number(m[2])]?.holder);
     if (!h) return null;

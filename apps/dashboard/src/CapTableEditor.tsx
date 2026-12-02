@@ -83,7 +83,7 @@ export function CapTableEditor({ name, onName, table, status, record, onField, c
           ) : (
             <p>
               <strong>The record is the company's {record!.events === 1 ? "1 event" : `${record!.events} events`}, below, with the cap table after the last beside them.</strong>{" "}
-              A round is tried in Modeling, never added here.
+              A round that has closed is recorded here, from its closing papers. One you're weighing is tried in Modeling.
             </p>
           )}
           {record && (

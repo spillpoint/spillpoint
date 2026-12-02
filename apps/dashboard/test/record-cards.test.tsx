@@ -227,22 +227,32 @@ describe("the checks that read the company (L1, L16)", () => {
 });
 
 describe("the equity plan's question (L4)", () => {
-  it("is asked, never preset: the engine's words until it's answered", async () => {
+  it("is asked, never preset: nothing is written until something's entered, then the engine's words until it's answered", async () => {
     render(<App />);
     openTab("Ledger");
+    // From the 11j2b2 review: opened and closed with nothing typed, nothing is written, and the payouts and Save carry on.
     fireEvent.click(within(region("Equity plan")).getByRole("button", { name: "Enter it" }));
     const yes = within(region("Equity plan")).getByLabelText("Yes, they go back to the plan") as HTMLInputElement;
     const no = within(region("Equity plan")).getByLabelText("No, they're retired") as HTMLInputElement;
     expect([yes.checked, no.checked]).toEqual([false, false]);
+    expect(within(ledger()).queryAllByRole("alert")).toEqual([]);
+    expect(region("Equity plan").querySelector(".field-error")).toBeNull();
+    fireEvent.click(within(region("Equity plan")).getByRole("button", { name: "Done" }));
+    expect("plan" in (await save())).toBe(false);
+    expect(within(region("Equity plan")).getByText(/^Not entered\./)).toBeTruthy();
+
+    // Its name typed, the question's words show until it's answered.
+    fireEvent.click(within(region("Equity plan")).getByRole("button", { name: "Enter it" }));
+    type(within(region("Equity plan")).getByLabelText("Name"), "2021 Stock Plan");
     expect(region("Equity plan").querySelector(".field-error")!.textContent).toBe(
       "Say whether cancelled grants and repurchased plan stock go back to the pool, from the plan document",
     );
-    fireEvent.click(no);
-    // Then its name, which the plan document gives.
-    expect(document.getElementById("plan-name-error")!.textContent).toBe("The plan's name can't be blank.");
-    type(within(region("Equity plan")).getByLabelText("Name"), "2021 Stock Plan");
+    fireEvent.click(within(region("Equity plan")).getByLabelText("No, they're retired"));
     expect(within(ledger()).queryAllByRole("alert")).toEqual([]);
     expect((await save()).plan).toEqual({ id: "plan", name: "2021 Stock Plan", returns_to_pool: false });
+    // Its name cleared and its answer kept, it's still a plan, and the engine names what's blank.
+    type(within(region("Equity plan")).getByLabelText("Name"), "");
+    expect(document.getElementById("plan-name-error")!.textContent).toBe("The plan's name can't be blank.");
   });
 });
 
