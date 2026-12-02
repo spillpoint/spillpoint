@@ -16,7 +16,7 @@ import { HolderKind } from "./RecordCards.tsx";
 import type { OpenBefore } from "./LedgerForms.tsx";
 import { blankMessage, eventFieldName } from "./blankNames.ts";
 import { CheckField, Field, SelectField } from "./fields.tsx";
-import { amountHint } from "./format.ts";
+import { amountHint, dateText, dollars, dollarsAndCents, parseDollars, sharePrice } from "./format.ts";
 import { LEDGER_FORMS, addHolder, antiDilutionBefore, eventFieldId, eventsNaming, getIn, holderFieldId, outstandingBefore, setEvent, setIn } from "./roundsDraft.ts";
 import type { EventDraft, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 
@@ -200,6 +200,26 @@ function newId(draft: RoundsDraft, base: string): string {
 
 export type Fields = ReturnType<typeof fieldsFor>;
 
+const MONEY = new Set(["amount", "purchase_amount", "post_money_cap", "pre_money_cap", "valuation_cap", "principal", "pre_money"]);
+const PRICES = new Set(["price_per_share", "strike", "original_issue_price"]);
+const PERCENTS = new Set(["discount", "interest_rate", "percent", "pool_target_unissued_percent_post"]);
+
+/** A trial's number as the page writes it, beside the blank one (11j2c2): "$20,000,000", "$1.50", "20%", "Jun 30, 2026". */
+export function trialText(path: string, v: unknown): string | null {
+  if (v == null || v === "") return null;
+  const key = path.replace(/^.*\./, "");
+  const raw = String(v);
+  if (key === "date" || key === "issue_date") return dateText(raw);
+  const n = parseDollars(raw);
+  if (n == null) return raw;
+  if (MONEY.has(key)) return n.isInteger() ? dollars(n) : dollarsAndCents(n);
+  if (PRICES.has(key)) return sharePrice(n);
+  if (PERCENTS.has(key)) return `${raw.replace(/%$/, "")}%`;
+  if (key === "shares") return dollars(n).slice(1);
+  if (key === "repayment_multiple") return `${raw}×`;
+  return raw;
+}
+
 /** The field makers for one event: each reads and writes its value by path, and shows the engine's message when it names the field. */
 function fieldsFor(event: EventDraft, draft: RoundsDraft, onDraft: (d: RoundsDraft) => void, problem: RoundsProblem | null) {
   const json = event.json;
@@ -238,6 +258,9 @@ function fieldsFor(event: EventDraft, draft: RoundsDraft, onDraft: (d: RoundsDra
     value,
     text(path: string, label: string, opts: { numeric?: boolean; hint?: React.ReactNode; type?: "text" | "date"; money?: boolean } = {}) {
       const v = value(path);
+      const hint = opts.hint ?? (opts.money ? amountHint(v) : undefined);
+      // 11j2c2 (P10): recorded from a trial, the trial's number beside the blank one, never in it.
+      const tried = event.trial ? trialText(path, getIn(event.trial, path)) : null;
       return (
         <Field
           id={id(path)}
@@ -247,7 +270,16 @@ function fieldsFor(event: EventDraft, draft: RoundsDraft, onDraft: (d: RoundsDra
           type={opts.type}
           onChange={(t) => set(path, t)}
           error={errorFor(path)}
-          hint={opts.hint ?? (opts.money ? amountHint(v) : undefined)}
+          hint={
+            tried ? (
+              <>
+                {hint ? <>{hint}{typeof hint === "string" && /[.!?]$/.test(hint) ? " " : ". "}</> : null}
+                In Modeling: {tried}
+              </>
+            ) : (
+              hint
+            )
+          }
         />
       );
     },

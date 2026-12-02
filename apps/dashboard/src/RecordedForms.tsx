@@ -162,7 +162,8 @@ export function RecordedRoundFields(props: {
         </div>
         {f.check("anti_dilution_include_unissued_pool_in_a", "Anti-dilution base includes the unused option pool", false)}
         {f.check("anti_dilution_exempts_conversions", "SAFE and note conversions in this round don't count toward anti-dilution", false)}
-        {f.check("anti_dilution_shares_in_post", "The round's price counts the anti-dilution adjustment shares", false)}
+        {/* The check works the round out as a priced round, whose default this is (R25): on (from 11j2c2). */}
+        {f.check("anti_dilution_shares_in_post", "The round's price counts the anti-dilution adjustment shares", true)}
         {f.select(
           "anti_dilution_cp2_rounding",
           "An adjusted conversion price is rounded",
