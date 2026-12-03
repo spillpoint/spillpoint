@@ -372,6 +372,10 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .setup__event h4 { margin: 0; }
 .setup__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .setup__no-plan { margin: 12px 0 0; }
+.setup__adds { display: flex; flex-wrap: wrap; gap: 8px; }
+.setup__as-of { margin-top: 12px; }
+.setup__as-of h4 { margin: 0 0 8px; }
+.setup__outstanding, .setup__as-of-warnings { margin: 8px 0 0; padding-left: 20px; }
 .ledger__setup { margin: 0 0 12px; }
 .nothing-yet h2 { margin-top: 0; }
 .worth-checking__subhead { margin: 16px 0 4px; font-size: 0.9375rem; }

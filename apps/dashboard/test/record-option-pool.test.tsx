@@ -46,7 +46,7 @@ const recordIn = (f: Json) => ({ holders: f.holders, ...(f.plan ? { plan: f.plan
 function recordOptionPool() {
   openTab("Ledger");
   fireEvent.click(within(card(/^4\. Option pool created$/)).getByRole("button", { name: "Record Option pool created from its papers" }));
-  const pool = card(/^4\. Plan reserve increased$/);
+  const pool = card(/^4\. Plan adopted$/);
   const shares = within(pool).getByLabelText("Shares the plan reserves, in all") as HTMLInputElement;
   expect(shares.value).toBe("");
   expect(hint(shares)).toContain("Worked out from its terms: 1,182,033");
@@ -130,7 +130,7 @@ describe("put back while blank", () => {
     openTab("Ledger");
     const before = await savedText();
     fireEvent.click(within(card(/^4\. Option pool created$/)).getByRole("button", { name: "Record Option pool created from its papers" }));
-    fireEvent.click(within(card(/^4\. Plan reserve increased$/)).getByRole("button", { name: "Put back the option pool worked out from its terms" }));
+    fireEvent.click(within(card(/^4\. Plan adopted$/)).getByRole("button", { name: "Put back the option pool worked out from its terms" }));
     expect(within(ledger()).getByRole("heading", { level: 3, name: /^4\. Option pool created$/ })).toBeTruthy();
     expect(within(ledger()).queryAllByRole("alert")).toEqual([]);
     expect(await savedText()).toBe(before);

@@ -7,19 +7,43 @@
 //
 // Every number is kept as typed (roundsDraft.ts's asTypedAll): a price's places are what the check reads (L14).
 
+import { InputError, LedgerRefusal, workOutRecordedRound } from "spillpoint";
 import type { D, WorkedOutRound } from "spillpoint";
 
 import type { OpenBefore } from "./LedgerForms.tsx";
 import { ANTI_DILUTION, PARTICIPATION, RoundDividend, firstHolder, seniorityChoice, seniorityFor } from "./RoundsEditor.tsx";
 import type { Fields } from "./RoundsEditor.tsx";
-import { dollars, halfUp, sharePrice } from "./format.ts";
-import { eventTitle, setIn } from "./roundsDraft.ts";
+import { dollars, halfUp, sharePrice, withoutCodes } from "./format.ts";
+import { buildRounds, eventTitle, holderNamer, setIn } from "./roundsDraft.ts";
 import type { EventDraft, RoundsDraft } from "./roundsDraft.ts";
 
 type Json = Record<string, unknown>;
 
 /** What spillpoint works out for a recorded round, as last worked out; or why it can't yet; null for no form open. */
 export type Worked = { ok: true; worked: WorkedOutRound } | { ok: false; why: string } | null;
+
+/**
+ * A recorded round's or later closing's working at its stated price, from the record as typed (11j2c1, L25): what its
+ * form shows beside each count, on the Ledger and in the setup's step 6 (11k2). Null for any other event.
+ */
+export function workedFor(rounds: RoundsDraft, event: EventDraft, i: number): Worked {
+  const type = String(event.json.type);
+  if (type !== "recorded_round" && type !== "later_closing") return null;
+  const { company, holders, plan, events } = buildRounds(rounds);
+  const id = String(event.json.id);
+  const round = type === "later_closing" ? String(event.json.round ?? "") : id;
+  const at = rounds.events.findIndex((e) => String(e.json.id) === round && e.json.type === "recorded_round");
+  if (at < 0 || at > i) return { ok: false, why: "spillpoint works each count out once the closing names a round recorded before it." };
+  try {
+    return { ok: true, worked: workOutRecordedRound({ ...(company ? { company } : {}), holders, ...(plan ? { plan } : {}), events }, id, "inputs") };
+  } catch (e) {
+    if (!(e instanceof InputError || e instanceof LedgerRefusal)) throw e;
+    if (e instanceof InputError && /\.price_per_share$/.test(e.path)) return { ok: false, why: "spillpoint works each count out once the round has its price." };
+    const k = /^inputs\.events\[(\d+)\]/.exec(e.path)?.[1];
+    if (e instanceof LedgerRefusal || (k != null && Number(k) < at)) return { ok: false, why: "spillpoint works each count out once the events before the round build." };
+    return { ok: false, why: `spillpoint can't work the round out yet: ${withoutCodes(e.message.replace(/^[^:]*: /, ""))}.` };
+  }
+}
 
 const count = (n: D) => halfUp(n, 0).toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 /** "spillpoint works out 2,500,000": beside a count, never in it. */
@@ -216,7 +240,7 @@ function ConversionFields(props: {
 }) {
   const { f, i, row, open, draft, seriesId, seriesName, own, worked } = props;
   const at = `conversions[${i}]`;
-  const name = (id: string) => draft.holders.find((h) => h.fileId === id)?.name || id;
+  const name = holderNamer(draft);
   // A SAFE or note by its own id, as `{safe}` or `{note}`: "Choose one" until one is (11j2b2).
   const named = (id: unknown) => id != null && String(id) !== "";
   const value = named(row.safe) ? `safe:${String(row.safe)}` : named(row.note) ? `note:${String(row.note)}` : "";

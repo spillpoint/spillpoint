@@ -280,6 +280,18 @@ function normaliseAll(value: unknown, path: string): unknown {
  * The rounds as the engine reads them, and as a save writes them. A starting table's holders keep the ids its own
  * cap table gives them, and the holders added here get ids none of them has.
  */
+/**
+ * A holder's name by the id the record is built with (11k2): the file's, or one made from the name for a holder added on
+ * the page, as `buildRounds` makes it. What a lot's or a SAFE's label says, as the engine names its holder by id.
+ */
+export function holderNamer(d: RoundsDraft): (id: string) => string {
+  const start = d.start ? buildExit(d.start) : null;
+  const startIds = start?.holderIds ?? new Map<string, string>();
+  const ownIds = assignIds(d.holders.filter((h) => !h.fromStart), "holder", new Set(startIds.values()));
+  const byId = new Map(d.holders.map((h) => [startIds.get(h.key) ?? ownIds.get(h.key) ?? h.fileId ?? h.key, h.name]));
+  return (id) => byId.get(id) || id;
+}
+
 export function buildRounds(d: RoundsDraft): Rounds {
   const start = d.start ? buildExit(d.start) : null;
   const startIds = start?.holderIds ?? new Map<string, string>();
@@ -419,7 +431,8 @@ export function addEvent(d: RoundsDraft, type: EventType, before: CapTable | nul
     const classes = new Set([...typed.map((x) => String(x.id)), ...(before?.securities ?? []).map((x) => x.id)]);
     const named = [...typed.map((x) => String(x.name ?? "")), ...(before?.securities ?? []).filter((x) => x.kind === "preferred").map((x) => x.name)];
     const lettered = named.map((n) => /^Series ([A-Z])\b/.exec(n)?.[1]).filter((l): l is string => l != null).map((l) => l.charCodeAt(0) - 65);
-    const rounds = Math.max(d.events.filter((e) => e.json.type === "priced_round").length, ...lettered.map((i) => i + 1));
+    // A round as recorded counts too (11k2), so a second one is Series B, as a second worked-out one is.
+    const rounds = Math.max(d.events.filter((e) => e.json.type === "priced_round" || e.json.type === "recorded_round").length, ...lettered.map((i) => i + 1));
     const letter = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[rounds] ?? String(rounds + 1);
     const series = freshId(new Set([...classes, ...ids]), `series_${letter.toLowerCase()}`);
     const newSeries = { id: series, name: `Series ${letter} Preferred`, kind: "preferred", preference_multiple: "1", participation: "non_participating", cap_multiple: null, anti_dilution: "broad_based" };
@@ -706,6 +719,8 @@ export function draftTitle(json: Json): string {
 
 /** An event's title as the record's events name it (11j2c1): a later closing by its round's series. */
 export function eventTitle(d: RoundsDraft, json: Json): string {
+  // 11k2: the record's first plan's reserve is the plan's adoption (L4), as the Equity plan card and step 3 call it.
+  if (json.type === "plan_increase") return d.events.find((e) => e.json.type === "plan_increase")?.json === json ? "Plan adopted" : draftTitle(json);
   if (json.type !== "later_closing") return draftTitle(json);
   const round = d.events.find((e) => e.json.id === json.round && e.json.type === "recorded_round");
   const name = (round?.json.series as Json | undefined)?.name;
@@ -844,6 +859,11 @@ export function locate(d: RoundsDraft, path: string, message: string): RoundsPro
   if (path === "exit.cap_table_after_event.unconverted_safes" && detail.includes("would own the whole company")) return { message: detail, event: null, fields: [] };
   const m = /^inputs\.events\[(\d+)\]\.?(.*)$/.exec(path);
   const event = m ? d.events[Number(m[1])] : undefined;
+  // L4 (from the 11k1c review): a plan's reserve with no plan yet is asked for the plan on its own form, or in the
+  // setup's step 3, so the page says that, in its words, rather than the engine's.
+  if (event?.json.type === "plan_increase" && /needs the ledger's plan, and none is given/.test(detail)) {
+    return { message: "Enter the plan's name and its question first: a plan's reserve needs the plan.", event: event.key, fields: [recordFieldId("plan", "name")] };
+  }
   if (!m || !event) return { message: withPath(path, text(() => null)), event: null, fields: [], ...(blank ? { blank } : {}) };
   // R32: a round given by its price per share, left blank, reaches the engine as a round with neither, which it names
   // by its pre-money. The founder chose the price, so it's the price that's blank.

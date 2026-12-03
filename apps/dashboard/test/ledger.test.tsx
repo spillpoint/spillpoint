@@ -81,7 +81,7 @@ describe("Quillfern's ledger, opened as a version 8 file", () => {
     openTab("Ledger");
     const tables = buildLedger(quillfernLedger());
     expect(titles()).toHaveLength(18);
-    expect(titles().slice(2, 4)).toEqual(["3. Stock split", "4. Plan reserve increased"]);
+    expect(titles().slice(2, 4)).toEqual(["3. Stock split", "4. Plan adopted"]);
     expect(titles()[6]).toBe("7. Seed Preferred, recorded as issued");
     // What an exercise moved, lot by lot: Employee E's options into common stock.
     expect([...card(/^10\. Exercised/).querySelectorAll(".rounds__lines > li")].map((li) => li.textContent)).toEqual([
