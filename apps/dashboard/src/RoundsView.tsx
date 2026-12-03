@@ -95,9 +95,11 @@ const FORMS = new Set(["start", ...EVENT_TYPES.map((t) => t.type), ...LEDGER_FOR
 const listed = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 /** The classes the charter can authorize, from the record's last table: its common stock and each series (L16). */
-function classesOf(tables: TableAfter[] | null): { id: string; name: string }[] {
+export function classesOf(tables: TableAfter[] | null): { id: string; name: string }[] {
   const last = tables?.at(-1)?.capTable;
-  return (last?.securities ?? []).filter((s) => s.kind === "common" || s.kind === "preferred").map((s) => ({ id: s.id, name: s.name }));
+  const classes = (last?.securities ?? []).filter((s) => s.kind === "common" || s.kind === "preferred").map((s) => ({ id: s.id, name: s.name }));
+  // 11k1: common stock can be authorized before any is issued, as the certificate of incorporation does (L16).
+  return last?.securities.some((s) => s.kind === "common") ? classes : [{ id: "common", name: "Common Stock" }, ...classes];
 }
 
 /** "Add a round" on a cap table with no rounds, which the Payouts tab's line about its SAFEs and notes goes to. */

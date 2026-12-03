@@ -12,6 +12,12 @@
 export const EXPORT_LINE = "Opens Carta's OCX report (an Excel file) or an OCF export. The file is read in this browser and never uploaded.";
 
 /**
+ * The line beside "Start from your company's papers" (11k1): what the guided setup goes through, in the order a company
+ * signs them, and that what's entered stays in the browser too.
+ */
+export const PAPERS_LINE = "Goes through your company's papers a step at a time, from the certificate of incorporation on. Nothing you enter leaves this browser.";
+
+/**
  * Beside "Copy a summary to share" when an import is refused: that the summary is safe to post (O15's rule: counts and
  * codes, never a name, an amount or a date), and where to post it. `link` is the link to a new issue on GitHub.
  */

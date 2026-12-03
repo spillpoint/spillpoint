@@ -35,6 +35,8 @@ export interface Rounds {
   plan?: Json;
   /** The papers each event comes from, as the founder marked them, by event id (11j2b2, P8): the page's, never the engine's. */
   documents?: Record<string, Paper[]>;
+  /** The company's own papers, its certificate of incorporation, as the founder marked them (11k1): beside `documents`. */
+  companyDocuments?: Paper[];
 }
 
 /** The events `buildCapTables` reads: a company's rounds, as every file before the ledger kept them (C14, R31). */
@@ -73,6 +75,25 @@ export function recordTables(record: Rounds): RecordTables {
     }
     return { tables, ledger: false, refusal: e };
   }
+}
+
+/**
+ * 11k1: whether the record's last table holds any stock, common or preferred. Until it does, an empty record (a company
+ * and no events yet) or one with only its plan, say, has nothing to pay out, and the page doesn't ask the engine to.
+ */
+export function hasStock(tables: TableAfter[]): boolean {
+  const last = tables.at(-1)?.capTable;
+  if (!last) return false;
+  const stock = new Set(last.securities.filter((x) => x.kind === "common" || x.kind === "preferred").map((x) => x.id));
+  return last.positions.some((p) => stock.has(p.security) && p.shares.gt(0));
+}
+
+/**
+ * Whether the record issues any stock (11k1). The engine reads it even with no events, so its company record and plan
+ * are checked; its refusal, if it has one, is thrown, as `recordTables` throws it.
+ */
+export function stockIssuedIn(record: Rounds): boolean {
+  return hasStock(recordTables(record).tables);
 }
 
 export type FromRecord = { ok: true; tables: RecordTables; draft: Draft } | { ok: false; message: string; error: Error };

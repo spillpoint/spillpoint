@@ -25,12 +25,15 @@ interface Props {
   onPapers?: (id: string) => void;
   /** When the record has no company record: going to the Company card, to enter it (11j2b2). */
   onCompany?: (() => void) | null;
+  /** 11k1: the company's own papers not marked as had, its certificate of incorporation, and the way to them. */
+  companyPapers?: string[];
+  onCompanyPapers?: () => void;
 }
 
 /** The engine's words for an event's warning, without its assumption codes, as the page gives the engine's words. */
 export const warningText = (text: string) => withoutCodes(text);
 
-export function WorthChecking({ built, events, onEvent, papers = [], onPapers, onCompany = null }: Props) {
+export function WorthChecking({ built, events, onEvent, papers = [], onPapers, onCompany = null, companyPapers = [], onCompanyPapers }: Props) {
   const name = (id: string) => {
     const at = events.findIndex((e) => e.id === id);
     return at < 0 ? id : `event ${at + 1}, ${events[at]!.title}`;
@@ -60,7 +63,7 @@ export function WorthChecking({ built, events, onEvent, papers = [], onPapers, o
           )}
         </p>
       )}
-      {!refused && count === 0 && papers.length === 0 && <p>Nothing to check.</p>}
+      {!refused && count === 0 && papers.length === 0 && companyPapers.length === 0 && <p>Nothing to check.</p>}
       {byEvent.length > 0 && (
         <ul className="worth-checking__list">
           {byEvent.map((t) => (
@@ -80,7 +83,7 @@ export function WorthChecking({ built, events, onEvent, papers = [], onPapers, o
           ))}
         </ul>
       )}
-      {papers.length > 0 && (
+      {(papers.length > 0 || companyPapers.length > 0) && (
         <>
           {/* Not a heading: the Ledger's third-level headings are its events. */}
           <p className="worth-checking__subhead">
@@ -88,6 +91,14 @@ export function WorthChecking({ built, events, onEvent, papers = [], onPapers, o
           </p>
           <p className="field__hint">Each event lists the papers an event like it usually comes from. These aren't marked as had yet.</p>
           <ul className="worth-checking__papers">
+            {companyPapers.length > 0 && (
+              <li>
+                <button type="button" className="link-button worth-checking__event" onClick={onCompanyPapers}>
+                  The company
+                </button>
+                : {companyPapers.join(", ")}
+              </li>
+            )}
             {papers.map((e) => (
               <li key={e.id}>
                 <button type="button" className="link-button worth-checking__event" onClick={() => (onPapers ?? onEvent)(e.id)}>

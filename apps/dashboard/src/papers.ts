@@ -107,6 +107,40 @@ export function documentsOf(events: EventDraft[]): Record<string, Paper[]> | und
   return marked.length === 0 ? undefined : Object.fromEntries(marked.map((e) => [String(e.json.id), e.papers!]));
 }
 
+/** The company's own papers (11k1): its certificate of incorporation, marked on the Company card and in the setup's step 1. */
+export const COMPANY_PAPERS = ["Certificate of incorporation"];
+
+/** The company's papers as the card lists them: the usual ones, then any the file names that the list doesn't. */
+export function companyPapersFor(marked: Paper[] | undefined): { paper: string; marked: Paper | undefined }[] {
+  const list = marked ?? [];
+  return [...COMPANY_PAPERS, ...list.map((p) => p.paper).filter((p) => !COMPANY_PAPERS.includes(p))].map((paper) => ({ paper, marked: list.find((p) => p.paper === paper) }));
+}
+
+/** One of a list of papers marked, the company's or an event's: whether it's had, or its note. A blank note is no note. */
+export function markIn(list: Paper[] | undefined, paper: string, change: { have?: boolean; note?: string }): Paper[] {
+  return markPaper({ key: "", json: {}, ...(list ? { papers: list } : {}) }, paper, change);
+}
+
+/**
+ * One list of papers in a file, an event's or the company's (11k1), checked: each its name, whether it's had, and a
+ * note if any; or why it can't be read, `what` naming the list.
+ */
+export function readPaperList(list: unknown, what: string): Paper[] | string {
+  const shape = `${what} need to be a list, each paper with its name, "paper", whether it's had, "have" (true or false), and a note, "note", if any.`;
+  if (!Array.isArray(list)) return shape;
+  const seen = new Set<string>();
+  for (const p of list as unknown[]) {
+    if (typeof p !== "object" || p === null || Array.isArray(p)) return shape;
+    const entry = p as Json;
+    if (Object.keys(entry).some((k) => !["paper", "have", "note"].includes(k))) return shape;
+    if (typeof entry.paper !== "string" || entry.paper.trim() === "" || typeof entry.have !== "boolean") return shape;
+    if ("note" in entry && typeof entry.note !== "string") return shape;
+    if (seen.has(entry.paper)) return `${what} list ${entry.paper} twice.`;
+    seen.add(entry.paper);
+  }
+  return list as Paper[];
+}
+
 /**
  * A file's `documents`, checked (C13): an object keyed by the record's event ids, each a list of papers, each its name,
  * whether it's had, and a note if any; or why it can't be read.
@@ -116,18 +150,8 @@ export function readDocuments(value: unknown, eventIds: string[]): Record<string
   const out: Record<string, Paper[]> = {};
   for (const [id, list] of Object.entries(value as Json)) {
     if (!eventIds.includes(id)) return `Its papers name event ${id}, which isn't one of the record's events.`;
-    const shape = `Its papers for event ${id} need to be a list, each paper with its name, "paper", whether it's had, "have" (true or false), and a note, "note", if any.`;
-    if (!Array.isArray(list)) return shape;
-    const seen = new Set<string>();
-    for (const p of list as unknown[]) {
-      if (typeof p !== "object" || p === null || Array.isArray(p)) return shape;
-      const entry = p as Json;
-      if (Object.keys(entry).some((k) => !["paper", "have", "note"].includes(k))) return shape;
-      if (typeof entry.paper !== "string" || entry.paper.trim() === "" || typeof entry.have !== "boolean") return shape;
-      if ("note" in entry && typeof entry.note !== "string") return shape;
-      if (seen.has(entry.paper)) return `Its papers for event ${id} list ${entry.paper} twice.`;
-      seen.add(entry.paper);
-    }
+    const read = readPaperList(list, `Its papers for event ${id}`);
+    if (typeof read === "string") return read;
     out[id] = list as Paper[];
   }
   return out;

@@ -80,6 +80,8 @@ export interface RoundsDraft {
   /** A ledger's company record and plan (11j2a), kept as loaded, and as the Company and Equity plan cards change them (11j2b2). */
   company?: Json;
   plan?: Json;
+  /** The company's own papers, its certificate of incorporation, as the founder marked them (11k1). */
+  companyPapers?: Paper[];
 }
 
 /** The events the page has forms for: a company's rounds (C14, R31). A ledger's own are kept as loaded (11j2a). */
@@ -161,7 +163,11 @@ export function draftFromRounds(rounds: Rounds): RoundsDraft {
     const { cap_table: _table, ...json } = ev;
     return { key: key(), json, ...papers(ev) };
   });
-  return { holders, events, after: rounds.after, nextKey: n + 1, start, ...(rounds.company ? { company: rounds.company } : {}), ...(rounds.plan ? { plan: rounds.plan } : {}) };
+  return {
+    holders, events, after: rounds.after, nextKey: n + 1, start,
+    ...(rounds.company ? { company: rounds.company } : {}), ...(rounds.plan ? { plan: rounds.plan } : {}),
+    ...(rounds.companyDocuments ? { companyPapers: rounds.companyDocuments } : {}),
+  };
 }
 
 /** The rounds with their starting table as typed: its holders lead the ones the events can name, as it names them. */
@@ -303,7 +309,13 @@ export function buildRounds(d: RoundsDraft): Rounds {
   });
   const documents = documentsOf(d.events);
   // The company record as typed on its card, its numbers without "$" and commas, as a ledger event's are (11j2b2).
-  return { ...(d.company ? { company: asTypedAll(d.company) as Json } : {}), holders, ...(d.plan ? { plan: d.plan } : {}), events, ...(documents ? { documents } : {}), after: d.after };
+  return {
+    ...(d.company ? { company: asTypedAll(d.company) as Json } : {}), holders, ...(d.plan ? { plan: d.plan } : {}), events,
+    ...(documents ? { documents } : {}),
+    // The company's own papers (11k1), only when any is marked.
+    ...(d.companyPapers && d.companyPapers.length > 0 ? { companyDocuments: d.companyPapers } : {}),
+    after: d.after,
+  };
 }
 
 // ---------- edits ----------
@@ -488,6 +500,25 @@ export function appendEvent(d: RoundsDraft, event: Omit<EventDraft, "key">, hold
   const key = `r${d.nextKey + holders.length}`;
   const next = { ...d, holders: [...d.holders, ...holders], events: [...d.events, { ...event, key }], nextKey: d.nextKey + holders.length + 1 };
   return { draft: keepingAfter(d, next), key };
+}
+
+/**
+ * L2 (11k1): an event entered in the setup goes where its date puts it, after every event dated on or before it, a
+ * starting table always first. One with no date stays where it is. Modeling's start follows the last event, as it does.
+ */
+export function placeByDate(d: RoundsDraft, key: string): RoundsDraft {
+  const at = d.events.findIndex((e) => e.key === key);
+  const event = d.events[at];
+  const date = event?.json.date;
+  if (!event || typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return d;
+  const others = d.events.filter((e) => e.key !== key);
+  let to = 0;
+  others.forEach((e, i) => {
+    const on = e.json.date;
+    if (e.json.type === "start" || (typeof on === "string" && on !== "" && on <= date)) to = i + 1;
+  });
+  if (to === at) return d;
+  return keepingAfter(d, { ...d, events: [...others.slice(0, to), event, ...others.slice(to)] });
 }
 
 /** A starting table stays first, and stays: dropping it is "Edit the cap table directly", which drops every event. */

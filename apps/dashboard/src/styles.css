@@ -41,10 +41,11 @@ body { margin: 0; }
    table. Each is a way in of its own; neither is a step before the other. */
 .start {
   flex: 1 1 32rem; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas: "export export" "or example"; align-items: center; gap: 10px;
+  grid-template-areas: "export export" "papers papers" "or example"; align-items: center; gap: 10px;
 }
 .start__export { grid-area: export; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .start__line { flex: 1 1 18rem; max-width: 40rem; margin: 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.4; text-wrap: balance; }
+.start__papers { grid-area: papers; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .start__or { grid-area: or; color: var(--muted); font-style: italic; }
 .start .masthead__example { grid-area: example; min-width: 0; }
 .masthead__files { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -296,8 +297,8 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
   .masthead__tagline { order: 2; flex-basis: 100%; }
   /* The two ways to start, one under the other at full width (10l): the export's button and its line, "or" between
      two rules, then the example picker, which takes the full width rather than running off the screen. */
-  .start { flex-basis: 100%; grid-template-columns: minmax(0, 1fr); grid-template-areas: "export" "or" "example"; gap: 8px; }
-  .start__export { flex-direction: column; align-items: stretch; }
+  .start { flex-basis: 100%; grid-template-columns: minmax(0, 1fr); grid-template-areas: "export" "papers" "or" "example"; gap: 8px; }
+  .start__export, .start__papers { flex-direction: column; align-items: stretch; }
   .start__line { flex: none; max-width: none; text-wrap: pretty; }
   .start__or { display: flex; align-items: center; gap: 12px; }
   .start__or::before, .start__or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
@@ -359,6 +360,20 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .event-form .recorded__intro, .event-form .recorded__note { max-width: 64ch; margin: 8px 0 0; }
 .rounds__record-it { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-top: 12px; }
 .rounds__trial-note { margin: 12px 0 0; max-width: 64ch; }
+/* 11k1: the guided setup, its steps listed, the one open below them. */
+.setup__steps { margin: 12px 0 0; padding-left: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.setup__item { display: flex; align-items: baseline; gap: 6px; }
+.setup__item .link-button[aria-current="step"] { font-weight: 700; text-decoration: none; }
+.setup__step { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.setup__papers { margin: 4px 0 0; color: var(--muted); }
+.setup__hint { max-width: 64ch; margin: 8px 0 0; }
+.setup__events { display: grid; gap: 12px; margin-top: 12px; }
+.setup__event { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; min-width: 0; }
+.setup__event h4 { margin: 0; }
+.setup__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.setup__no-plan { margin: 12px 0 0; }
+.ledger__setup { margin: 0 0 12px; }
+.nothing-yet h2 { margin-top: 0; }
 .worth-checking__subhead { margin: 16px 0 4px; font-size: 0.9375rem; }
 .worth-checking .field__hint, .papers > .field__hint, .record-card .event-form > .field__hint, .record-card__question .field__hint { max-width: 64ch; }
 .worth-checking__papers { margin: 8px 0 0; padding-left: 0; list-style: none; display: grid; gap: 8px; }

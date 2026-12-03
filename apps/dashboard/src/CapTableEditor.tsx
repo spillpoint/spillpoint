@@ -80,13 +80,19 @@ export function CapTableEditor({ name, onName, table, status, record, onField, c
         <div className="notice editor__built" role="note">
           {table?.start ? (
             <p>{startNotice(table.start)}</p>
+          ) : record!.events === 0 ? (
+            // 11k1: a company started from its papers, with nothing entered yet.
+            <p>
+              <strong>The record has no events yet.</strong> Enter them from the company's papers, with the guided setup or "Add an event", each placed by
+              its date.
+            </p>
           ) : (
             <p>
               <strong>The record is the company's {record!.events === 1 ? "1 event" : `${record!.events} events`}, below, with the cap table after the last beside them.</strong>{" "}
               A round that has closed is recorded here, from its closing papers. One you're weighing is tried in Modeling.
             </p>
           )}
-          {record && (
+          {record && record.events > 0 && (
             <button type="button" className="file-button" onClick={record.onEditDirectly}>
               Edit the cap table directly
             </button>

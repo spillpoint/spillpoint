@@ -488,7 +488,7 @@ Each is one branch and one PR, a review note, then a stop. **The SAFE view comes
     - **within-rounding differences are listed with the others,** each with both numbers, not collapsed or hidden (Jordan, 11g)
   - the papers each event comes from (answer 3)
   - the privacy test covers the new fields: nothing leaves the page, nothing goes in a URL
-- **11k, guided setup:** "Start from your company's papers", its eight steps and their checks. An acceptance test enters Quillfern's papers step by step and gets `ledger-01`'s tables and warnings.
+- **11k, guided setup:** "Start from your company's papers", its eight steps and their checks. It splits in two (Jordan, 11k): **11k1,** the empty record (a company and no events, saved and opened, nothing to pay out until stock is issued), the certificate of incorporation's mark in a field of its own, the button, and the setup's frame with steps 1 to 3; **11k2,** steps 4 to 8, the review from `ledgerAsOf`, and the acceptance test. An acceptance test enters Quillfern's papers step by step and gets `ledger-01`'s tables and warnings.
 - **11l, the cap table as of a date and each holder's history,** in the Cap table part, with their CSVs, "Model from this date" on the Table (answer 2), and each holder's payout saying it's Modeling's (answer 7). "Add it to the ledger" was dropped in 11c2. Since 11j, a round is modeled in Modeling and recorded on the Ledger. Tests:
   - Quillfern on each date its derivation lists
   - Founder A's history through the split and the transfer

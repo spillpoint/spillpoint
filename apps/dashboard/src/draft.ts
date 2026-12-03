@@ -452,6 +452,14 @@ export function draftFromExit(exit: unknown): Draft {
 }
 
 /** Starting from scratch: one founder with all the common stock, and a range to explore. */
+/**
+ * 11k1: the payouts' cap table while the record has no stock yet: nothing in it, the sale's terms and range kept as
+ * typed, so they're there once stock is issued.
+ */
+export function withoutStock(d: Draft): Draft {
+  return { ...d, holders: [], securities: [], shares: {}, pool: "", safes: [], notes: [], group: { members: [], threshold: "50", rule: "more_than" }, order: [] };
+}
+
 export function scratchDraft(): Draft {
   return {
     holders: [{ key: "k1", fileId: null, name: "Founder" }],
