@@ -38,11 +38,11 @@ import { EventForm, RoundsHolders } from "./RoundsEditor.tsx";
 import { halfUp, percent, withoutCodes } from "./format.ts";
 import { dateText } from "./rounds.ts";
 import type { EventView } from "./rounds.ts";
-import { EVENT_TYPES, LEDGER_EVENT_TYPES, LEDGER_FORMS, addEvent, buildRounds, draftTitle, eventFieldId, eventTitle, moveEvent, outstandingAtSale, removeEvent } from "./roundsDraft.ts";
+import { EVENT_TYPES, LEDGER_EVENT_TYPES, LEDGER_FORMS, addEvent, buildRounds, draftTitle, eventFieldId, eventTitle, moveEvent, outstandingAtSale, recordFieldId, removeEvent } from "./roundsDraft.ts";
 import type { Worked } from "./RecordedForms.tsx";
 import { putBack, recordInPlace, stillBlank } from "./recordTrial.ts";
 import { openBefore } from "./LedgerForms.tsx";
-import { CompanyCard, EventPapers, PlanCard } from "./RecordCards.tsx";
+import { CompanyCard, EventPapers, PlanCard, PlanFields } from "./RecordCards.tsx";
 import { firstPlanAt } from "./papers.ts";
 import type { LedgerTable } from "spillpoint";
 import type { EventDraft, EventType, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
@@ -91,6 +91,16 @@ interface Props {
 
 /** The events the page has forms for; a ledger's own are shown, moved and removed, and edited from their papers in 11j2b. */
 const FORMS = new Set(["start", ...EVENT_TYPES.map((t) => t.type), ...LEDGER_FORMS]);
+
+/** L4: the record's plan has its name and its question's answer. */
+const planComplete = (d: RoundsDraft) => d.plan != null && String(d.plan.name ?? "") !== "" && typeof d.plan.returns_to_pool === "boolean";
+
+/** The open plan's reserve asking for the plan (11k1c), by its number, so the Equity plan card doesn't ask too. */
+function planAskedOn(d: RoundsDraft, editing: ReadonlySet<string>): number | null {
+  if (planComplete(d)) return null;
+  const at = d.events.findIndex((e) => e.json.type === "plan_increase" && editing.has(e.key));
+  return at < 0 ? null : at + 1;
+}
 
 /** "a SAFE and Series C Preferred": names in a sentence. */
 const listed = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
@@ -375,6 +385,14 @@ export function RoundsView(props: Props) {
               )}
               {open && (
                 <div id={formId}>
+                  {/* L4 (11k1c): a plan's reserve needs the plan: its name and its question first, as the Equity plan card asks them. */}
+                  {part === "record" && event.json.type === "plan_increase" && !planComplete(rounds) && (
+                    <div className="event-form rounds__plan-first">
+                      <h4>The plan, first</h4>
+                      <p className="field__hint recorded__intro">A plan's reserve needs the plan: its name, and whether cancelled grants and repurchased plan stock go back to it, from the plan document.</p>
+                      <PlanFields draft={rounds} onDraft={onRounds} problem={problem} />
+                    </div>
+                  )}
                   {FORMS.has(String(event.json.type)) ? (
                     <EventForm
                       event={event}
@@ -436,6 +454,31 @@ export function RoundsView(props: Props) {
                 </div>
               )}
               {/* 11k1b (P12): a round worked out from its terms, already in the record, recorded from its papers in place. */}
+              {/* 11k1c (P13): an option pool worked out from a percentage, recorded from its papers as the plan's adoption. */}
+              {part === "record" && event.json.type === "create_pool" && (
+                <div className="rounds__record-it">
+                  <button
+                    type="button"
+                    className="file-button"
+                    aria-label={`Record ${title} from its papers`}
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          `Record ${title} from its papers? From its papers, it's the plan's adoption: the shares the plan reserves, where it is, with its id and date, so the events after it still name it. Its shares reserved are blank, with the worked-out number beside them.`,
+                        )
+                      )
+                        return;
+                      onRounds(recordInPlace(rounds, event.key, tables));
+                      onEditing((open) => new Set([...open, event.key]));
+                      // L4: a plan's reserve needs the plan, its name and question first, when there isn't one yet.
+                      setTimeout(() => document.getElementById(planComplete(rounds) ? eventFieldId(event.key, "shares_reserved") : recordFieldId("plan", "name"))?.focus(), 0);
+                    }}
+                  >
+                    Record it from its papers
+                  </button>
+                  <span className="field__hint">From the plan and the consents that adopted it. Its shares reserved are then entered from them.</span>
+                </div>
+              )}
               {part === "record" && event.json.type === "priced_round" && event.json.pay_to_play == null && (
                 <div className="rounds__record-it">
                   <button
@@ -469,9 +512,9 @@ export function RoundsView(props: Props) {
                       setTimeout(() => document.getElementById(`round-${event.key}`)?.focus(), 0);
                     }}
                   >
-                    Put back the round worked out from its terms
+                    {event.workedOut.type === "create_pool" ? "Put back the option pool worked out from its terms" : "Put back the round worked out from its terms"}
                   </button>
-                  <span className="field__hint">While its numbers are still blank: it's the round as it was.</span>
+                  <span className="field__hint">While its numbers are still blank: it's {event.workedOut.type === "create_pool" ? "the option pool" : "the round"} as it was.</span>
                 </div>
               )}
               {id === rounds.after && <p className="tag rounds__used">{part === "record" ? "Modeling starts after this event." : "The payouts use the cap table after this event."}</p>}
@@ -527,7 +570,7 @@ export function RoundsView(props: Props) {
       {part === "record" && (
         <>
           <CompanyCard draft={rounds} onDraft={onRounds} problem={problem} classes={classesOf(tables)} />
-          <PlanCard draft={rounds} onDraft={onRounds} problem={problem} />
+          <PlanCard draft={rounds} onDraft={onRounds} problem={problem} elsewhere={planAskedOn(rounds, editing)} />
         </>
       )}
     </div>

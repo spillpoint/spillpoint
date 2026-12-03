@@ -13,7 +13,7 @@ import type { OpenBefore } from "./LedgerForms.tsx";
 import { ANTI_DILUTION, PARTICIPATION, RoundDividend, firstHolder, seniorityChoice, seniorityFor } from "./RoundsEditor.tsx";
 import type { Fields } from "./RoundsEditor.tsx";
 import { dollars, halfUp, sharePrice } from "./format.ts";
-import { setIn } from "./roundsDraft.ts";
+import { eventTitle, setIn } from "./roundsDraft.ts";
 import type { EventDraft, RoundsDraft } from "./roundsDraft.ts";
 
 type Json = Record<string, unknown>;
@@ -64,6 +64,14 @@ export function RecordedRoundFields(props: {
     ...(choice === "written" ? [{ value: "written", label: `As written: ${describe((json.seniority as string[][] | undefined) ?? [])}` }] : []),
   ];
   const target = json.pool_target_unissued_percent_post;
+  // The record's option pool still worked out from a percentage, if it has one (R2): it, not the plan, sets the pool.
+  const at = draft.events.findIndex((e) => e.json.type === "create_pool");
+  const pool = at < 0 ? null : { key: draft.events[at]!.key, n: at + 1, json: draft.events[at]!.json };
+  const toCard = (key: string) => {
+    const el = document.getElementById(`round-${key}`);
+    el?.scrollIntoView?.({ block: "center" });
+    el?.focus();
+  };
   return (
     <>
       <p className="field__hint recorded__intro">
@@ -122,17 +130,32 @@ export function RecordedRoundFields(props: {
           onChange: (v) => v !== "written" && f.set("seniority", seniorityFor(v as "alongside" | "senior", seriesId, before.seniority)),
         })}
 
-      {(draft.plan != null || json.plan_shares_reserved != null) && (
+      {/* 11k1c (P13): an option pool still worked out from a percentage sets the pool, so a plan's new total waits for it. */}
+      {pool ? (
         <>
           <h4>The equity plan</h4>
-          {f.text("plan_shares_reserved", "The plan's new total, if the round changes it", {
-            numeric: true,
-            hint:
-              w?.pool?.sharesReserved != null
-                ? `With its ${String(target)}% pool target, spillpoint works out ${count(w.pool.sharesReserved)} in all, an unissued pool of ${count(w.pool.unissued)}`
-                : "As the board and stockholder consents give it, in all. Blank if it doesn't change.",
-          })}
+          <p className="field__hint recorded__intro">
+            Its pool's top-up can be recorded once the option pool,{" "}
+            <button type="button" className="link-button" onClick={() => toCard(pool.key)}>
+              event {pool.n}, {eventTitle(draft, pool.json)}
+            </button>
+            , is recorded from its papers as the plan's adoption: the plan's new total then goes here.
+          </p>
+          {json.plan_shares_reserved != null && f.text("plan_shares_reserved", "The plan's new total, if the round changes it", { numeric: true })}
         </>
+      ) : (
+        (draft.plan != null || json.plan_shares_reserved != null) && (
+          <>
+            <h4>The equity plan</h4>
+            {f.text("plan_shares_reserved", "The plan's new total, if the round changes it", {
+              numeric: true,
+              hint:
+                w?.pool?.sharesReserved != null
+                  ? `With its ${String(target)}% pool target, spillpoint works out ${count(w.pool.sharesReserved)} in all, an unissued pool of ${count(w.pool.unissued)}`
+                  : "As the board and stockholder consents give it, in all. Blank if it doesn't change.",
+            })}
+          </>
+        )
       )}
 
       {before.preferred.length > 0 && (

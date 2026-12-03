@@ -215,7 +215,7 @@ export function trialText(path: string, v: unknown): string | null {
   if (MONEY.has(key)) return n.isInteger() ? dollars(n) : dollarsAndCents(n);
   if (PRICES.has(key)) return sharePrice(n);
   if (PERCENTS.has(key)) return `${raw.replace(/%$/, "")}%`;
-  if (key === "shares") return dollars(n).slice(1);
+  if (key === "shares" || key === "shares_reserved") return dollars(n).slice(1);
   if (key === "repayment_multiple") return `${raw}×`;
   return raw;
 }
