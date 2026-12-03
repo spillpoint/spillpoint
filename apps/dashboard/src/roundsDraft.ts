@@ -56,6 +56,10 @@ export interface EventDraft {
    * each blank number as "In Modeling: …", never filled in. The page's alone: a save doesn't keep it.
    */
   trial?: Json;
+  /** What's said beside those numbers: "In Modeling" for a trial's (P10), "Worked out from its terms" for 11k1b's. */
+  trialLabel?: string;
+  /** 11k1b (P12): a round worked out from its terms, as it was before it was recorded in place, to put back. */
+  workedOut?: Json;
 }
 
 /** A holder the events can name. One from the starting table is that table's own: named, and removed, on the Cap table tab. */
