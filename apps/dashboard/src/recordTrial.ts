@@ -223,9 +223,19 @@ export const WORKED_OUT_LABEL = "Worked out from its terms";
  */
 export function recordInPlace(record: RoundsDraft, key: string, tables: TableAfter[] | null): RoundsDraft {
   const event = record.events.find((e) => e.key === key);
-  if (!event || event.json.type !== "priced_round") return record;
+  if (!event || (event.json.type !== "priced_round" && event.json.type !== "create_pool")) return record;
   const json = event.json;
   const built = tables?.find((t) => t.event === String(json.id));
+  // 11k1c (P13): an option pool worked out from a percentage (R2) is, from its papers, the plan's adoption (L4): the
+  // plan's reserve, its shares reserved blank, the shares it worked out to beside them.
+  if (json.type === "create_pool") {
+    const created = built?.details.kind === "create_pool" ? (built.details as Extract<EventDetails, { kind: "create_pool" }>).poolCreated.toFixed() : "";
+    const adoption: Json = { id: json.id, date: json.date ?? "", type: "plan_increase", shares_reserved: "" };
+    return {
+      ...record,
+      events: record.events.map((e) => (e.key === key ? { ...e, json: adoption, trial: created ? { shares_reserved: created } : {}, trialLabel: WORKED_OUT_LABEL, workedOut: structuredClone(json) } : e)),
+    };
+  }
   // Each SAFE and note it converted is the record's own: they're all named in it.
   const full = recordedFrom(json, String(json.id), (k) => String(k ?? ""), built, () => true);
   const { blank, numbers } = blankedOut({ ...full, date: json.date ?? "" }, NUMBERS.recorded_round!.filter((p) => p !== "date"));
@@ -235,10 +245,11 @@ export function recordInPlace(record: RoundsDraft, key: string, tables: TableAft
   };
 }
 
-/** Whether a round recorded in place still has every number blank (11k1b): only then can it be put back. */
+/** Whether a round or option pool recorded in place still has every number blank (11k1b, 11k1c): only then can it be put back. */
 export function stillBlank(event: EventDraft): boolean {
   const j = event.json;
   const empty = (v: unknown) => v == null || v === "";
+  if (j.type === "plan_increase") return empty(j.shares_reserved);
   const rows = (list: unknown) => (list as Json[] | undefined) ?? [];
   return (
     empty(j.price_per_share) &&

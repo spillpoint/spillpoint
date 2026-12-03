@@ -178,10 +178,12 @@ export function CompanyFields({ draft, onDraft, problem, classes }: { draft: Rou
  * The equity plan, from the plan document (L4): its name, and whether cancelled grants and repurchased plan stock go
  * back to it, asked and never preset. Its shares reserved are its events', `plan_increase`, the first its adoption.
  */
-export function PlanCard({ draft, onDraft, problem }: { draft: RoundsDraft; onDraft: (d: RoundsDraft) => void; problem: RoundsProblem | null }) {
+export function PlanCard(props: { draft: RoundsDraft; onDraft: (d: RoundsDraft) => void; problem: RoundsProblem | null; elsewhere?: number | null }) {
+  const { draft, onDraft, problem, elsewhere = null } = props;
   const [opened, setOpened] = useState(false);
   const plan = draft.plan;
-  const open = opened || names(problem, "plan");
+  // 11k1c: while a plan's reserve asks for the plan on its own form, the card says so, and doesn't ask too.
+  const open = elsewhere == null && (opened || names(problem, "plan"));
   const remove = () => {
     if (!window.confirm("Remove the equity plan? Its shares reserved are its events', which need it: remove or change those too.")) return;
     const { plan: _was, ...rest } = draft;
@@ -194,11 +196,12 @@ export function PlanCard({ draft, onDraft, problem }: { draft: RoundsDraft; onDr
     <section className="card record-card" aria-labelledby="plan-heading">
       <div className="record-card__heading">
         <h2 id="plan-heading">Equity plan</h2>
-        <button type="button" className="file-button" aria-expanded={open} aria-controls="plan-form" onClick={() => setOpened(!open)}>
+        <button type="button" className="file-button" aria-expanded={open} aria-controls="plan-form" disabled={elsewhere != null} onClick={() => setOpened(!open)}>
           {open ? "Done" : plan ? "Edit" : "Enter it"}
         </button>
       </div>
       <p className="card__intro">From the plan document. The shares it reserves are its events: the plan's reserve increased, the first its adoption.</p>
+      {elsewhere != null && <p className="field__hint">Being entered on event {elsewhere}, the plan's reserve, above.</p>}
       {!open &&
         (plan ? (
           <ul className="record-card__summary">
