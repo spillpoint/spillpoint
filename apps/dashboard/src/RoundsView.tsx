@@ -40,6 +40,7 @@ import { dateText } from "./rounds.ts";
 import type { EventView } from "./rounds.ts";
 import { EVENT_TYPES, LEDGER_EVENT_TYPES, LEDGER_FORMS, addEvent, buildRounds, draftTitle, eventFieldId, eventTitle, moveEvent, outstandingAtSale, removeEvent } from "./roundsDraft.ts";
 import type { Worked } from "./RecordedForms.tsx";
+import { putBack, recordInPlace, stillBlank } from "./recordTrial.ts";
 import { openBefore } from "./LedgerForms.tsx";
 import { CompanyCard, EventPapers, PlanCard } from "./RecordCards.tsx";
 import { firstPlanAt } from "./papers.ts";
@@ -432,6 +433,45 @@ export function RoundsView(props: Props) {
                     Record it from its papers
                   </button>
                   <span className="field__hint">Once it's happened. Every number is then entered from its papers.</span>
+                </div>
+              )}
+              {/* 11k1b (P12): a round worked out from its terms, already in the record, recorded from its papers in place. */}
+              {part === "record" && event.json.type === "priced_round" && event.json.pay_to_play == null && (
+                <div className="rounds__record-it">
+                  <button
+                    type="button"
+                    className="file-button"
+                    aria-label={`Record ${title} from its papers`}
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          `Record ${title} from its papers? It stays where it is, with its id and date, so the events after it still name it. Its series, terms and investors are kept, and every number is blank, with the worked-out one beside it.`,
+                        )
+                      )
+                        return;
+                      onRounds(recordInPlace(rounds, event.key, tables));
+                      onEditing((open) => new Set([...open, event.key]));
+                      setTimeout(() => document.getElementById(eventFieldId(event.key, "price_per_share"))?.focus(), 0);
+                    }}
+                  >
+                    Record it from its papers
+                  </button>
+                  <span className="field__hint">Once it's closed. Every number is then entered from its papers.</span>
+                </div>
+              )}
+              {part === "record" && event.workedOut && stillBlank(event) && (
+                <div className="rounds__record-it">
+                  <button
+                    type="button"
+                    className="add"
+                    onClick={() => {
+                      onRounds(putBack(rounds, event.key));
+                      setTimeout(() => document.getElementById(`round-${event.key}`)?.focus(), 0);
+                    }}
+                  >
+                    Put back the round worked out from its terms
+                  </button>
+                  <span className="field__hint">While its numbers are still blank: it's the round as it was.</span>
                 </div>
               )}
               {id === rounds.after && <p className="tag rounds__used">{part === "record" ? "Modeling starts after this event." : "The payouts use the cap table after this event."}</p>}

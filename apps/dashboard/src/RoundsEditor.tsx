@@ -274,7 +274,7 @@ function fieldsFor(event: EventDraft, draft: RoundsDraft, onDraft: (d: RoundsDra
             tried ? (
               <>
                 {hint ? <>{hint}{typeof hint === "string" && /[.!?]$/.test(hint) ? " " : ". "}</> : null}
-                In Modeling: {tried}
+                {event.trialLabel ?? "In Modeling"}: {tried}
               </>
             ) : (
               hint
