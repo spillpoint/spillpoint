@@ -39,6 +39,7 @@ import { halfUp, percent, withoutCodes } from "./format.ts";
 import { dateText } from "./rounds.ts";
 import type { EventView } from "./rounds.ts";
 import { EVENT_TYPES, LEDGER_EVENT_TYPES, LEDGER_FORMS, addEvent, buildRounds, draftTitle, eventFieldId, eventTitle, moveEvent, outstandingAtSale, recordFieldId, removeEvent } from "./roundsDraft.ts";
+import { workedFor } from "./RecordedForms.tsx";
 import type { Worked } from "./RecordedForms.tsx";
 import { putBack, recordInPlace, stillBlank } from "./recordTrial.ts";
 import { openBefore } from "./LedgerForms.tsx";
@@ -245,24 +246,7 @@ export function RoundsView(props: Props) {
   };
 
   // 11j2c1: a recorded round's or later closing's working at its stated price, from the record as typed, for its form.
-  const workedFor = (event: EventDraft, i: number): Worked => {
-    const type = String(event.json.type);
-    if (part !== "record" || (type !== "recorded_round" && type !== "later_closing") || !editing.has(event.key)) return null;
-    const { company, holders, plan, events } = buildRounds(rounds);
-    const id = String(event.json.id);
-    const round = type === "later_closing" ? String(event.json.round ?? "") : id;
-    const at = rounds.events.findIndex((e) => String(e.json.id) === round && e.json.type === "recorded_round");
-    if (at < 0 || at > i) return { ok: false, why: "spillpoint works each count out once the closing names a round recorded before it." };
-    try {
-      return { ok: true, worked: workOutRecordedRound({ ...(company ? { company } : {}), holders, ...(plan ? { plan } : {}), events }, id, "inputs") };
-    } catch (e) {
-      if (!(e instanceof InputError || e instanceof LedgerRefusal)) throw e;
-      if (e instanceof InputError && /\.price_per_share$/.test(e.path)) return { ok: false, why: "spillpoint works each count out once the round has its price." };
-      const k = /^inputs\.events\[(\d+)\]/.exec(e.path)?.[1];
-      if (e instanceof LedgerRefusal || (k != null && Number(k) < at)) return { ok: false, why: "spillpoint works each count out once the events before the round build." };
-      return { ok: false, why: `spillpoint can't work the round out yet: ${withoutCodes(e.message.replace(/^[^:]*: /, ""))}.` };
-    }
-  };
+  const worked = (event: EventDraft, i: number): Worked => (part === "record" && editing.has(event.key) ? workedFor(rounds, event, i) : null);
 
   // The trial rounds after the table they start from.
   const tried = rounds.events.length - 1;
@@ -402,7 +386,7 @@ export function RoundsView(props: Props) {
                       before={before}
                       conversions={made}
                       ledger={ledgerTables ? openBefore(ledgerTables, ids, i) : null}
-                      worked={workedFor(event, i)}
+                      worked={worked(event, i)}
                     />
                   ) : (
                     <p className="field__hint">This event's details can't be changed on the page yet. It can be moved or removed here.</p>

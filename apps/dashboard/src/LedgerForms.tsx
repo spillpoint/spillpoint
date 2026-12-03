@@ -12,6 +12,7 @@ import type { CapTable, LedgerTable } from "spillpoint";
 
 import { dollars, halfUp } from "./format.ts";
 import type { Fields } from "./RoundsEditor.tsx";
+import { holderNamer } from "./roundsDraft.ts";
 import type { RoundsDraft } from "./roundsDraft.ts";
 
 type Json = Record<string, unknown>;
@@ -86,7 +87,7 @@ const END_REASONS = [
 export function LedgerFields({ f, type, draft, open }: { f: Fields; type: string; draft: RoundsDraft; open: OpenBefore }) {
   const json = f.json;
   // A holder by the record's id: the name the Holders card gives them.
-  const name = (id: string) => draft.holders.find((h) => h.fileId === id)?.name || id;
+  const name = holderNamer(draft);
   const className = (id: string) => open.securities.find((s) => s.id === id)?.name ?? id;
   /** The lots an event can name, by holder, class and shares, and the one it names if the list hasn't it. */
   const lot = (path: string, label: string, kinds: string[]) => {

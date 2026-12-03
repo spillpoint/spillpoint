@@ -385,7 +385,10 @@ export function eventViews(rounds: Rounds, tables: TableAfter[]): EventView[] {
     };
     const total = ct.positions.reduce((sum, p) => sum.plus(asConverted(p.security, p.shares)), ct.unissuedPool);
     const share = (n: Decimal) => (total.isZero() ? ZERO : n.div(total));
-    const { title, lines } = describe(ev, t, holder, security, i > 0 ? tables[i - 1]! : null, starting);
+    const described = describe(ev, t, holder, security, i > 0 ? tables[i - 1]! : null, starting);
+    const lines = described.lines;
+    // 11k2: the record's first plan's reserve is the plan's adoption (L4).
+    const title = ev.type === "plan_increase" && rounds.events.findIndex((e) => e.type === "plan_increase") === i ? "Plan adopted" : described.title;
     const stakes = new Map<string, Decimal>();
     for (const p of ct.positions) stakes.set(p.holder, (stakes.get(p.holder) ?? ZERO).plus(share(asConverted(p.security, p.shares))));
     return {

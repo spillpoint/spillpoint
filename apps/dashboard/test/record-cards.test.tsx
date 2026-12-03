@@ -289,7 +289,7 @@ describe("the papers each event comes from, in \"Worth checking\" (answer 3)", (
     await openFile("quillfern.json", JSON.stringify({ format: "spillpoint", version: 8, name: "Quillfern", ...l, modeling: { from: { after_event: events.at(-1)!.id }, holders: [], rounds: [], range: ["0", "100000000"] } }));
     openTab("Ledger");
     const lines = [...region("Worth checking").querySelectorAll(".worth-checking__papers li")].map((li) => li.textContent);
-    expect(lines).toContain("Event 4, Plan reserve increased: The equity plan, Board consent, Stockholder consent");
+    expect(lines).toContain("Event 4, Plan adopted: The equity plan, Board consent, Stockholder consent");
     expect(lines).toContain("Event 7, Seed Preferred, recorded as issued: Stock purchase agreement, Restated charter, Closing cap table");
     expect(lines).toContain("Event 12, Transferred: Stock power or assignment");
     // Quillfern's cancellations give no reason: a board's, as cancelled is the default (L6).

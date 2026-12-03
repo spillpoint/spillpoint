@@ -1080,6 +1080,11 @@ function Workspace(props: WorkspaceProps) {
       el?.focus();
     }, 0);
   };
+  /** 11k2: from step 8's "Worth checking", closes the setup, and then goes to what's linked on the Ledger. */
+  const leaveSetup = (then: () => void) => {
+    setSetup(null);
+    setTimeout(then, 0);
+  };
   const toCompany = () => {
     const el = document.getElementById("company-heading")?.closest("section")?.querySelector<HTMLButtonElement>("button");
     el?.scrollIntoView?.({ block: "center" });
@@ -1134,6 +1139,21 @@ function Workspace(props: WorkspaceProps) {
                       state={setup}
                       onState={setSetup}
                       onClose={() => setSetup(null)}
+                      review={
+                        recordBuilt &&
+                        record.events && (
+                          <WorthChecking
+                            built={recordBuilt}
+                            events={record.events}
+                            onEvent={(id) => leaveSetup(() => toEvent(id))}
+                            papers={missing}
+                            onPapers={(id) => leaveSetup(() => toPapers(id))}
+                            onCompany={record.rounds.company ? null : () => leaveSetup(toCompany)}
+                            companyPapers={record.rounds.company ? companyPapersFor(record.rounds.companyPapers).filter((p) => !p.marked?.have).map((p) => p.paper) : []}
+                            onCompanyPapers={() => leaveSetup(toCompany)}
+                          />
+                        )
+                      }
                     />
                   )}
                 </div>
