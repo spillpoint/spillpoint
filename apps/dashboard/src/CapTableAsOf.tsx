@@ -214,7 +214,8 @@ export function AsOfTables({ view, level }: { view: AsOfView; level: 3 | 5 }) {
           </div>
           <p className="footnote">
             Authorized: what the certificate of incorporation authorizes, as recorded. Reserved, for common: every option, warrant and preferred share as
-            converted, and the unissued option pool, since each could become common. For a series: the warrants for it. Available: what's left.
+            converted, and the unissued option pool, since each could become common, rounded up to a whole share, since a conversion never issues a
+            fraction. For a series: the warrants for it. Available: what's left{view.classes.some((c) => c.available?.isNegative()) ? ", below zero where more is counted against a class than its charter authorizes" : ""}.
             {view.classes.some((c) => !c.authorized) &&
               " Where no authorized shares are recorded there's nothing to count against: common's go on the Ledger's Company card, a series' with its round."}
           </p>

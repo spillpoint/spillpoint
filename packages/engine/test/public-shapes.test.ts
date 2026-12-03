@@ -279,7 +279,7 @@ describe("a ledger", () => {
       const w = workOutRecordedRound(ledger, round);
       expectFields(w, WORKED_OUT, `Quillfern's ${round} worked out`);
       for (const p of w.purchases) expectFields(p, ["event", "index", "shares"], `${round}: a purchase`);
-      for (const c of w.conversions) expectFields(c, ["index", "price", "shares"], `${round}: a conversion`);
+      for (const c of w.conversions) expectFields(c, ["index", "price", "shares", "method"], `${round}: a conversion`);
       if (w.pool) expectFields(w.pool, ["unissued", "sharesReserved"], `${round}: the pool`);
       for (const cp of w.conversionPrices) expectFields(cp, ["series", "price"], `${round}: a conversion price`);
     }

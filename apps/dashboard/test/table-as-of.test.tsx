@@ -206,10 +206,11 @@ describe("Quillfern's Table on each date ledger-01's DERIVATION.md lists", () =>
     ]);
     expect(cells(holders.querySelectorAll("tfoot tr"))).toEqual([["Total", "10,750,000", "2,760,416", "3,500,000", "2,850,000", "100.0%", "100.0%"]]);
     // By class (L16): common's 30,000,000 at incorporation; the Seed's 4,000,000 and Series A's 5,000,000 with their
-    // rounds. Reserved against common: 900,000 options, the 1,950,000 pool, and the preferred as converted, 6,812,499.2.
+    // rounds. Reserved against common: 900,000 options, the 1,950,000 pool, and the preferred as converted, 6,812,499.2:
+    // 9,662,499.2, rounded up to a whole share (11l1 review, item 3).
     const byClass = within(panel()).getByRole("region", { name: "By class" });
     expect(cells(byClass.querySelectorAll("tbody tr"))).toEqual([
-      ["Common Stock", "30,000,000", "10,750,000", "9,662,499.2", "9,587,500.8"],
+      ["Common Stock", "30,000,000", "10,750,000", "9,662,500", "9,587,500"],
       ["Seed Preferred", "4,000,000", "2,760,416", "0", "1,239,584"],
       ["Series A Preferred", "5,000,000", "3,500,000", "0", "1,500,000"],
     ]);

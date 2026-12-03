@@ -271,8 +271,11 @@ export interface WorkedOutRound {
   price: Decimal;
   /** Each purchase's shares, its amount ÷ the price, rounded down (R3): the round's, then each later closing's, by event and place. */
   purchases: { event: string; index: number; shares: Decimal }[];
-  /** Each conversion's price, the lower of its cap price and discount price, and its shares, by its place in the round. */
-  conversions: { index: number; price: Decimal; shares: Decimal }[];
+  /**
+   * Each conversion's price, the lower of its cap price and discount price, and its shares, by its place in the round;
+   * and which of the two set the price, as a priced round's conversions say (R4, R23; 11l2, for each holder's history).
+   */
+  conversions: { index: number; price: Decimal; shares: Decimal; method: "cap" | "discount" }[];
   /**
    * With a pool target: the unissued pool after the round, on its whole size (L12), and the plan's total in all that
    * gives it, when the ledger's plan sets the pool (L4). Null with no target.
@@ -313,7 +316,7 @@ export function workedOutRound(r: RoundToWorkOut): Omit<WorkedOutRound, "pool"> 
       conversions: r.conversions.map((c) => {
         const found = c.kind === "safe" ? whole.details.safeConversions.find((x) => x.safe === c.id) : whole.details.noteConversions.find((x) => x.note === c.id);
         if (!found) throw new Error(`${c.id} didn't convert in the working`);
-        return { index: c.index, price: found.conversionPrice, shares: found.shares };
+        return { index: c.index, price: found.conversionPrice, shares: found.shares, method: found.method };
       }),
       pool: r.poolTarget != null ? whole.company.unissuedPool : null,
       conversionPrices: r.before.securities

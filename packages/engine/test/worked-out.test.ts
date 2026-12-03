@@ -87,6 +87,18 @@ describe("a recorded round worked out, on every locked ledger case with one", ()
           const differs = warnings.find((w) => w.code === "recorded_differs" && w.subject === lot && w.text.includes("is recorded as converting into"));
           if (differs) expect(differs.text).toContain(`usually gives ${grouped(shares)}, rounded down`);
           else expect(shares.toFixed()).toBe(new D(String(c.shares)).toFixed());
+          // 11l2: which set the price. The discount price is the round's price less the discount (R4, R23): a conversion
+          // set by its discount is at exactly that; one set by its cap, which it has, at no more.
+          const before = tables[tables.findIndex((t) => t.event === id) - 1]!.capTable;
+          const terms = c.safe != null ? before.unconvertedSafes!.find((f) => f.id === c.safe)! : before.unconvertedNotes!.find((n) => n.id === c.note)!;
+          const discountPrice = worked.price.times(new D(1).minus(terms.discount));
+          const converted = worked.conversions.find((x) => x.index === k)!;
+          if (converted.method === "discount") expect(converted.price.eq(discountPrice), `${id} ${lot}`).toBe(true);
+          else {
+            const capped = "valuationCap" in terms ? terms.valuationCap : (terms.postMoneyCap ?? terms.preMoneyCap);
+            expect(capped, `${id} ${lot}`).not.toBeNull();
+            expect(converted.price.lte(discountPrice), `${id} ${lot}`).toBe(true);
+          }
         });
         // The pool, against its target, and the plan's total that gives it.
         if (round.pool_target_unissued_percent_post != null) {
@@ -115,6 +127,22 @@ describe("a recorded round worked out, on every locked ledger case with one", ()
 function plainWorked(w: WorkedOutRound) {
   return JSON.parse(JSON.stringify(w, (_, v) => (v && typeof v === "object" && "d" in v && "e" in v ? v.toString() : v)));
 }
+
+describe("which set a conversion's price (11l2)", () => {
+  it("is the discount for Angel S's SAFE in Quillfern's Seed, with no cap: $1.20 less 20%, $0.96", () => {
+    const worked = workOutRecordedRound(ledgerOf(readLedgerCase("ledger-01-quillfern", "inputs.json")), "seed");
+    expect(worked.conversions.map((c) => [c.index, c.method, c.price.toFixed(), c.shares.toFixed()])).toEqual([[0, "discount", "0.96", "260416"]]);
+  });
+
+  it("is the cap and the discount each somewhere among the locked cases' conversions", () => {
+    const methods = new Set(
+      ledgers().flatMap(([, ledger]) =>
+        (ledger.events as Json[]).filter((e) => e.type === "recorded_round").flatMap((e) => workOutRecordedRound(ledger, String(e.id)).conversions.map((c) => c.method)),
+      ),
+    );
+    expect([...methods].sort()).toEqual(["cap", "discount"]);
+  });
+});
 
 describe("a recorded round worked out, before its counts are typed", () => {
   const millrace = ledgerOf(readLedgerCase("ledger-04-millrace-recorded", "inputs.json"));
