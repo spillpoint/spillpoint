@@ -129,6 +129,12 @@ export interface LedgerAsOf {
   warnings: LedgerWarning[];
   /** O14 (11j1): the table's preferred series, SAFEs and notes in the order they were issued, earliest first. */
   issueOrder: string[];
+  /**
+   * L16 (11l1): the authorized shares recorded for each class of stock in the table, common and each series, in the
+   * table's order, as of the date: from the company record, or from a series' own. A class with none recorded isn't
+   * listed. Information only, as L16's are: no payout reads them.
+   */
+  authorized: { security: string; shares: Decimal }[];
 }
 
 // ---------- reading ----------
@@ -1270,6 +1276,15 @@ class Builder {
     return listed.map((x) => x.id);
   }
 
+  /** L16 (11l1): the authorized shares recorded so far for each class of stock in the table, in its order. */
+  authorizedShares(): { security: string; shares: Decimal }[] {
+    return this.company.securities.flatMap((s) => {
+      if (s.kind !== "common" && s.kind !== "preferred") return [];
+      const shares = this.authorizedFor(s);
+      return shares === undefined ? [] : [{ security: s.id, shares }];
+    });
+  }
+
   /** L21: the holders holding something, and option and warrant classes while something is outstanding in them. */
   snapshot(): CapTable {
     const ct = this.company.snapshot();
@@ -1546,7 +1561,8 @@ export function workOutRecordedRound(value: unknown, event: string, path = "ledg
 /**
  * L2: the cap table as of a date: every event up to and including the last one dated on or before it, undated ones
  * among them, with grants past their expiry out (L18) and the warnings that depend on the date, `grant_past_expiry`
- * and `note_past_maturity` (L17). The whole ledger is read first, so a refusal after the date still refuses it.
+ * and `note_past_maturity` (L17), and since 11l1 each class's authorized shares (L16). The whole ledger is read
+ * first, so a refusal after the date still refuses it.
  */
 export function ledgerAsOf(value: unknown, asOf: string, path = "ledger"): LedgerAsOf {
   dayNumber(asOf, "asOf");
@@ -1559,5 +1575,8 @@ export function ledgerAsOf(value: unknown, asOf: string, path = "ledger"): Ledge
   const builder = new Builder(ledger, path);
   for (let i = 0; i <= last; i++) builder.apply(ledger.events[i]!, i);
   const warnings = builder.asOf(asOf);
-  return { asOf, event: last < 0 ? null : (ledger.events[last]!.id as string), capTable: builder.snapshot(), warnings, issueOrder: builder.issueOrder() };
+  return {
+    asOf, event: last < 0 ? null : (ledger.events[last]!.id as string), capTable: builder.snapshot(), warnings, issueOrder: builder.issueOrder(),
+    authorized: builder.authorizedShares(),
+  };
 }

@@ -251,7 +251,7 @@ const LOT_MOVEMENT = fieldsOf<LotMovement>()(["kind", "lot", "holder", "security
 const SAFE_MOVEMENT = fieldsOf<SafeMovement>()(["kind", "safe", "holder", "amount", "after"]);
 const NOTE_MOVEMENT = fieldsOf<NoteMovement>()(["kind", "note", "holder", "principal", "after"]);
 const WARNING = fieldsOf<LedgerWarning>()(["code", "event", "subject", "text", "withinRounding"]);
-const AS_OF = fieldsOf<LedgerAsOf>()(["asOf", "event", "capTable", "warnings", "issueOrder"]);
+const AS_OF = fieldsOf<LedgerAsOf>()(["asOf", "event", "capTable", "warnings", "issueOrder", "authorized"]);
 const WORKED_OUT = fieldsOf<WorkedOutRound>()(["round", "price", "purchases", "conversions", "pool", "conversionPrices", "preMoney", "notWorkedOut"]);
 
 function expectLedgerTable(t: LedgerTable, what: string): void {
@@ -271,6 +271,7 @@ describe("a ledger", () => {
     const dated = ledgerAsOf(ledger, "2025-12-31");
     expectFields(dated, AS_OF, "Quillfern as of 2025-12-31");
     expectCapTable(dated.capTable, "Quillfern as of 2025-12-31: the cap table");
+    for (const a of dated.authorized) expectFields(a, ["security", "shares"], "Quillfern as of 2025-12-31: a class's authorized shares");
   });
 
   it("works Quillfern's two recorded rounds out to exactly a worked-out round's fields (11j2c1)", () => {

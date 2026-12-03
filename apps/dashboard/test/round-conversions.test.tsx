@@ -245,6 +245,6 @@ describe("a company built from its rounds", () => {
 
   it("has two parts, Cap table with its Ledger and Modeling with its Rounds and Payouts, the SAFEs tab gone (11j1b)", () => {
     render(<App />);
-    expect(screen.getAllByRole("tab", { hidden: true }).map((t) => t.textContent)).toEqual(["Cap table", "Modeling", "Ledger", "Rounds", "Payouts"]);
+    expect(screen.getAllByRole("tab", { hidden: true }).map((t) => t.textContent)).toEqual(["Cap table", "Modeling", "Ledger", "Table", "Rounds", "Payouts"]);
   });
 });

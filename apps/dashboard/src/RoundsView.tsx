@@ -88,6 +88,8 @@ interface Props {
   onRecordTrial?: (key: string) => void;
   /** The record's: Modeling's trial events, by name, while there are any, and the way to them (11j2c2). */
   trialNote?: { names: string[]; onGo: () => void } | null;
+  /** The record's: the events after the Table's date, from this place on, greyed (11l1; L2). */
+  later?: { from: number; date: string } | null;
 }
 
 /** The events the page has forms for; a ledger's own are shown, moved and removed, and edited from their papers in 11j2b. */
@@ -122,7 +124,7 @@ const ZERO = new D(0);
 const ADD_TYPE = "rounds-add-type";
 
 export function RoundsView(props: Props) {
-  const { part, events, you, rounds, onRounds, problem, tables, editing, onEditing, onCapTable, onAddRound, onBackToTable, direct, onRecord, warnings, refusal, onRecordTrial, trialNote } = props;
+  const { part, events, you, rounds, onRounds, problem, tables, editing, onEditing, onCapTable, onAddRound, onBackToTable, direct, onRecord, warnings, refusal, onRecordTrial, trialNote, later } = props;
   // Jordan's answer 4 to 11j0: a round is added in Modeling, never worked out into the record.
   // The record adds no worked-out round (answer 4), and adds what happens between rounds (11j2b1); trial events are rounds.
   const types = part === "record" ? [...EVENT_TYPES.filter((t) => t.type !== "priced_round"), ...LEDGER_EVENT_TYPES] : EVENT_TYPES;
@@ -304,12 +306,14 @@ export function RoundsView(props: Props) {
           const formId = `round-form-${event.key}`;
           const date = typeof event.json.date === "string" && event.json.date ? dateText(event.json.date) : null;
           return (
-            <li key={event.key} className="card rounds__event">
+            <li key={event.key} className={`card rounds__event${later && i >= later.from ? " rounds__event--later" : ""}`}>
               <div className="rounds__heading">
                 <h3 id={`round-${event.key}`} tabIndex={-1}>
                   <span className="rounds__number">{i + 1}.</span> {title}
                 </h3>
                 <span className="rounds__date">{date ?? "No date"}</span>
+                {/* 11l1: after the Table's date, or undated after the last event before it, so not in its table (L2): said, as well as greyed. */}
+                {later && i >= later.from && <span className="tag tag--quiet rounds__later">Not in the Table as of {dateText(later.date)}</span>}
                 {!(start && onRecord) && (
                   <button
                     type="button"

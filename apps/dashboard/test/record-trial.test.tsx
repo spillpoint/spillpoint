@@ -152,7 +152,7 @@ describe("a trial round, recorded from its papers", () => {
     openTab("Ledger");
     const recorded = card(/^3\. Series A Preferred, recorded as issued$/);
     fireEvent.click(within(recorded).getByRole("button", { name: /^Edit / }));
-    expect((within(card(/^3\. /)).getByLabelText("SAFE or note") as HTMLSelectElement).selectedOptions[0]!.textContent).toBe("Ivy Fund's SAFE, $500,000 (safe-1)");
+    expect((within(card(/^3\. /)).getByLabelText("SAFE or note") as HTMLSelectElement).selectedOptions[0]!.textContent).toBe("Ivy Fund's SAFE, $500,000");
     // With the price typed from the papers, its counts' working shows: the same as workOutRecordedRound's.
     const price = /In Modeling: \$([\d.]+)/.exec(hint(within(card(/^3\. /)).getByLabelText("Price per share ($)")))![1]!;
     type(within(card(/^3\. /)).getByLabelText("Price per share ($)"), price);

@@ -11,7 +11,7 @@ import { InputError, LedgerRefusal } from "spillpoint";
 import type { LedgerTable } from "spillpoint";
 
 import { withoutCodes } from "./format.ts";
-import { capTableJson, recordTables } from "./rounds.ts";
+import { capTableJson, dateText, lastOnOrBefore, recordAsOf, recordTables } from "./rounds.ts";
 import type { Rounds } from "./rounds.ts";
 import { buildRounds, draftFromRounds, draftTitle, issueOrder } from "./roundsDraft.ts";
 import type { Origin, RoundsDraft } from "./roundsDraft.ts";
@@ -30,6 +30,8 @@ export interface Base {
   table: Json;
   date: string;
   issueOrder: string[];
+  /** Modeling's date, when it starts as of one (11l1, P15). */
+  asOf?: string;
 }
 
 /** The trial rounds alone, as the file keeps them: the holders only they name, and their events. */
@@ -43,8 +45,14 @@ export interface Trials {
  * the order; a record it won't read, with dates out of order say, can't start trial rounds yet, and says why.
  */
 export function recordBase(record: Rounds): Base | { problem: string } {
-  const at = record.events.findIndex((e) => String(e.id) === record.after);
-  if (at < 0) return { problem: `Modeling starts after ${record.after}, which isn't one of the record's events.` };
+  const at = record.asOf ? lastOnOrBefore(record.events, record.asOf) : record.events.findIndex((e) => String(e.id) === record.after);
+  if (at < 0) {
+    return {
+      problem: record.asOf
+        ? `Modeling starts as of ${dateText(record.asOf)}, and no event in the record is dated on or before it.`
+        : `Modeling starts after ${record.after}, which isn't one of the record's events.`,
+    };
+  }
   let built;
   try {
     built = recordTables(record);
@@ -54,18 +62,20 @@ export function recordBase(record: Rounds): Base | { problem: string } {
   }
   // An earlier file's rounds the ledger won't read pay as before, but have no issue order to start from (11j2a).
   if (!built.ledger) return { problem: `The record can't start trial rounds yet: ${withoutCodes(built.refusal!.message)}` };
-  const ledger = built.tables[at] as LedgerTable;
+  // As of Modeling's date (11l1, P15), the record's table then, grants past their expiry out (L18), its date the date.
+  const ledger = record.asOf ? recordAsOf(record, record.asOf) : (built.tables[at] as LedgerTable);
   // Every holder the record lists, as buildCapTables gives them, so a trial round's new holders never take one's id.
   const table = { ...ledger.capTable, holders: record.holders.map((h) => ({ id: String(h.id), name: String(h.name) })) };
   const event = record.events[at]!;
   return {
-    after: record.after,
+    after: String(event.id),
     title: draftTitle(event),
     number: at + 1,
     later: record.events.length - at - 1,
     table: capTableJson(table),
-    date: typeof event.date === "string" ? event.date : "",
+    date: record.asOf ?? (typeof event.date === "string" ? event.date : ""),
     issueOrder: ledger.issueOrder,
+    ...(record.asOf ? { asOf: record.asOf } : {}),
   };
 }
 
@@ -107,7 +117,10 @@ export function tableRecord(table: Json, origin: Origin | null): Rounds {
   return { holders: (table.holders as Json[]).map((h) => ({ id: h.id, name: h.name })), events: [start], after: "start" };
 }
 
-/** "after event 5, Series A Preferred, a priced round": where Modeling starts, in words (Jordan, 11j0 review, item 6). */
-export function startsAfter(base: Pick<Base, "title" | "number">): string {
-  return `after event ${base.number}, ${base.title}`;
+/**
+ * "after event 5, Series A Preferred, a priced round": where Modeling starts, in words (Jordan, 11j0 review, item 6).
+ * As of Modeling's date (11l1): "as of Mar 1, 2024, after event 14, Exercised".
+ */
+export function startsAfter(base: Pick<Base, "title" | "number"> & { asOf?: string }): string {
+  return `${base.asOf ? `as of ${dateText(base.asOf)}, ` : ""}after event ${base.number}, ${base.title}`;
 }

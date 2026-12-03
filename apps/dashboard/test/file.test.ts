@@ -10,7 +10,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
 import examples from "virtual:examples";
-import { D, buildCapTables, findBreakpoints, prepare, readExit, readInputs, solve } from "spillpoint";
+import { D, buildCapTables, findBreakpoints, ledgerAsOf, prepare, readExit, readInputs, solve } from "spillpoint";
 import type { CapTable } from "spillpoint";
 import { describe, expect, it } from "vitest";
 
@@ -186,6 +186,23 @@ describe("version 8: the record and the modeling apart (11j1a)", () => {
     }
   });
 
+  it("writes and reads Modeling as of a date (11l1, P15): the record as of it, its payouts the table ledgerAsOf gives", () => {
+    const file = { ...millraceFile(), modeling: { ...millraceFile().modeling, from: { as_of: "2024-01-01" } } };
+    const opened = readFile(JSON.stringify(file));
+    if (!opened.ok) throw new Error(opened.message);
+    // L2: the last event dated on or before it is the Series A; the undated grants before it are in, those after it out.
+    expect([opened.rounds?.asOf, opened.rounds?.after]).toEqual(["2024-01-01", "series_a"]);
+    const asOf = ledgerAsOf({ holders: millraceRounds.holders, events: millraceRounds.events }, "2024-01-01").capTable;
+    const payouts = buildExit(opened.draft).json.cap_table as { positions: { holder: string; security: string; shares: string }[]; unissued_pool: string };
+    const rows = (ps: { holder: string; security: string; shares: { toString(): string } | string }[]) => ps.map((p) => [p.holder, p.security, String(p.shares)]).sort();
+    expect(rows(payouts.positions)).toEqual(rows(asOf.positions));
+    expect(payouts.unissued_pool).toBe(asOf.unissuedPool.toFixed());
+    // Saved, it's as of the date still, and the record's events byte for byte.
+    const saved = JSON.parse(fileText(opened.name, opened.draft, undefined, opened.rounds, opened.origin, opened.trials));
+    expect(saved.modeling.from).toEqual({ as_of: "2024-01-01" });
+    expect(JSON.stringify(saved.events)).toBe(JSON.stringify(millraceRounds.events));
+  });
+
   it("opens Millrace's rounds with the payouts on an earlier event's table, starting Modeling there", () => {
     const old = readFile(JSON.stringify({ ...JSON.parse(version7Text("Millrace", millraceTable, undefined, millraceRounds)), cap_table_after_event: "series_a" }));
     if (!old.ok) throw new Error(old.message);
@@ -215,11 +232,15 @@ describe("version 8: the record and the modeling apart (11j1a)", () => {
     const { modeling, ...noModeling } = millraceFile();
     expect(refusal(noModeling)).toBe("It needs its modeling: where it starts, and the sale's terms.");
     expect(refusal({ ...millraceFile(), modeling: { ...modeling, exit_value: "1" } })).toBe("Its modeling has a field spillpoint doesn't read: exit_value.");
-    // Modeling as of a date comes with the cap table as of a date (11l).
-    expect(refusal({ ...millraceFile(), modeling: { ...modeling, from: { as_of: "2026-12-01" } } })).toBe(
-      "Its modeling starts as of a date, which this page can't do yet: it starts after one of the record's events.",
+    // 11l1: Modeling as of a date, readable, on a record of events with one dated on or before it.
+    expect(refusal({ ...millraceFile(), modeling: { ...modeling, from: { as_of: "Mar 1" } } })).toBe("Its modeling's date isn't readable: it should be a date, like 2024-03-01.");
+    expect(refusal({ ...millraceFile(), modeling: { ...modeling, from: { as_of: "2020-12-31" } } })).toBe(
+      "Its modeling starts as of 2020-12-31, and no event in its record is dated on or before it.",
     );
-    expect(refusal({ ...millraceFile(), modeling: { ...modeling, from: "series_b" } })).toBe('Its modeling needs where it starts: {"after_event": "<an event\'s id>"}.');
+    expect(refusal({ ...tableFile(), modeling: { ...tableFile().modeling, from: { as_of: "2026-12-01" } } })).toBe(
+      "Its modeling starts as of a date, which only a record of events can: Modeling starts from a cap table entered directly or imported itself.",
+    );
+    expect(refusal({ ...millraceFile(), modeling: { ...modeling, from: "series_b" } })).toBe('Its modeling needs where it starts: {"after_event": "<an event\'s id>"}, or {"as_of": "<a date>"}.');
     expect(refusal({ ...millraceFile(), modeling: { ...modeling, from: { after_event: "series_c" } } })).toBe(
       "Its record can't be built. exit.cap_table_after_event: no event series_c in inputs.events",
     );
@@ -258,7 +279,7 @@ describe("version 8: the record and the modeling apart (11j1a)", () => {
     const viewed = (v: Record<string, unknown>) => refusal({ ...millraceFile(), view: { exit_value: "100000000", you: "ana", ...v } });
     expect(viewed({ part: "modeling" })).toBe("Its view needs both the part and the tab it was saved on, or neither.");
     expect(viewed({ part: "ledger", tab: "ledger" })).toBe('Its view\'s part, "ledger", isn\'t one of the page\'s: cap_table or modeling.');
-    expect(viewed({ part: "cap_table", tab: "payouts" })).toBe('Its view\'s tab, "payouts", isn\'t one of cap_table\'s: ledger.');
+    expect(viewed({ part: "cap_table", tab: "payouts" })).toBe('Its view\'s tab, "payouts", isn\'t one of cap_table\'s: ledger or table.');
     expect(viewed({ part: "modeling", tab: "ledger" })).toBe('Its view\'s tab, "ledger", isn\'t one of modeling\'s: rounds or payouts.');
     // A version 7 file's view has neither: a part there is a field it doesn't read.
     expect(refusal({ ...JSON.parse(version7Text("Millrace", millraceTable)), view: { exit_value: "100000000", you: "ana", part: "modeling", tab: "payouts" } })).toBe(

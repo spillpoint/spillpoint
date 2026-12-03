@@ -4,8 +4,12 @@
 // Modeling starts, this says how many, and offers to start after the last: otherwise a founder who records a grant in
 // an old file, after where its payouts ran, wouldn't see it in them. It also says where the sale's terms are, which
 // are Modeling's, on the Payouts tab.
+//
+// Since 11l1 Modeling can start as of a date, Modeling's own, set by "Model from this date" on the Table (answer 2
+// to 11j0; P15): the record as of it, grants past their expiry out (L2, L18). Choosing an event here, or "Start after
+// the record's last event", starts it after that event again.
 
-import { dateText } from "./rounds.ts";
+import { dateText, lastOnOrBefore } from "./rounds.ts";
 import { startsAfter } from "./modeling.ts";
 import { draftTitle } from "./roundsDraft.ts";
 import type { RoundsDraft } from "./roundsDraft.ts";
@@ -42,25 +46,42 @@ export function ModelingStart({ record, table, onExitTerms }: Props) {
   );
 }
 
-/** A record built from events: the event Modeling starts after, chosen here, and how many come after it. */
+/** The select's value for Modeling's own date, set from the Table. */
+const AS_OF = "as-of";
+
+/** Starting after an event again: Modeling's date goes. */
+function afterEvent(record: RoundsDraft, after: string): RoundsDraft {
+  const { asOf: _asOf, ...rest } = record;
+  return { ...rest, after };
+}
+
+/** A record built from events: the event Modeling starts after, chosen here, or its date; and how many come after it. */
 function AfterAnEvent({ record, onRecord }: { record: RoundsDraft; onRecord: (next: RoundsDraft) => void }) {
-  const at = record.events.findIndex((e) => String(e.json.id) === record.after);
+  const asOf = record.asOf;
+  // As of Modeling's date, the last event dated on or before it (L2).
+  const at = asOf ? lastOnOrBefore(record.events.map((e) => e.json), asOf) : record.events.findIndex((e) => String(e.json.id) === record.after);
   const event = record.events[at];
   const last = record.events.at(-1)!;
   const later = record.events.length - at - 1;
-  const where = event ? startsAfter({ number: at + 1, title: draftTitle(event.json) }) : "after the record's last event";
+  const where = event
+    ? startsAfter({ number: at + 1, title: draftTitle(event.json), ...(asOf ? { asOf } : {}) })
+    : asOf
+      ? `as of ${dateText(asOf)}, before any event the record dates`
+      : "after the record's last event";
   return (
     <>
       <p>
         Modeling starts {where}
-        {event && later === 0 ? ", the record's last event" : ""}. The payouts and the trial rounds use the record's cap table there.
+        {event && later === 0 && !asOf ? ", the record's last event" : ""}.{asOf ? " That's the record as of then, grants past their expiry out, set from the Table." : ""} The payouts
+        and the trial rounds use the record's cap table there.
         {event && later > 0 && ` The record has ${later === 1 ? "1 event" : `${later} events`} after it, which Modeling leaves out.`}
       </p>
       <div className="field">
         <label htmlFor={START_AFTER} className="field__label">
           Modeling starts after
         </label>
-        <select id={START_AFTER} value={record.after} onChange={(e) => onRecord({ ...record, after: e.target.value })}>
+        <select id={START_AFTER} value={asOf ? AS_OF : record.after} onChange={(e) => e.target.value !== AS_OF && onRecord(afterEvent(record, e.target.value))}>
+          {asOf && <option value={AS_OF}>As of {dateText(asOf)}, from the Table</option>}
           {record.events.map((e, i) => (
             <option key={e.key} value={String(e.json.id)}>
               {i + 1}. {draftTitle(e.json)}
@@ -76,7 +97,7 @@ function AfterAnEvent({ record, onRecord }: { record: RoundsDraft; onRecord: (ne
           className="add"
           id={START_AT_LAST}
           onClick={() => {
-            onRecord({ ...record, after: String(last.json.id) });
+            onRecord(afterEvent(record, String(last.json.id)));
             // The button goes once it's done its work: the keyboard stays on the card.
             setTimeout(() => document.getElementById("modeling-start-heading")?.focus(), 0);
           }}

@@ -403,6 +403,18 @@ describe("the table as of a date (L2, L18)", () => {
     expect(after.capTable.positions.find((p) => p.holder === "employee_d" && p.security === "options_0.1")).toBeUndefined();
     expect(after.capTable.unissuedPool.minus(on.capTable.unissuedPool).toNumber()).toBe(200000);
   });
+
+  it("gives each class of stock's authorized shares recorded by then, in the table's order (L16; 11l1)", () => {
+    const shares = (date: string) => ledgerAsOf(quillfern, date).authorized.map((a) => [a.security, a.shares.toFixed()]);
+    // The company record's 30,000,000 common from the first event; each series' own with its round.
+    expect(shares("2020-12-31")).toEqual([]);
+    expect(shares("2021-01-15")).toEqual([["common", "30000000"]]);
+    expect(shares("2022-08-01")).toEqual([["common", "30000000"], ["seed", "4000000"]]);
+    expect(shares("2025-12-31")).toEqual([["common", "30000000"], ["seed", "4000000"], ["series_a", "5000000"]]);
+    // A class with none recorded isn't listed: Millrace's events, read as a ledger, record none.
+    const millrace = readCaseFile("millrace", "inputs.json") as { holders: unknown; events: unknown };
+    expect(ledgerAsOf({ holders: millrace.holders, events: millrace.events }, "2030-12-31").authorized).toEqual([]);
+  });
 });
 
 // ---------- every round case, read as a ledger ----------

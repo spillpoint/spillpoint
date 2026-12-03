@@ -36,6 +36,7 @@ import { documentsOf } from "./papers.ts";
 import { assignIds, buildExit, draftFromExit, fieldForPath, moneyText, multipleText, percentText, percentToFraction, shareText } from "./draft.ts";
 import type { Draft, DraftHolder } from "./draft.ts";
 import type { Paper } from "./papers.ts";
+import { lastOnOrBefore } from "./rounds.ts";
 import type { Rounds } from "./rounds.ts";
 
 type Json = Record<string, unknown>;
@@ -73,8 +74,10 @@ export interface RoundsDraft {
   /** The starting table's holders first, if there is one, then the ones added here. */
   holders: RoundsHolder[];
   events: EventDraft[];
-  /** The event whose cap table the payouts use, by id (C2). */
+  /** The event whose cap table the payouts use, by id (C2). With `asOf`, it's the last event on or before it, kept so. */
   after: string;
+  /** Modeling's date, on a record (11l1, P15): Modeling starts from the record as of it. Absent, after `after`. */
+  asOf?: string;
   nextKey: number;
   /**
    * The cap table the company starts from (R31), as typed on the Cap table tab, when its first event is one; null when
@@ -168,7 +171,7 @@ export function draftFromRounds(rounds: Rounds): RoundsDraft {
     return { key: key(), json, ...papers(ev) };
   });
   return {
-    holders, events, after: rounds.after, nextKey: n + 1, start,
+    holders, events, after: rounds.after, ...(rounds.asOf ? { asOf: rounds.asOf } : {}), nextKey: n + 1, start,
     ...(rounds.company ? { company: rounds.company } : {}), ...(rounds.plan ? { plan: rounds.plan } : {}),
     ...(rounds.companyDocuments ? { companyPapers: rounds.companyDocuments } : {}),
   };
@@ -330,7 +333,8 @@ export function buildRounds(d: RoundsDraft): Rounds {
     ...(documents ? { documents } : {}),
     // The company's own papers (11k1), only when any is marked.
     ...(d.companyPapers && d.companyPapers.length > 0 ? { companyDocuments: d.companyPapers } : {}),
-    after: d.after,
+    // 11l1: as of Modeling's date, the last event on or before it (L2), so everything that names one names it.
+    ...(d.asOf ? { asOf: d.asOf, after: String(events[lastOnOrBefore(events, d.asOf)]?.id ?? "") } : { after: d.after }),
   };
 }
 
@@ -359,6 +363,8 @@ function lastId(d: RoundsDraft): string {
   return String(d.events.at(-1)?.json.id ?? "");
 }
 function keepingAfter(before: RoundsDraft, next: RoundsDraft): RoundsDraft {
+  // 11l1: as of Modeling's date, the event it starts after is worked out from the dates as the record is built.
+  if (next.asOf) return next;
   const followed = before.after === lastId(before) || !next.events.some((e) => e.json.id === before.after);
   return followed ? { ...next, after: lastId(next) } : next;
 }
@@ -405,8 +411,8 @@ export function freshId(taken: Set<string>, base: string): string {
 
 /**
  * A new event of a type, at the end, with its fields blank for the engine to
- * name until they're filled. A priced round's series is the next letter
- * ("Series A Preferred", then B), with the most common terms: a 1x
+ * name until they're filled. A priced round's series is the letter after the last
+ * "Series" named ("Series A Preferred", then B), with the most common terms: a 1x
  * non-participating preference and broad-based weighted-average
  * anti-dilution, SPEC's default. After a starting table it's the letter after
  * the last "Series" it has: Series B, after a Series A (R31). It ranks
@@ -431,9 +437,11 @@ export function addEvent(d: RoundsDraft, type: EventType, before: CapTable | nul
     const classes = new Set([...typed.map((x) => String(x.id)), ...(before?.securities ?? []).map((x) => x.id)]);
     const named = [...typed.map((x) => String(x.name ?? "")), ...(before?.securities ?? []).filter((x) => x.kind === "preferred").map((x) => x.name)];
     const lettered = named.map((n) => /^Series ([A-Z])\b/.exec(n)?.[1]).filter((l): l is string => l != null).map((l) => l.charCodeAt(0) - 65);
-    // A round as recorded counts too (11k2), so a second one is Series B, as a second worked-out one is.
-    const rounds = Math.max(d.events.filter((e) => e.json.type === "priced_round" || e.json.type === "recorded_round").length, ...lettered.map((i) => i + 1));
-    const letter = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[rounds] ?? String(rounds + 1);
+    // From the 11k2 review (item 6): the letter after the last "Series X" this part names, its events' series and the
+    // table it builds on, or Series A when it names none. Rounds aren't counted: a Seed is no Series A, and Millrace's
+    // Seed, Series A and Series B are followed by Series C, on the Ledger as in Modeling.
+    const next = lettered.length === 0 ? 0 : Math.max(...lettered) + 1;
+    const letter = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[next] ?? String(next + 1);
     const series = freshId(new Set([...classes, ...ids]), `series_${letter.toLowerCase()}`);
     const newSeries = { id: series, name: `Series ${letter} Preferred`, kind: "preferred", preference_multiple: "1", participation: "non_participating", cap_multiple: null, anti_dilution: "broad_based" };
     const ranked = seniority.length === 0 ? [[series]] : [[series, ...seniority[0]!], ...seniority.slice(1)];

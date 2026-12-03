@@ -103,7 +103,7 @@ describe("a round as recorded, entered on the Ledger (L13)", () => {
     await addSeriesA();
     const [purchase, conversion] = within(last()).getAllByLabelText("Shares issued") as HTMLInputElement[];
     // The SAFE outstanding before it is listed to convert, its count blank for the papers.
-    expect((within(last()).getByLabelText("SAFE or note") as HTMLSelectElement).selectedOptions[0]!.textContent).toBe("Ivy Fund's SAFE, $500,000 (safe-1)");
+    expect((within(last()).getByLabelText("SAFE or note") as HTMLSelectElement).selectedOptions[0]!.textContent).toBe("Ivy Fund's SAFE, $500,000");
     const worked = workOutRecordedRound({ holders: small.holders, events: [...small.events, seriesA()] }, "series_a");
     expect(worked.notWorkedOut).toBeNull();
     expect(workedIn(purchase!)).toBe(worked.purchases[0]!.shares.toFixed());

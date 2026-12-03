@@ -325,7 +325,7 @@ describe("a SAFE or note not chosen yet (from the 11j2b1 review)", () => {
     choose(within(ledger()).getByLabelText("Type of event"), event);
     click("Add it at the end");
     if (what) choose(within(last()).getByLabelText("What moves"), what);
-    expect(showing(within(last()).getByLabelText(label) as HTMLSelectElement)).toEqual(["Choose one", ["Choose one", "Ivy Fund's SAFE, $500,000 (safe-1)"]]);
+    expect(showing(within(last()).getByLabelText(label) as HTMLSelectElement)).toEqual(["Choose one", ["Choose one", "Ivy Fund's SAFE, $500,000"]]);
   });
 
   it("still marks one the list hasn't: a SAFE ended before it's issued", async () => {
@@ -335,7 +335,7 @@ describe("a SAFE or note not chosen yet (from the 11j2b1 review)", () => {
     choose(within(ledger()).getByLabelText("Type of event"), "A SAFE or note repaid or cancelled");
     click("Add it at the end");
     type(within(last()).getByLabelText("Date"), "2024-01-01");
-    choose(within(last()).getByLabelText("SAFE or note"), "Ivy Fund's SAFE, $500,000 (safe-1)");
+    choose(within(last()).getByLabelText("SAFE or note"), "Ivy Fund's SAFE, $500,000");
     fireEvent.click(within(last()).getByRole("button", { name: /^Move .* earlier$/ }));
     expect(showing(within(card(/^2\. /)).getByLabelText("SAFE or note") as HTMLSelectElement)[0]).toBe("safe-1 (not outstanding before this event)");
   });
