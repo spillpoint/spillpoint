@@ -13,7 +13,7 @@ import type { OcxWorkbook } from "spillpoint";
 
 import { FORM_URL, ISSUE_URL, REPO_URL } from "../../site/links.ts";
 import { App } from "../src/App.tsx";
-import { EXPORT_LINE, SHARE_HELP } from "../src/firstVisit.ts";
+import { EXPORT_LINE, PAPERS_LINE, SHARE_HELP } from "../src/firstVisit.ts";
 import { applyOcxChange } from "../../../packages/engine/test/support/ocx.ts";
 import type { OcxFixture } from "../../../packages/engine/test/support/ocx.ts";
 import { xlsxOf } from "./workbooks.ts";
@@ -59,7 +59,9 @@ describe("opening an export, as a way to start", () => {
     const select = within(start).getByLabelText("Start from");
     // In the page's order: the export's button, its line, "or", then the picker. Nothing to choose comes before it.
     expect(header.querySelectorAll("button, select")[0]).toBe(button);
-    expect(start.textContent).toBe(`Open a cap table export${LINE}orStart from ${select.textContent}`);
+    // 11k1: "Start from your company's papers" beside it, as prominent, before "or" and the examples.
+    expect(start.textContent).toBe(`Open a cap table export${LINE}Start from your company's papers${PAPERS_LINE}orStart from ${select.textContent}`);
+    expect(within(start).getByRole("button", { name: "Start from your company's papers" }).className).toContain("file-button--primary");
     expect(within(start).getByText("or").tagName).toBe("SPAN");
     // It's the page's main action, drawn as one.
     expect(button.className).toContain("file-button--primary");

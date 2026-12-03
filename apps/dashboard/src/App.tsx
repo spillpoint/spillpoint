@@ -21,7 +21,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
-import { D, buildCapTables, parseExact, solve } from "spillpoint";
+import { D, InputError, LedgerRefusal, buildCapTables, parseExact, solve } from "spillpoint";
 import type { CapTable, LedgerTable as LedgerTableT } from "spillpoint";
 import build from "virtual:build";
 import examples from "virtual:examples";
@@ -36,21 +36,23 @@ import { FounderView } from "./FounderView.tsx";
 import { PayoffChart } from "./PayoffChart.tsx";
 import { PaymentsView } from "./PaymentsView.tsx";
 import { PayoutTable } from "./PayoutTable.tsx";
-import { RoundsView } from "./RoundsView.tsx";
+import { RoundsView, classesOf } from "./RoundsView.tsx";
 import { outstandingWords } from "./conversions.ts";
 import { useAnalysis } from "./analysis.ts";
 import { defaultHolder } from "./capTable.ts";
 import { changeAt, nodeAt, seriesNodes } from "./curves.ts";
-import { NotShownYet, buildExit, carryExitTerms, checkBuilt, fieldId, scratchDraft } from "./draft.ts";
+import { NotShownYet, buildExit, carryExitTerms, checkBuilt, fieldId, scratchDraft, withoutStock } from "./draft.ts";
 import type { Built, Checked, Draft } from "./draft.ts";
 import { PAYOUTS, fileName, fileText, readFile } from "./file.ts";
 import type { PartId, TabId, Where } from "./file.ts";
-import { EXPORT_LINE } from "./firstVisit.ts";
+import { EXPORT_LINE, PAPERS_LINE } from "./firstVisit.ts";
 import { ImportReview } from "./ImportReview.tsx";
 import { LedgerTable } from "./LedgerTable.tsx";
 import { WorthChecking, refusedEvent } from "./WorthChecking.tsx";
+import { SETUP_START, Setup } from "./Setup.tsx";
+import type { SetupState } from "./Setup.tsx";
 import { paperFieldId } from "./RecordCards.tsx";
-import { firstPlanAt, missingPapers, papersFor } from "./papers.ts";
+import { companyPapersFor, firstPlanAt, missingPapers, papersFor } from "./papers.ts";
 import { ModelingStart } from "./ModelingStart.tsx";
 import { recordBase, trialsDraft } from "./modeling.ts";
 import type { ImportUse } from "./ImportReview.tsx";
@@ -64,7 +66,7 @@ import { paid } from "./paid.ts";
 import { ShareSummary } from "./ShareSummary.tsx";
 import { shortDollars, withoutCodes } from "./format.ts";
 import { saleLimitText } from "./saleLimits.ts";
-import { dateText, eventViews, exampleContents, fromRecord, fromRounds, recordTables } from "./rounds.ts";
+import { dateText, eventViews, exampleContents, fromRecord, fromRounds, hasStock, recordTables, stockIssuedIn } from "./rounds.ts";
 import type { FromRecord, FromRounds, RecordTables, Rounds, TableAfter } from "./rounds.ts";
 import { addEvent, blankRounds, buildRounds, draftFromRounds, draftTitle, eventFieldId, locate, otherBlanks, removeEvent, startingRounds, withStart } from "./roundsDraft.ts";
 import { recordFromTrial } from "./recordTrial.ts";
@@ -75,6 +77,8 @@ const SCRATCH_ROUNDS = "scratch-rounds";
 const FILE = "file";
 /** A cap table imported from an Open Cap Format export (M6). */
 const IMPORTED = "imported";
+/** "Start from your company's papers" (11k1): a record with nothing in it yet, and the guided setup open on the Ledger. */
+const PAPERS = "papers";
 
 /** Where a cap table starts: an example from cases/, a blank table, or a file. */
 interface Start {
@@ -95,10 +99,18 @@ interface Start {
   origin?: Origin;
   /** Where it opens: a file where it was saved; otherwise Modeling, Payouts (11j1b). */
   where?: Where;
+  /** 11k1: opens with the guided setup, "Start from your company's papers". */
+  setup?: boolean;
 }
 
 function startFrom(id: string): Start {
   const example = examples.find((e) => e.id === id);
+  if (id === PAPERS) {
+    // 11k1: an empty record, no company, holders or events yet, filled in from the papers. Nothing to pay out until stock is.
+    const draft = withoutStock(scratchDraft());
+    const rounds: Rounds = { holders: [], events: [], after: "" };
+    return { id, label: "Your company, from its papers", fictional: false, draft, name: "My company", defaultExitValue: "50000000", rounds, where: LEDGER, setup: true };
+  }
   if (id === SCRATCH_ROUNDS) {
     // One founder with all the common stock, as one event to build on (M4k).
     const rounds = blankRounds();
@@ -259,6 +271,15 @@ function withTrials(s: Session, next: RoundsDraft): Session {
  */
 function withRecord(s: Session, next: RoundsDraft): Session {
   const rounds = buildRounds(next);
+  // 11k1: a record with no stock issued yet, an empty one included, is kept as it is, with nothing to pay out until
+  // stock is. One the engine refuses goes on, to be said where it's refused.
+  let issued = true;
+  try {
+    issued = stockIssuedIn(rounds);
+  } catch (e) {
+    if (!(e instanceof InputError || e instanceof LedgerRefusal)) throw e;
+  }
+  if (!issued) return { ...s, record: next, recordGood: rounds, recordProblem: null, draft: withoutStock(s.draft) };
   const result = fromRecord(rounds, s.draft.range);
   if (!result.ok) return { ...s, record: next, recordProblem: problemIn(next, rounds, s.draft.range, result, fromRecord) };
   const kept = { ...s, record: next, recordGood: rounds, recordProblem: null };
@@ -278,6 +299,19 @@ function withoutTrials(s: Session): Session | null {
   const draft = s.record ? (table?.ok ? table.draft : null) : s.trials.start;
   if (!draft) return null;
   return { ...s, trials: null, trialsGood: null, trialsProblem: null, ...paidOn(s, draft) };
+}
+
+/** Where a record with nothing to pay out yet opens (11k1): Cap table, Ledger, where it's entered. */
+const LEDGER: Where = { part: "cap_table", tab: "ledger" };
+
+/** Whether a record issues stock (11k1), its engine refusal counted as stock, to be said where it's refused. */
+function recordHasStock(record: Rounds): boolean {
+  try {
+    return stockIssuedIn(record);
+  } catch (e) {
+    if (e instanceof InputError || e instanceof LedgerRefusal) return true;
+    throw e;
+  }
 }
 
 /** The holder you are, by id in this cap table: the one chosen, or else whoever holds the most common stock. */
@@ -455,6 +489,9 @@ export function App() {
   const choose = (id: string) => {
     if (okToLose("Start over")) begin(startFrom(id), null);
   };
+  const startFromPapers = () => {
+    if (okToLose("Start from your company's papers")) begin(startFrom(PAPERS), null);
+  };
   const save = () => {
     // Only a table the engine accepts is saved, so a saved file always opens.
     if (!checked.ok) {
@@ -470,8 +507,10 @@ export function App() {
       return;
     }
     const name = fileName(session.name);
-    // The view goes in too, so the file reopens where you were.
-    const view = { exitValue: insideRange(session.exitValue, checked.exit.range).toString(), you: youIn(built, checked.exit.capTable, session.youKey), where: session.where };
+    // The view goes in too, so the file reopens where you were. A record with no stock yet has nothing to pay out, and
+    // keeps no view: it opens on the Ledger (11k1).
+    const noStock = session.recordGood != null && !recordHasStock(session.recordGood);
+    const view = noStock ? undefined : { exitValue: insideRange(session.exitValue, checked.exit.range).toString(), you: youIn(built, checked.exit.capTable, session.youKey), where: session.where };
     download(name, fileText(session.name, session.draft, view, session.recordGood, session.origin, session.trialsGood));
     setUnsaved(false);
     setFileStatus({ kind: "done", text: `Saved as ${name}, in your downloads.` });
@@ -498,6 +537,8 @@ export function App() {
       trials: result.trials,
       ...(result.origin ? { origin: result.origin } : {}),
       ...(result.view?.where ? { where: result.view.where } : {}),
+      // 11k1: a record with no stock yet opens on the Ledger, where it's entered.
+      ...(result.rounds && !recordHasStock(result.rounds) ? { where: LEDGER } : {}),
     };
     begin(start, { kind: "done", text: `Opened ${file.name}.` });
   };
@@ -608,6 +649,15 @@ export function App() {
                 {EXPORT_LINE}
               </p>
             </div>
+            {/* 11k1: the other way to start your own, as prominent: from the company's papers, a step at a time. */}
+            <div className="start__papers">
+              <button type="button" className="file-button file-button--primary" onClick={startFromPapers} aria-describedby="start-papers-line">
+                Start from your company's papers
+              </button>
+              <p id="start-papers-line" className="start__line">
+                {PAPERS_LINE}
+              </p>
+            </div>
             <span className="start__or">or</span>
             <label className="masthead__example">
               Start from{" "}
@@ -620,6 +670,7 @@ export function App() {
                 ))}
                 <option value={SCRATCH}>A blank cap table</option>
                 <option value={SCRATCH_ROUNDS}>A blank company, built from its rounds</option>
+                {session.start.id === PAPERS && <option value={PAPERS}>Your company, from its papers</option>}
                 {session.start.id === FILE && <option value={FILE}>{session.start.name} (from a file)</option>}
                 {session.start.id === IMPORTED && <option value={IMPORTED}>{session.start.name} (imported)</option>}
               </select>
@@ -723,6 +774,25 @@ function GovernanceNote() {
       documented defaults; where your documents differ, they win. Everything runs on this computer: nothing you enter is sent
       anywhere.
     </aside>
+  );
+}
+
+/**
+ * 11k1: a record with no stock issued yet, a company started from its papers say, has nothing to pay out, and nothing
+ * for Modeling to start from, until stock is. Said on Payouts and Rounds, with the way to the Ledger, where it's entered.
+ */
+function NothingYet({ what, onLedger }: { what: "pay out" | "model"; onLedger: () => void }) {
+  return (
+    <div className="card nothing-yet" role="status">
+      <h2>Nothing to {what} yet</h2>
+      <p>
+        There's nothing to {what} until stock is issued: the record has none yet. Enter the founders' stock on the{" "}
+        <button type="button" className="link-button" onClick={onLedger}>
+          Ledger
+        </button>
+        , from their stock purchase agreements.
+      </p>
+    </div>
   );
 }
 
@@ -911,6 +981,10 @@ function Workspace(props: WorkspaceProps) {
 
   // 11j2c2: a trial event recorded from its papers, said on Rounds while it's on the Ledger, with the way to it there.
   const [recorded, setRecorded] = useState<{ key: string; title: string } | null>(null);
+  // 11k1: the guided setup, open on the Ledger from "Start from your company's papers", or opened there.
+  const [setup, setSetup] = useState<SetupState | null>(start.setup ? SETUP_START : null);
+  // 11k1: a record with no stock issued yet, an empty one included, has nothing to pay out or model yet.
+  const nothingToPay = record != null && record.built != null && !hasStock(record.built.tables);
   const recordTrial = (key: string) => {
     const made = onRecordTrial(key);
     if (!made) return;
@@ -1016,7 +1090,11 @@ function Workspace(props: WorkspaceProps) {
     <main>
       <p className="example-label">
         {start.fictional && <span className="badge">Fictional example</span>} {start.label}
-        {record ? `, built from its ${record.rounds.events.length === 1 ? "1 event" : `${record.rounds.events.length} events`}` : ""}
+        {record
+          ? record.rounds.events.length === 0
+            ? ", with no events yet"
+            : `, built from its ${record.rounds.events.length === 1 ? "1 event" : `${record.rounds.events.length} events`}`
+          : ""}
         {tried > 0 ? `, with ${tried === 1 ? "1 trial round" : `${tried} trial rounds`}` : ""}
         {edited && start.id !== SCRATCH && start.id !== SCRATCH_ROUNDS ? ", with your changes" : ""}
         {unsaved && <span className="tag tag--quiet example-label__unsaved">Not saved</span>}
@@ -1035,7 +1113,34 @@ function Workspace(props: WorkspaceProps) {
             onField={toField}
             record={record ? { events: record.rounds.events.length, onEditDirectly } : null}
           >
-            {record && recordBuilt && record.events && (
+            {record && !setup && (
+              <p className="ledger__setup">
+                Entering the company's papers?{" "}
+                <button type="button" className="link-button" onClick={() => setSetup(SETUP_START)}>
+                  Go through them with the guided setup
+                </button>
+              </p>
+            )}
+            {record && setup && (
+              <div className="ledger">
+                <div className="ledger__events">
+                  {tab === "ledger" && (
+                    <Setup
+                      draft={record.rounds}
+                      onDraft={record.onRounds}
+                      problem={record.problem}
+                      tables={record.tables}
+                      classes={classesOf(record.tables)}
+                      state={setup}
+                      onState={setSetup}
+                      onClose={() => setSetup(null)}
+                    />
+                  )}
+                </div>
+                <LedgerTable events={record.events} />
+              </div>
+            )}
+            {record && !setup && recordBuilt && record.events && (
               <WorthChecking
                 built={recordBuilt}
                 events={record.events}
@@ -1043,9 +1148,11 @@ function Workspace(props: WorkspaceProps) {
                 papers={missing}
                 onPapers={toPapers}
                 onCompany={record.rounds.company ? null : toCompany}
+                companyPapers={record.rounds.company ? companyPapersFor(record.rounds.companyPapers).filter((p) => !p.marked?.have).map((p) => p.paper) : []}
+                onCompanyPapers={toCompany}
               />
             )}
-            {record && (
+            {record && !setup && (
               <div className="ledger">
                 {/* One list of events at a time, so their fields' ids are the page's own (11j1a). */}
                 <div className="ledger__events">
@@ -1080,7 +1187,8 @@ function Workspace(props: WorkspaceProps) {
       <div role="tabpanel" id="part-panel-modeling" aria-labelledby="part-modeling" hidden={where.part !== "modeling"}>
         <TabList className="tabs" label="Modeling" items={MODELING_TABS} current={tab} onPick={go} tabId={(t) => `tab-${t}`} panelId={(t) => `panel-${t}`} />
         <div role="tabpanel" id="panel-rounds" data-tab="rounds" aria-labelledby="tab-rounds" hidden={tab !== "rounds"}>
-          {tab === "rounds" && (
+          {tab === "rounds" && nothingToPay && <NothingYet what="model" onLedger={() => go("ledger")} />}
+          {tab === "rounds" && !nothingToPay && (
             <>
               <ModelingStart record={record ? { rounds: record.rounds, onRounds: record.onRounds } : null} table={record ? null : { date: tableDate, imported }} onExitTerms={toExitTerms} />
               {/* 11j2c2: a trial event recorded from its papers is the record's now, on the Ledger, and no longer Modeling's. */}
@@ -1115,7 +1223,9 @@ function Workspace(props: WorkspaceProps) {
         </div>
 
         <div role="tabpanel" id="panel-payouts" data-tab="payouts" aria-labelledby="tab-payouts" hidden={tab !== "payouts"}>
-          {good && exit && pc ? (
+          {nothingToPay ? (
+            <NothingYet what="pay out" onLedger={() => go("ledger")} />
+          ) : good && exit && pc ? (
             <>
             {roundsProblem && (
               <div className="notice notice--problem" role="status">

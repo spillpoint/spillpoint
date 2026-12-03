@@ -64,20 +64,26 @@
 // whether the founder has each one and a note, never the papers themselves:
 // {..., "events": [...], "documents": {"<event id>": [{"paper", "have", "note"}]}}.
 //
+// Since 11k1 the company's own papers, its certificate of incorporation, are kept the same way in a field of their
+// own beside them, so no event's id can clash with them: {"company_documents": [{"paper", "have", "note"}]}. And a
+// record can have no stock yet, no events even: a company started from its papers, saved after its first step. Its
+// Modeling starts after no event, {"after_event": null} when it has none, and with nothing to pay out it keeps no
+// view: it opens on the Ledger.
+//
 // Since 11j1b a version 8 file's view says where it was saved, the page's part
 // and its tab, and opens there: {"part": "cap_table", "tab": "ledger", ...}.
 // One with neither, as 11j1a saved them, opens on Modeling, Payouts, where
 // every earlier file opens.
 
-import { InputError, UnsupportedTermError, parseExact, readExit } from "spillpoint";
+import { InputError, LedgerRefusal, UnsupportedTermError, parseExact, readExit } from "spillpoint";
 import type { ExitInput } from "spillpoint";
 
-import { NotShownYet, buildExit, checkShown, draftFromExit } from "./draft.ts";
+import { NotShownYet, buildExit, checkShown, draftFromExit, scratchDraft, withoutStock } from "./draft.ts";
 import type { Draft } from "./draft.ts";
 import { shortDollars, withoutCodes } from "./format.ts";
 import { recordBase, tableRecord, trialPart, trialsOn } from "./modeling.ts";
-import { readDocuments } from "./papers.ts";
-import { fromRecord, fromRounds } from "./rounds.ts";
+import { readDocuments, readPaperList } from "./papers.ts";
+import { fromRecord, fromRounds, stockIssuedIn } from "./rounds.ts";
 import type { ExitTerms, Rounds } from "./rounds.ts";
 import type { Origin } from "./roundsDraft.ts";
 
@@ -90,7 +96,7 @@ const FIELDS_7 = [
   "payment_schedules", "view",
 ];
 /** Version 8's (11j1a): since 11j2a a ledger's `company` and `plan` too, and since 11j2b2 the papers, `documents`. */
-const FIELDS_8 = ["format", "version", "name", "company", "holders", "plan", "events", "documents", "modeling", "view"];
+const FIELDS_8 = ["format", "version", "name", "company", "holders", "plan", "events", "documents", "company_documents", "modeling", "view"];
 const MODELING_FIELDS = ["from", "holders", "rounds", "range", "exit_date", "carve_out", "payment_schedules"];
 const VIEW_FIELDS = ["exit_value", "you"];
 /** Version 8's view: where you were, the part and its tab (11j1b), before the exit value and the holder you are. */
@@ -138,8 +144,11 @@ export function fileText(name: string, draft: Draft, view?: View, record?: Round
     events: kept.events,
     // The papers each event comes from (11j2b2): whether the founder has each, and a note. Only when any is marked.
     ...(kept.documents ? { documents: kept.documents } : {}),
+    // The company's own papers (11k1), apart from the events', marked the same way.
+    ...(kept.companyDocuments ? { company_documents: kept.companyDocuments } : {}),
     modeling: {
-      from: { after_event: kept.after },
+      // 11k1: a record with no events yet starts Modeling after none.
+      from: { after_event: kept.events.length > 0 ? kept.after : null },
       holders: tried.holders,
       rounds: tried.events,
       range: json.range,
@@ -281,12 +290,13 @@ export function readFile(text: string): Opened {
   const name = typeof file.name === "string" && file.name.trim() ? file.name.trim() : "Untitled cap table";
   const opened = version === 8 ? openRecord(file) : openVersion7(file);
   if ("message" in opened) return { ok: false, message: opened.message };
-  const view = file.view == null ? null : readView(file.view, opened.read, version === 8 ? VIEW_FIELDS_8 : VIEW_FIELDS);
+  const view = file.view == null || opened.read == null ? null : readView(file.view, opened.read, version === 8 ? VIEW_FIELDS_8 : VIEW_FIELDS);
   if (typeof view === "string") return { ok: false, message: view };
   return { ok: true, name, draft: opened.draft, view, rounds: opened.rounds, origin: opened.origin, trials: opened.trials };
 }
 
-type Opening = { read: ExitInput; draft: Draft; rounds: Rounds | null; origin: Origin | null; trials: Rounds | null } | { message: string };
+/** `read` is null for a record with no stock yet (11k1), which has no cap table to pay out, and keeps no view. */
+type Opening = { read: ExitInput | null; draft: Draft; rounds: Rounds | null; origin: Origin | null; trials: Rounds | null } | { message: string };
 
 /**
  * A file of version 7 or before, once migrated, as it always opened: its rounds are the record, Modeling starting
@@ -306,13 +316,17 @@ function openVersion7(file: Json): Opening {
  * events or a cap table's starting table, before anything is built on it, so a problem says which part it's in.
  */
 function openRecord(file: Json): Opening {
-  const { company: companyRecord, holders, plan, events, documents: papers, modeling } = file;
-  if (!Array.isArray(holders) || !Array.isArray(events) || events.length === 0) {
+  const { company: companyRecord, holders, plan, events, documents: papers, company_documents: companyPapers, modeling } = file;
+  // 11k1: a record may have no events yet, a company started from its papers; it still lists its holders and events.
+  if (!Array.isArray(holders) || !Array.isArray(events)) {
     return { message: "Its record needs its holders and its events: a cap table entered directly is one event, the cap table the company starts from." };
   }
   // The papers each event comes from (11j2b2): only the record's events have them.
   const documents = papers == null ? undefined : readDocuments(papers, (events as Json[]).map((e) => String(e?.id)));
   if (typeof documents === "string") return { message: documents };
+  // The company's own papers (11k1), in a field of their own.
+  const companyDocuments = companyPapers == null ? undefined : readPaperList(companyPapers, "Its company's papers, company_documents,");
+  if (typeof companyDocuments === "string") return { message: companyDocuments };
   if (typeof modeling !== "object" || modeling === null || Array.isArray(modeling)) return { message: "It needs its modeling: where it starts, and the sale's terms." };
   const m = modeling as Json;
   const unknown = Object.keys(m).filter((k) => !MODELING_FIELDS.includes(k));
@@ -322,21 +336,21 @@ function openRecord(file: Json): Opening {
     // Modeling as of a date comes with the cap table as of a date (11l). Until then it starts after an event.
     return { message: "Its modeling starts as of a date, which this page can't do yet: it starts after one of the record's events." };
   }
-  if (from == null || typeof from !== "object" || Object.keys(from).join() !== "after_event" || typeof from.after_event !== "string") {
-    return { message: 'Its modeling needs where it starts: {"after_event": "<an event\'s id>"}.' };
+  const noEvents = events.length === 0;
+  if (from == null || typeof from !== "object" || Object.keys(from).join() !== "after_event" || (noEvents ? from.after_event !== null : typeof from.after_event !== "string")) {
+    return { message: noEvents ? 'Its record has no events yet, so its modeling starts after none: {"after_event": null}.' : 'Its modeling needs where it starts: {"after_event": "<an event\'s id>"}.' };
   }
   const tried = { holders: m.holders ?? [], events: m.rounds ?? [] };
   if (!Array.isArray(tried.holders) || !Array.isArray(tried.events)) return { message: "Its trial rounds need to be lists: the holders only they name, and their events." };
   if (m.exit_date != null && typeof m.exit_date !== "string") return { message: "Its sale date isn't readable: it should be a date, like 2026-06-30." };
   const terms: ExitTerms = { exit_date: m.exit_date, carve_out: m.carve_out, payment_schedules: m.payment_schedules };
   const record: Rounds = {
-    holders: holders as Json[], events: events as Json[], after: from.after_event,
+    holders: holders as Json[], events: events as Json[], after: noEvents ? "" : String(from.after_event),
     ...(companyRecord != null ? { company: companyRecord as Json } : {}), ...(plan != null ? { plan: plan as Json } : {}),
-    ...(documents ? { documents } : {}),
+    ...(documents ? { documents } : {}), ...(companyDocuments ? { companyDocuments } : {}),
   };
   const trials = tried.events.length > 0 ? tried : null;
-  // A ledger's own record (11j2a): with one, even a single starting table is a ledger's events, not a cap table alone.
-  const ledger = companyRecord != null || plan != null || documents != null || (holders as Json[]).some((h) => h != null && typeof h === "object" && "kind" in h);
+  const ledger = companyRecord != null || plan != null || documents != null || companyDocuments != null || (holders as Json[]).some((h) => h != null && typeof h === "object" && "kind" in h);
 
   // A cap table entered directly or imported: the record is its one event, the table the company starts from (C17).
   const first = events[0] as Json;
@@ -359,6 +373,22 @@ function openRecord(file: Json): Opening {
     return "message" in opened ? opened : { ...opened, rounds: null, origin, trials: company };
   }
 
+  // 11k1: a record with no stock issued yet has nothing to pay out: it's kept as it is, the sale's range with it, and
+  // opens on the Ledger. Trial events need stock on the record to start from.
+  let issued: boolean;
+  try {
+    issued = stockIssuedIn(record);
+  } catch (e) {
+    if (!(e instanceof InputError || e instanceof LedgerRefusal)) throw e;
+    return { message: `Its record can't be built. ${withoutCodes(e.message)}` };
+  }
+  if (!issued) {
+    if (trials) return { message: "Its trial rounds need stock on the record to start from, and its record has none yet." };
+    const r = m.range as unknown[] | undefined;
+    const range: [string, string] = Array.isArray(r) && r.length === 2 && r.every((x) => typeof x === "string") ? [r[0] as string, r[1] as string] : ["0", "100000000"];
+    return { read: null, draft: withoutStock({ ...scratchDraft(), range, exitDate: typeof m.exit_date === "string" ? m.exit_date : "" }), rounds: record, origin: null, trials: null };
+  }
+  // A ledger's own record (11j2a): with one, even a single starting table is a ledger's events, not a cap table alone.
   // A company's events: Modeling starts after one of them, with the trial rounds on the record's table there. The
   // sale's terms are the table the payouts use, so with trial rounds they're checked on theirs, not the record's.
   if (!trials) {
