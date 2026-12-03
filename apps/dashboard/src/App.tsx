@@ -43,7 +43,7 @@ import { defaultHolder } from "./capTable.ts";
 import { changeAt, nodeAt, seriesNodes } from "./curves.ts";
 import { NotShownYet, buildExit, carryExitTerms, checkBuilt, fieldId, scratchDraft, withoutStock } from "./draft.ts";
 import type { Built, Checked, Draft } from "./draft.ts";
-import { PAYOUTS, fileName, fileText, readFile } from "./file.ts";
+import { PAYOUTS, fileName, fileText, readFile, tableOf } from "./file.ts";
 import type { PartId, TabId, Where } from "./file.ts";
 import { EXPORT_LINE, PAPERS_LINE } from "./firstVisit.ts";
 import { ImportReview } from "./ImportReview.tsx";
@@ -54,7 +54,10 @@ import type { SetupState } from "./Setup.tsx";
 import { paperFieldId } from "./RecordCards.tsx";
 import { companyPapersFor, firstPlanAt, missingPapers, papersFor } from "./papers.ts";
 import { ModelingStart } from "./ModelingStart.tsx";
-import { recordBase, trialsDraft } from "./modeling.ts";
+import { recordBase, tableRecord, trialsDraft } from "./modeling.ts";
+import { CapTableAsOf, isDate, today } from "./CapTableAsOf.tsx";
+import type { AsOfProblem } from "./CapTableAsOf.tsx";
+import { asOfCsv, asOfView, csvName } from "./asOfTable.ts";
 import type { ImportUse } from "./ImportReview.tsx";
 import { ocfSource, ocxSource } from "./importSources.ts";
 import type { ImportSource } from "./importSources.ts";
@@ -66,9 +69,9 @@ import { paid } from "./paid.ts";
 import { ShareSummary } from "./ShareSummary.tsx";
 import { shortDollars, withoutCodes } from "./format.ts";
 import { saleLimitText } from "./saleLimits.ts";
-import { dateText, eventViews, exampleContents, fromRecord, fromRounds, hasStock, recordTables, stockIssuedIn } from "./rounds.ts";
+import { dateText, eventViews, exampleContents, fromRecord, fromRounds, hasStock, recordAsOf, recordTables, stockIssuedIn } from "./rounds.ts";
 import type { FromRecord, FromRounds, RecordTables, Rounds, TableAfter } from "./rounds.ts";
-import { addEvent, blankRounds, buildRounds, draftFromRounds, draftTitle, eventFieldId, locate, otherBlanks, removeEvent, startingRounds, withStart } from "./roundsDraft.ts";
+import { addEvent, blankRounds, buildRounds, draftFromRounds, draftTitle, eventFieldId, eventTitle, locate, otherBlanks, removeEvent, startingRounds, withStart } from "./roundsDraft.ts";
 import { recordFromTrial } from "./recordTrial.ts";
 import type { EventType, Origin, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 
@@ -326,8 +329,8 @@ const insideRange = (x: D, [lo, hi]: readonly [D, D]) => D.min(hi, D.max(lo, x))
 type FileStatus = { kind: "done" | "problem"; text: string; share?: string[] } | null;
 
 /** Saving means downloading the file; nothing leaves the computer, and the link is let go straight after. */
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+function download(name: string, text: string, type = "application/json") {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
@@ -400,13 +403,27 @@ export function App() {
   const trialsTables = useMemo(() => (trialsGood ? buildCapTables({ holders: trialsGood.holders, events: trialsGood.events }) : null), [trialsGood]);
   const trialsEvents = useMemo(() => (trialsGood && trialsTables ? eventViews(trialsGood, trialsTables) : null), [trialsGood, trialsTables]);
   /**
+   * The record for the Table (11l1): a company's events as last built; or a cap table entered directly or imported,
+   * its one event the table itself, with trial rounds on it their starting table (R31), as a save keeps it (C17).
+   */
+  const asOfRecord = useMemo((): AsOfRecord | null => {
+    if (recordGood) return { rounds: recordGood, direct: null };
+    const imported = session.origin !== null;
+    if (trialsGood) return { rounds: tableOf(trialsGood), direct: { imported } };
+    return checked.ok ? { rounds: tableRecord(built.json.cap_table as Record<string, unknown>, session.origin), direct: { imported } } : null;
+  }, [recordGood, trialsGood, checked, built, session.origin]);
+  /** "Model from this date" on the Table (11l1; answer 2 to 11j0): Modeling starts from the record as of it. */
+  const modelFrom = (date: string) => {
+    if (record) changeRecord({ ...record, asOf: date });
+  };
+  /**
    * Asks first, and says what goes (M4 plan, answer 9): the record's events go, and the trial rounds on them, and the
    * record's cap table where Modeling starts stays, never a trial round's (11j1a).
    */
   const editDirectly = () => {
     if (!record) return;
     const back = session.start.id === FILE ? "open the file again" : `start again from ${session.start.label}`;
-    const used = record.events.find((e) => String(e.json.id) === record.after);
+    const used = record.events.find((e) => String(e.json.id) === (recordGood?.after ?? record.after));
     const title = used ? draftTitle(used.json) : "the last event";
     const tried = trials ? trials.events.length - 1 : 0;
     // R31: with a starting table on this tab, the table that stays is another one, where Modeling starts.
@@ -736,6 +753,8 @@ export function App() {
         chosenExitValue={session.exitValue}
         onExitValue={(exitValue) => setSession((s) => ({ ...s, exitValue }))}
         record={record ? { rounds: record, onRounds: changeRecord, problem: session.recordProblem, tables: recordBuilt?.tables ?? null, events: recordEvents, built: recordBuilt } : null}
+        asOfRecord={asOfRecord}
+        onModelFrom={record && recordBuilt?.ledger ? modelFrom : null}
         trials={{ rounds: trials, onRounds: changeTrials, problem: session.trialsProblem, tables: trialsTables, events: trialsEvents }}
         onEditDirectly={editDirectly}
         onAddRound={addRound}
@@ -837,6 +856,12 @@ interface PartRounds<R extends RoundsDraft | null = RoundsDraft | null> {
   built?: RecordTables | null;
 }
 
+/** The record the Table reads (11l1), and whether it's a cap table entered directly or imported. */
+interface AsOfRecord {
+  rounds: Rounds;
+  direct: { imported: boolean } | null;
+}
+
 interface WorkspaceProps {
   start: Start;
   draft: Draft;
@@ -872,11 +897,15 @@ interface WorkspaceProps {
   /** The part and tab you're on (11j1b). Moving isn't an unsaved change, though a save keeps it. */
   where: Where;
   onWhere: (where: Where) => void;
+  /** The record the Table reads, as last built (11l1). */
+  asOfRecord: AsOfRecord | null;
+  /** "Model from this date": Modeling's date set to it; null where Modeling starts from a cap table whatever the date. */
+  onModelFrom: ((date: string) => void) | null;
 }
 
 function Workspace(props: WorkspaceProps) {
   const { start, draft, name, built, checked, edited, unsaved, onDraft, onName, youKey, onYouKey, chosenExitValue, onExitValue: setExitValue } = props;
-  const { record, trials, onEditDirectly, onAddRound, onBackToTable, onRecordTrial, imported, tableDate, opening, where, onWhere } = props;
+  const { record, trials, onEditDirectly, onAddRound, onBackToTable, onRecordTrial, imported, tableDate, opening, where, onWhere, asOfRecord, onModelFrom } = props;
   // The rounds' problem the payouts mention: the record's first, as the trial rounds start from it.
   const roundsProblem = record?.problem ?? trials.problem;
   const lastGood = useRef<Good | null>(null);
@@ -1091,6 +1120,64 @@ function Workspace(props: WorkspaceProps) {
     el?.focus();
   };
 
+  // 11l1: the Table, the record as of a date, today's until another is chosen (notes/plan-2.0.md, section 3). Moving it
+  // doesn't move Modeling's date: "Model from this date" does (answer 2 to 11j0).
+  const [tableAsOf, setTableAsOf] = useState(today);
+  const asOfRounds = asOfRecord?.rounds ?? null;
+  const dated = useMemo(() => {
+    if (!asOfRounds || !isDate(tableAsOf)) return null;
+    try {
+      return recordAsOf(asOfRounds, tableAsOf);
+    } catch (e) {
+      if (!(e instanceof InputError || e instanceof LedgerRefusal)) throw e;
+      // An earlier file's rounds the ledger won't read pay as before, but have no table as of a date (11j2a).
+      return { message: `The ledger can't read the record yet, so it has no table as of a date: ${withoutCodes(e.message.replace(/^[^:]*: /, ""))}. The Ledger says where.` };
+    }
+  }, [asOfRounds, tableAsOf]);
+  const asOfTable = dated && !("message" in dated) ? dated : null;
+  const tableView = useMemo(() => (asOfTable ? asOfView(asOfTable) : null), [asOfTable]);
+  // The event it runs to, as the Ledger numbers and names it; the Ledger greys every event after it.
+  const asOfAt = asOfTable && record ? (asOfTable.event ? record.rounds.events.findIndex((e) => String(e.json.id) === asOfTable.event) : -1) : null;
+  const runsTo = asOfAt !== null && asOfAt >= 0 && record ? `after event ${asOfAt + 1}, ${eventTitle(record.rounds, record.rounds.events[asOfAt]!.json)}` : null;
+  const tableLine = (() => {
+    if (!asOfTable) return "";
+    const on = dateText(tableAsOf);
+    if (record) {
+      const later = record.rounds.events.length - (asOfAt ?? -1) - 1;
+      if (runsTo) return `As of ${on}, ${runsTo}.${later > 0 ? ` The ${later === 1 ? "event" : `${later} events`} after it ${later === 1 ? "is" : "are"} greyed on the Ledger.` : ""}`;
+      return record.rounds.events.length === 0 ? "The record has no events yet." : `No event is dated on or before ${on}, so every event on the Ledger is greyed.`;
+    }
+    // A cap table entered directly or imported: the record's one event, dated as its import gave it, or undated (L2).
+    const date = String(asOfRounds?.events[0]?.date ?? "");
+    const what = asOfRecord?.direct?.imported ? "imported cap table" : "cap table entered directly";
+    if (asOfTable.event) return `As of ${on}, the ${what}${date ? `, dated ${dateText(date)}` : ""}.`;
+    return date
+      ? `The ${what} is dated ${dateText(date)}, after ${on}, so there's nothing in it as of then.`
+      : `The ${what} has no date, so it isn't in the table as of any date: it's on the Ledger as entered.`;
+  })();
+  // 11k2 review, item 5: the record's problem in its event card's words, with a link to the event, as "Fix it" is.
+  const problemFirst = (onFix: () => void): AsOfProblem | null => {
+    if (record?.problem) {
+      const p = record.problem;
+      const at = p.event ? record.rounds.events.findIndex((e) => e.key === p.event) : -1;
+      return { message: p.message, event: at >= 0 ? { number: at + 1, title: eventTitle(record.rounds, record.rounds.events[at]!.json) } : null, onFix };
+    }
+    return !record && draftError ? { message: draftError.message, event: null, onFix: fixIt } : null;
+  };
+  /** "Model from this date": Modeling's date set to the Table's, and Modeling's Rounds tab, where it says where it starts. */
+  const modelFromTable = () => {
+    if (!onModelFrom) return;
+    onModelFrom(tableAsOf);
+    go("rounds");
+    setTimeout(() => document.getElementById("modeling-start-heading")?.focus(), 0);
+  };
+  /** The Table as a CSV, a local file made here (11l1). */
+  const tableCsv = () => {
+    if (!tableView) return;
+    const heading = `${name.trim() || "Untitled cap table"}: the cap table as of ${dateText(tableAsOf)}${runsTo ? `, ${runsTo}` : ""}`;
+    download(csvName(name, "cap-table", tableAsOf), asOfCsv(tableView, heading), "text/csv");
+  };
+
   return (
     <main>
       <p className="example-label">
@@ -1139,6 +1226,7 @@ function Workspace(props: WorkspaceProps) {
                       state={setup}
                       onState={setSetup}
                       onClose={() => setSetup(null)}
+                      problemFirst={problemFirst(() => leaveSetup(fixRounds))}
                       review={
                         recordBuilt &&
                         record.events && (
@@ -1194,6 +1282,7 @@ function Workspace(props: WorkspaceProps) {
                       warnings={warnings}
                       refusal={refused && recordBuilt?.refusal ? { event: refused, message: withoutCodes(recordBuilt.refusal.message) } : null}
                       trialNote={trialNames.length > 0 ? { names: trialNames, onGo: () => go("rounds") } : null}
+                      later={asOfAt !== null && asOfAt + 1 < record.rounds.events.length ? { from: asOfAt + 1, date: tableAsOf } : null}
                     />
                   )}
                 </div>
@@ -1201,6 +1290,20 @@ function Workspace(props: WorkspaceProps) {
               </div>
             )}
           </CapTableEditor>
+        </div>
+        {/* 11l1: the record as of a date. */}
+        <div role="tabpanel" id="panel-table" data-tab="table" aria-labelledby="tab-table" hidden={tab !== "table"}>
+          {tab === "table" && (
+            <CapTableAsOf
+              table={dated && "message" in dated ? dated : tableView ? { view: tableView, line: tableLine, canModel: asOfAt !== null && asOfAt >= 0 } : null}
+              asOf={tableAsOf}
+              onAsOf={setTableAsOf}
+              problem={problemFirst(fixRounds)}
+              onModelFrom={onModelFrom ? modelFromTable : null}
+              modelingAsOf={record?.rounds.asOf ?? null}
+              onCsv={tableCsv}
+            />
+          )}
         </div>
       </div>
 
@@ -1323,14 +1426,17 @@ const PARTS: { id: PartId; label: string }[] = [
   { id: "cap_table", label: "Cap table" },
   { id: "modeling", label: "Modeling" },
 ];
-/** The Cap table part's tabs: the Ledger, and the Table and Holders in 11l. */
-const CAP_TABLE_TABS: { id: TabId; label: string }[] = [{ id: "ledger", label: "Ledger" }];
+/** The Cap table part's tabs: the Ledger, and the Table (11l1); Holders comes in 11l2. */
+const CAP_TABLE_TABS: { id: TabId; label: string }[] = [
+  { id: "ledger", label: "Ledger" },
+  { id: "table", label: "Table" },
+];
 const MODELING_TABS: { id: TabId; label: string }[] = [
   { id: "rounds", label: "Rounds" },
   { id: "payouts", label: "Payouts" },
 ];
 /** The part a tab is in. */
-const partOf = (tab: TabId): PartId => (tab === "ledger" ? "cap_table" : "modeling");
+const partOf = (tab: TabId): PartId => (tab === "ledger" || tab === "table" ? "cap_table" : "modeling");
 
 /** "a SAFE and Series B Preferred", "a SAFE, Options granted and Series B Preferred". */
 function listOf(items: string[]): string {

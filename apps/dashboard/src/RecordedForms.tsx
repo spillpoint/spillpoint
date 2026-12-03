@@ -10,6 +10,7 @@
 import { InputError, LedgerRefusal, workOutRecordedRound } from "spillpoint";
 import type { D, WorkedOutRound } from "spillpoint";
 
+import { convertibleChoices } from "./LedgerForms.tsx";
 import type { OpenBefore } from "./LedgerForms.tsx";
 import { ANTI_DILUTION, PARTICIPATION, RoundDividend, firstHolder, seniorityChoice, seniorityFor } from "./RoundsEditor.tsx";
 import type { Fields } from "./RoundsEditor.tsx";
@@ -244,11 +245,7 @@ function ConversionFields(props: {
   // A SAFE or note by its own id, as `{safe}` or `{note}`: "Choose one" until one is (11j2b2).
   const named = (id: unknown) => id != null && String(id) !== "";
   const value = named(row.safe) ? `safe:${String(row.safe)}` : named(row.note) ? `note:${String(row.note)}` : "";
-  const options = [
-    { value: "", label: "Choose one" },
-    ...open.safes.map((s) => ({ value: `safe:${s.id}`, label: `${name(s.holder)}'s SAFE, ${dollars(s.amount)} (${s.id})` })),
-    ...open.notes.map((n) => ({ value: `note:${n.id}`, label: `${name(n.holder)}'s note, ${dollars(n.principal)} (${n.id})` })),
-  ];
+  const options = [{ value: "", label: "Choose one" }, ...convertibleChoices(open, name, false)];
   if (value && !options.some((o) => o.value === value)) options.push({ value, label: `${value.slice(5)} (not outstanding before this round)` });
   const conversions = (f.json.conversions as Json[]).map((c, k) => {
     if (k !== i) return c;

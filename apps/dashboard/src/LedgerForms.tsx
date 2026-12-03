@@ -64,6 +64,20 @@ export function openBefore(tables: LedgerTable[], eventIds: string[], index: num
 
 const count = (n: D) => halfUp(n, 0).toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
+/**
+ * The SAFEs and notes open before an event, for a conversion's or a transfer's list: "Angel S's SAFE, $250,000". Its
+ * id, which the page made for one added there ("safes_1"), only where two would otherwise read the same (11k2 review,
+ * item 7).
+ */
+export function convertibleChoices(open: OpenBefore, name: (id: string) => string, safesOnly: boolean): { value: string; label: string }[] {
+  const all = [
+    ...open.safes.map((s) => ({ value: `safe:${s.id}`, id: s.id, label: `${name(s.holder)}'s SAFE, ${dollars(s.amount)}` })),
+    ...(safesOnly ? [] : open.notes.map((n) => ({ value: `note:${n.id}`, id: n.id, label: `${name(n.holder)}'s note, ${dollars(n.principal)}` }))),
+  ];
+  const alike = (label: string) => all.filter((c) => c.label === label).length > 1;
+  return all.map((c) => ({ value: c.value, label: alike(c.label) ? `${c.label} (${c.id})` : c.label }));
+}
+
 /** The kinds of lot each event acts on (L5 to L9). */
 const LOT_KINDS: Record<string, string[]> = {
   exercise: ["option", "warrant"],
@@ -105,11 +119,7 @@ export function LedgerFields({ f, type, draft, open }: { f: Fields; type: string
     // Nothing chosen yet, a new event's blank, is "Choose one", as a lot's is; the marked entry is for an id the list hasn't.
     const named = (id: unknown) => id != null && String(id) !== "";
     const value = named(json.safe) ? `safe:${String(json.safe)}` : named(json.note) ? `note:${String(json.note)}` : "";
-    const options = [
-      { value: "", label: "Choose one" },
-      ...open.safes.map((s) => ({ value: `safe:${s.id}`, label: `${name(s.holder)}'s SAFE, ${dollars(s.amount)} (${s.id})` })),
-      ...(safesOnly ? [] : open.notes.map((n) => ({ value: `note:${n.id}`, label: `${name(n.holder)}'s note, ${dollars(n.principal)} (${n.id})` }))),
-    ];
+    const options = [{ value: "", label: "Choose one" }, ...convertibleChoices(open, name, safesOnly)];
     if (value && !options.some((o) => o.value === value)) options.push({ value, label: `${value.slice(5)} (not outstanding before this event)` });
     const choose = (v: string) => {
       const { safe: _safe, note: _note, ...rest } = json;

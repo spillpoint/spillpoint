@@ -376,6 +376,19 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .setup__as-of { margin-top: 12px; }
 .setup__as-of h4 { margin: 0 0 8px; }
 .setup__outstanding, .setup__as-of-warnings { margin: 8px 0 0; padding-left: 20px; }
+/* 11l1: the Table, the cap table as of a date, and events after its date greyed on the Ledger. */
+.as-of__where { margin: 8px 0; }
+.as-of__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 12px; }
+.as-of__actions .add { margin: 0; }
+.as-of__modeling { margin: 0; color: var(--muted); }
+.as-of__convertibles, .as-of__classes { margin-top: 16px; }
+.as-of__convertibles h3, .as-of__classes h3, .as-of__convertibles h5, .as-of__classes h5 { margin: 0 0 8px; font-size: 1rem; }
+.as-of__convertibles ul, .as-of__warnings { margin: 0; padding-left: 20px; }
+.as-of__warnings { margin-top: 12px; }
+.as-of__holders th[scope="col"].num { white-space: normal; }
+.rounds__event--later { opacity: 0.72; }
+.rounds__event--later:focus-within { opacity: 1; }
+.rounds__later { align-self: center; }
 .ledger__setup { margin: 0 0 12px; }
 .nothing-yet h2 { margin-top: 0; }
 .worth-checking__subhead { margin: 16px 0 4px; font-size: 0.9375rem; }

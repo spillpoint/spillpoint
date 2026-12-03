@@ -230,7 +230,7 @@ describe("each ledger event, entered on its form (11j2b1)", () => {
       "Stock, warrants, a SAFE or a note transferred",
       () => {
         choose(field("What moves"), "A SAFE or a note");
-        choose(field("SAFE or note"), "Ivy Fund's SAFE, $500,000 (safe-1)");
+        choose(field("SAFE or note"), "Ivy Fund's SAFE, $500,000");
         choose(field("To"), "Trust T");
       },
       { id: "transfer", type: "transfer", to: "trust", safe: "safe-1" },
@@ -245,7 +245,7 @@ describe("each ledger event, entered on its form (11j2b1)", () => {
   it("a SAFE repaid", async () => {
     await entered(
       "A SAFE or note repaid or cancelled",
-      () => choose(field("SAFE or note"), "Ivy Fund's SAFE, $500,000 (safe-1)"),
+      () => choose(field("SAFE or note"), "Ivy Fund's SAFE, $500,000"),
       { id: "ended", type: "end_convertible", reason: "repaid", safe: "safe-1" },
     );
   });
@@ -254,7 +254,7 @@ describe("each ledger event, entered on its form (11j2b1)", () => {
     await entered(
       "A SAFE amended",
       () => {
-        choose(field("SAFE amended"), "Ivy Fund's SAFE, $500,000 (safe-1)");
+        choose(field("SAFE amended"), "Ivy Fund's SAFE, $500,000");
         type(field("New post-money cap ($)"), "8,000,000");
         type(field("New discount (%)"), "20");
       },

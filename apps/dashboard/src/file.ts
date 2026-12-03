@@ -70,6 +70,9 @@
 // Modeling starts after no event, {"after_event": null} when it has none, and with nothing to pay out it keeps no
 // view: it opens on the Ledger.
 //
+// Since 11l1 Modeling can start as of a date, set by "Model from this date" on the Table: {"from": {"as_of":
+// "2024-03-01"}}, the record as of that date (L2), on a record of events with one dated on or before it.
+//
 // Since 11j1b a version 8 file's view says where it was saved, the page's part
 // and its tab, and opens there: {"part": "cap_table", "tab": "ledger", ...}.
 // One with neither, as 11j1a saved them, opens on Modeling, Payouts, where
@@ -83,7 +86,7 @@ import type { Draft } from "./draft.ts";
 import { shortDollars, withoutCodes } from "./format.ts";
 import { recordBase, tableRecord, trialPart, trialsOn } from "./modeling.ts";
 import { readDocuments, readPaperList } from "./papers.ts";
-import { fromRecord, fromRounds, stockIssuedIn } from "./rounds.ts";
+import { fromRecord, fromRounds, lastOnOrBefore, stockIssuedIn } from "./rounds.ts";
 import type { ExitTerms, Rounds } from "./rounds.ts";
 import type { Origin } from "./roundsDraft.ts";
 
@@ -104,8 +107,9 @@ const VIEW_FIELDS_8 = ["part", "tab", "exit_value", "you"];
 
 /** The page's two parts (11j1b; notes/plan-2.0.md, section 3), and each one's tabs. */
 export type PartId = "cap_table" | "modeling";
-export type TabId = "ledger" | "rounds" | "payouts";
-export const TABS_OF: Record<PartId, TabId[]> = { cap_table: ["ledger"], modeling: ["rounds", "payouts"] };
+export type TabId = "ledger" | "table" | "rounds" | "payouts";
+/** Since 11l1, the Cap table part's Table, the cap table as of a date. */
+export const TABS_OF: Record<PartId, TabId[]> = { cap_table: ["ledger", "table"], modeling: ["rounds", "payouts"] };
 /** Where a file opens that doesn't say: Modeling, Payouts, where every earlier one opened. */
 export const PAYOUTS: Where = { part: "modeling", tab: "payouts" };
 export interface Where {
@@ -147,8 +151,8 @@ export function fileText(name: string, draft: Draft, view?: View, record?: Round
     // The company's own papers (11k1), apart from the events', marked the same way.
     ...(kept.companyDocuments ? { company_documents: kept.companyDocuments } : {}),
     modeling: {
-      // 11k1: a record with no events yet starts Modeling after none.
-      from: { after_event: kept.events.length > 0 ? kept.after : null },
+      // 11k1: a record with no events yet starts Modeling after none. 11l1: as of Modeling's date, when it has one.
+      from: kept.asOf ? { as_of: kept.asOf } : { after_event: kept.events.length > 0 ? kept.after : null },
       holders: tried.holders,
       rounds: tried.events,
       range: json.range,
@@ -162,7 +166,7 @@ export function fileText(name: string, draft: Draft, view?: View, record?: Round
 }
 
 /** A cap table entered directly or imported, with trial rounds on it: the record is their starting table alone (R31). */
-function tableOf(trials: Rounds): Rounds {
+export function tableOf(trials: Rounds): Rounds {
   const start = trials.events[0]!;
   const listed = new Set(((start.cap_table as Json).holders as Json[]).map((h) => String(h.id)));
   return { holders: trials.holders.filter((h) => listed.has(String(h.id))), events: [start], after: String(start.id) };
@@ -332,20 +336,23 @@ function openRecord(file: Json): Opening {
   const unknown = Object.keys(m).filter((k) => !MODELING_FIELDS.includes(k));
   if (unknown.length > 0) return { message: `Its modeling has ${unknown.length === 1 ? "a field" : "fields"} spillpoint doesn't read: ${unknown.join(", ")}.` };
   const from = m.from as Json | null | undefined;
-  if (from != null && typeof from === "object" && "as_of" in from) {
-    // Modeling as of a date comes with the cap table as of a date (11l). Until then it starts after an event.
-    return { message: "Its modeling starts as of a date, which this page can't do yet: it starts after one of the record's events." };
-  }
   const noEvents = events.length === 0;
-  if (from == null || typeof from !== "object" || Object.keys(from).join() !== "after_event" || (noEvents ? from.after_event !== null : typeof from.after_event !== "string")) {
-    return { message: noEvents ? 'Its record has no events yet, so its modeling starts after none: {"after_event": null}.' : 'Its modeling needs where it starts: {"after_event": "<an event\'s id>"}.' };
+  // 11l1 (P15): Modeling as of a date, on a record of events, the last on or before it where it starts.
+  let asOf: string | undefined;
+  let afterEvent = from?.after_event;
+  if (from != null && typeof from === "object" && !noEvents && Object.keys(from).join() === "as_of") {
+    if (typeof from.as_of !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(from.as_of)) return { message: "Its modeling's date isn't readable: it should be a date, like 2024-03-01." };
+    asOf = from.as_of;
+    afterEvent = String((events[Math.max(0, lastOnOrBefore(events as Json[], asOf))] as Json).id);
+  } else if (from == null || typeof from !== "object" || Object.keys(from).join() !== "after_event" || (noEvents ? from.after_event !== null : typeof from.after_event !== "string")) {
+    return { message: noEvents ? 'Its record has no events yet, so its modeling starts after none: {"after_event": null}.' : 'Its modeling needs where it starts: {"after_event": "<an event\'s id>"}, or {"as_of": "<a date>"}.' };
   }
   const tried = { holders: m.holders ?? [], events: m.rounds ?? [] };
   if (!Array.isArray(tried.holders) || !Array.isArray(tried.events)) return { message: "Its trial rounds need to be lists: the holders only they name, and their events." };
   if (m.exit_date != null && typeof m.exit_date !== "string") return { message: "Its sale date isn't readable: it should be a date, like 2026-06-30." };
   const terms: ExitTerms = { exit_date: m.exit_date, carve_out: m.carve_out, payment_schedules: m.payment_schedules };
   const record: Rounds = {
-    holders: holders as Json[], events: events as Json[], after: noEvents ? "" : String(from.after_event),
+    holders: holders as Json[], events: events as Json[], after: noEvents ? "" : String(afterEvent), ...(asOf ? { asOf } : {}),
     ...(companyRecord != null ? { company: companyRecord as Json } : {}), ...(plan != null ? { plan: plan as Json } : {}),
     ...(documents ? { documents } : {}), ...(companyDocuments ? { companyDocuments } : {}),
   };
@@ -354,7 +361,12 @@ function openRecord(file: Json): Opening {
 
   // A cap table entered directly or imported: the record is its one event, the table the company starts from (C17).
   const first = events[0] as Json;
-  if (!ledger && events.length === 1 && first?.type === "start") {
+  const isTable = !ledger && events.length === 1 && first?.type === "start";
+  // 11l1 (P15): Modeling as of a date is a record of events', with one dated on or before it. A cap table entered
+  // directly or imported is where Modeling starts, whatever the date.
+  if (asOf && isTable) return { message: "Its modeling starts as of a date, which only a record of events can: Modeling starts from a cap table entered directly or imported itself." };
+  if (asOf && lastOnOrBefore(events as Json[], asOf) < 0) return { message: `Its modeling starts as of ${asOf}, and no event in its record is dated on or before it.` };
+  if (isTable) {
     if (record.after !== String(first.id)) return { message: `Its modeling starts after ${record.after}, which isn't one of the record's events.` };
     const origin = typeof first.date === "string" || Array.isArray(first.issue_order) ? { date: typeof first.date === "string" ? first.date : "", issueOrder: Array.isArray(first.issue_order) ? (first.issue_order as string[]) : null } : null;
     if (!trials) {

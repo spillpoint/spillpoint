@@ -11,8 +11,8 @@
 // plan, and what's worth checking. Modeling's trial rounds are still built by
 // buildCapTables, as rounds always were.
 
-import { D, InputError, LedgerRefusal, UnsupportedTermError, buildCapTables, buildLedger, readExit, readInputs } from "spillpoint";
-import type { AntiDilutionAdjustment, CapTable, CapTableAfterEvent, LedgerTable, RoundDetails } from "spillpoint";
+import { D, InputError, LedgerRefusal, UnsupportedTermError, buildCapTables, buildLedger, ledgerAsOf, readExit, readInputs } from "spillpoint";
+import type { AntiDilutionAdjustment, CapTable, CapTableAfterEvent, LedgerAsOf, LedgerTable, RoundDetails } from "spillpoint";
 
 import { NotShownYet, checkShown, draftFromExit } from "./draft.ts";
 import type { Paper } from "./papers.ts";
@@ -28,8 +28,14 @@ type Json = Record<string, unknown>;
 export interface Rounds {
   holders: Json[];
   events: Json[];
-  /** The event whose cap table the exit runs on (C2). */
+  /** The event whose cap table the exit runs on (C2). With `asOf`, the last event the record has on or before it (L2). */
   after: string;
+  /**
+   * Modeling's date (11l1, P15), set by "Model from this date" on the Table: Modeling then starts from the record as
+   * of it, `ledgerAsOf`'s table, grants past their expiry out (L18), rather than the table after an event. Absent, it
+   * starts after `after`, as it did before 11l1.
+   */
+  asOf?: string;
   /** A ledger's company record and equity plan (L1, L4; 11j2a): what its checks read. A company's rounds have neither. */
   company?: Json;
   plan?: Json;
@@ -58,8 +64,34 @@ export interface RecordTables {
   refusal: LedgerRefusal | InputError | null;
 }
 
+/** The record as the engine's ledger reads it: its company record, holders, plan and events (L1). */
+export function ledgerInput(record: Pick<Rounds, "company" | "holders" | "plan" | "events">): Json {
+  return { ...(record.company ? { company: record.company } : {}), holders: record.holders, ...(record.plan ? { plan: record.plan } : {}), events: record.events };
+}
+
+/**
+ * L2: the record as of a date, `ledgerAsOf`'s: every event up to the last one dated on or before it, undated ones among
+ * them, grants past their expiry out (L18). What the Table shows (11l1), and step 8 of the setup (11k2). It throws the
+ * engine's refusal, as `buildLedger` does, an earlier file's rounds the ledger won't read among them.
+ */
+export function recordAsOf(record: Pick<Rounds, "company" | "holders" | "plan" | "events">, asOf: string): LedgerAsOf {
+  return ledgerAsOf(ledgerInput(record), asOf, "inputs");
+}
+
+/**
+ * L2: the place of the last event the table as of a date runs to, the last one dated on or before it, or -1 when
+ * none is. Undated events before it are in; those after it aren't.
+ */
+export function lastOnOrBefore(events: { date?: unknown }[], asOf: string): number {
+  let last = -1;
+  events.forEach((e, i) => {
+    if (typeof e.date === "string" && e.date !== "" && e.date <= asOf) last = i;
+  });
+  return last;
+}
+
 export function recordTables(record: Rounds): RecordTables {
-  const input = { ...(record.company ? { company: record.company } : {}), holders: record.holders, ...(record.plan ? { plan: record.plan } : {}), events: record.events };
+  const input = ledgerInput(record);
   try {
     return { tables: buildLedger(input, "inputs"), ledger: true, refusal: null };
   } catch (e) {
@@ -118,9 +150,8 @@ export function fromRecord(record: Rounds, range: unknown, terms: ExitTerms = {}
   }
   try {
     if (record.events[0]?.type === "start") checkShown(record.events[0].cap_table);
-    const after = built.tables.find((t) => t.event === record.after);
-    if (!after) throw new InputError("exit.cap_table_after_event", `no event ${record.after} in inputs.events`);
-    const table = capTableJson({ ...after.capTable, holders: record.holders.map((h) => ({ id: String(h.id), name: String(h.name) })) });
+    const after = modelingTable(record, built);
+    const table = capTableJson({ ...after, holders: record.holders.map((h) => ({ id: String(h.id), name: String(h.name) })) });
     checkShown(table);
     // The record is checked on its own, as fromRounds checks rounds: the range and the sale's date are stand-ins that pass.
     try {
@@ -143,6 +174,22 @@ export function fromRecord(record: Rounds, range: unknown, terms: ExitTerms = {}
     if (e instanceof InputError || e instanceof UnsupportedTermError || e instanceof NotShownYet) return { ok: false, message: safesOwnCompanyText(e) ?? withoutCodes(error.message), error };
     throw e;
   }
+}
+
+/**
+ * The record's cap table where Modeling starts: as of Modeling's date (11l1, P15), `ledgerAsOf`'s, or the table after
+ * the event it starts after. Its id is in the exit's path, as the engine names a missing one.
+ */
+function modelingTable(record: Rounds, built: RecordTables): CapTable {
+  if (record.asOf) {
+    if (lastOnOrBefore(record.events, record.asOf) < 0) {
+      throw new InputError("modeling.from.as_of", `Modeling starts as of ${dateText(record.asOf)}, and no event in the record is dated on or before it. Date one on or before it, or choose where Modeling starts on the Rounds tab`);
+    }
+    return recordAsOf(record, record.asOf).capTable;
+  }
+  const after = built.tables.find((t) => t.event === record.after);
+  if (!after) throw new InputError("exit.cap_table_after_event", `no event ${record.after} in inputs.events`);
+  return after.capTable;
 }
 
 export type FromRounds =

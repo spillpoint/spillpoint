@@ -214,7 +214,7 @@ describe("the acceptance test: Quillfern's papers, step by step through all eigh
       type(field(seed, "Shares issued", 0), "2,500,000");
       type(field(seed, "Lot (certificate number)", 0), "ps-t1");
       // Angel S's SAFE, outstanding before it, is listed to convert.
-      expect((field(seed, "SAFE or note") as HTMLSelectElement).selectedOptions[0]!.textContent).toBe("Angel S's SAFE, $250,000 (safes_1)");
+      expect((field(seed, "SAFE or note") as HTMLSelectElement).selectedOptions[0]!.textContent).toBe("Angel S's SAFE, $250,000");
       type(field(seed, "Shares issued", 1), "260,416");
       type(field(seed, "Lot (certificate number)", 1), "ps-s1");
       type(field(seed, "The plan's new total, if the round changes it"), "2,000,000");
@@ -269,15 +269,25 @@ describe("the acceptance test: Quillfern's papers, step by step through all eigh
       expect(step()).toBe("Step 8 of 8: Review");
       type(inSetup().getByLabelText("As of"), "2025-12-31");
       const asOf = ledgerAsOf(quillfern(), "2025-12-31").capTable;
-      const name = (id: string) => asOf.holders.find((h) => h.id === id)?.name;
-      const className = (id: string) => asOf.securities.find((s) => s.id === id)?.name;
       const count = (n: { toFixed: (p: number) => string }) => n.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
       const review = setupEl().querySelector<HTMLElement>(".setup__as-of")!;
       expect(review.querySelector("h4")!.textContent).toBe("The cap table as of Dec 31, 2025, after event 18, Transferred");
-      const rows = [...review.querySelectorAll("tbody tr")].map((tr) => [...tr.children].map((c) => c.textContent));
-      expect(rows.sort()).toEqual(
-        [...asOf.positions.map((p) => [name(p.holder), className(p.security), count(p.shares)]), ["Unissued option pool", "", count(asOf.unissuedPool)]].sort(),
-      );
+      // 11l1: the Table's own table, a row per holder and a column per class of stock, then the options, all by name.
+      const holders = review.querySelector<HTMLTableElement>(".as-of__holders")!;
+      const head = [...holders.querySelectorAll("thead th")].map((c) => c.textContent);
+      const stock = asOf.securities.filter((s) => s.kind === "common" || s.kind === "preferred");
+      expect(head).toEqual(["Holder", ...stock.map((s) => s.name), "Options", "Outstanding", "Fully diluted"]);
+      const kind = (id: string) => asOf.securities.find((s) => s.id === id)!.kind;
+      const cell = (holder: string, test: (security: string) => boolean) => {
+        const n = asOf.positions.filter((p) => p.holder === holder && test(p.security)).reduce((a, p) => a + p.shares.toNumber(), 0);
+        return n === 0 ? "" : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      };
+      const rows = [...holders.querySelectorAll("tbody tr")].map((tr) => [...tr.children].slice(0, stock.length + 2).map((c) => c.textContent));
+      const holding = asOf.holders.filter((h) => asOf.positions.some((p) => p.holder === h.id));
+      expect(rows).toEqual([
+        ...holding.map((h) => [h.name, ...stock.map((s) => cell(h.id, (id) => id === s.id)), cell(h.id, (id) => kind(id) === "option")]),
+        ["Unissued option pool", ...stock.map(() => ""), count(asOf.unissuedPool)],
+      ]);
       // "Worth checking" in the review: Quillfern's two warnings, in the engine's words.
       const worth = within(setupEl()).getByRole("region", { name: "Worth checking" });
       expect(worth.querySelectorAll(".worth-checking__list ul > li")).toHaveLength(2);

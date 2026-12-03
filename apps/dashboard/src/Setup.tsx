@@ -12,19 +12,24 @@
 
 import type React from "react";
 import { useState } from "react";
-import { InputError, LedgerRefusal, ledgerAsOf } from "spillpoint";
-import type { D, LedgerAsOf } from "spillpoint";
+import { InputError, LedgerRefusal } from "spillpoint";
+import type { LedgerAsOf } from "spillpoint";
+
+import { AsOfTables, ProblemFirst, isDate, today } from "./CapTableAsOf.tsx";
+import type { AsOfProblem } from "./CapTableAsOf.tsx";
+import { asOfView } from "./asOfTable.ts";
+import { recordAsOf } from "./rounds.ts";
 
 import { openBefore } from "./LedgerForms.tsx";
 import { workedFor } from "./RecordedForms.tsx";
 import { Field } from "./fields.tsx";
-import { dateText, dollars, halfUp, withoutCodes } from "./format.ts";
+import { dateText, withoutCodes } from "./format.ts";
 import { CompanyFields, EventPapers, PlanFields } from "./RecordCards.tsx";
 import type { ClassOption } from "./RecordCards.tsx";
 import { EventForm, RoundsHolders } from "./RoundsEditor.tsx";
 import { firstPlanAt } from "./papers.ts";
 import type { TableAfter } from "./rounds.ts";
-import { addEvent, buildRounds, eventTitle, holderNamer, placeByDate, removeEvent } from "./roundsDraft.ts";
+import { addEvent, buildRounds, eventTitle, placeByDate, removeEvent } from "./roundsDraft.ts";
 import type { EventDraft, EventType, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 import type { LedgerTable } from "spillpoint";
 
@@ -103,9 +108,11 @@ interface Props {
   onClose: () => void;
   /** Step 8's "Worth checking", the record's, its links closing the setup and going to the event (11k2). */
   review: React.ReactNode;
+  /** The record's problem in its event card's words, with the way to it, for step 8 (11k2 review, item 5). */
+  problemFirst: AsOfProblem | null;
 }
 
-export function Setup({ draft, onDraft, problem, tables, classes, state, onState, onClose, review }: Props) {
+export function Setup({ draft, onDraft, problem, tables, classes, state, onState, onClose, review, problemFirst }: Props) {
   const has = (types: string[]) => draft.events.some((e) => types.includes(String(e.json.type)));
   /** A step's entered when the record has what it reads: the company, a stock issue, the plan, and so on. */
   const entered = (n: number): boolean => {
@@ -157,7 +164,7 @@ export function Setup({ draft, onDraft, problem, tables, classes, state, onState
             <strong>The record has a problem, so the payouts can't update:</strong> {problem.message}
           </p>
         )}
-        <StepBody n={state.step} draft={draft} onDraft={onDraft} problem={problem} tables={tables} classes={classes} next={next} review={review} />
+        <StepBody n={state.step} draft={draft} onDraft={onDraft} problem={problem} tables={tables} classes={classes} next={next} review={review} problemFirst={problemFirst} />
         <div className="setup__actions">
           <button type="button" className="add" disabled={state.step === 1} onClick={() => go(state.step - 1)}>
             Back
@@ -177,7 +184,7 @@ export function Setup({ draft, onDraft, problem, tables, classes, state, onState
 }
 
 function StepBody(props: Omit<Props, "onClose" | "state" | "onState"> & { n: number; next: (also?: Partial<SetupState>) => void }) {
-  const { n, draft, onDraft, problem, tables, classes, next, review } = props;
+  const { n, draft, onDraft, problem, tables, classes, next, review, problemFirst } = props;
   switch (n) {
     case 1:
       return (
@@ -227,7 +234,7 @@ function StepBody(props: Omit<Props, "onClose" | "state" | "onState"> & { n: num
         </>
       );
     case 8:
-      return <Review draft={draft} review={review} />;
+      return <Review draft={draft} review={review} problem={problemFirst} />;
     default: {
       const later = LATER[n]!;
       return (
@@ -310,35 +317,25 @@ function StepEvents(props: {
   );
 }
 
-/** Today, YYYY-MM-DD, where the founder is: the review's date until another is chosen. */
-function today(): string {
-  const d = new Date();
-  const two = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
-}
-
 /**
  * Step 8, the review (11k2; notes/plan-2.0.md, section 2): the cap table as of a date, today's until another is chosen,
  * as the engine's ledger has it then (ledgerAsOf, L2), grants past their expiry out of it (L18), with what's worth
- * checking as of that date; then "Worth checking" for the whole record, the papers not marked as had among it.
+ * checking as of that date; then "Worth checking" for the whole record, the papers not marked as had among it. Since
+ * 11l1 its table is the Table's own, `AsOfTables`, from the same `recordAsOf`, so the two never disagree. A record
+ * with a problem says so first, in its event card's words, with a link to the event (11k2 review, item 5).
  */
-function Review({ draft, review }: { draft: RoundsDraft; review: React.ReactNode }) {
+function Review({ draft, review, problem }: { draft: RoundsDraft; review: React.ReactNode; problem: AsOfProblem | null }) {
   const [asOf, setAsOf] = useState(today);
   let table: LedgerAsOf | null = null;
   let why: string | null = null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(asOf)) {
+  if (!problem && isDate(asOf)) {
     try {
-      const { company, holders, plan, events } = buildRounds(draft);
-      table = ledgerAsOf({ ...(company ? { company } : {}), holders, ...(plan ? { plan } : {}), events }, asOf, "inputs");
+      table = recordAsOf(buildRounds(draft), asOf);
     } catch (e) {
       if (!(e instanceof InputError || e instanceof LedgerRefusal)) throw e;
       why = `The record has a problem to fix first: ${withoutCodes(e.message.replace(/^[^:]*: /, ""))}.`;
     }
   }
-  const ct = table?.capTable;
-  const namer = holderNamer(draft);
-  const name = (id: string) => ct?.holders.find((h) => h.id === id)?.name ?? namer(id);
-  const className = (id: string) => ct?.securities.find((x) => x.id === id)?.name ?? id;
   const after = table?.event ? draft.events.find((e) => String(e.json.id) === table!.event) : undefined;
   const at = after ? draft.events.indexOf(after) + 1 : 0;
   return (
@@ -347,74 +344,18 @@ function Review({ draft, review }: { draft: RoundsDraft; review: React.ReactNode
       <div className="event-form">
         <Field id="setup-as-of" type="date" label="As of" value={asOf} onChange={setAsOf} error={null} hint="Every event dated on or before it, and those with no date among them; grants past their expiry are out." />
       </div>
+      {problem && <ProblemFirst problem={problem} before={false} />}
       {why && <p className="notice notice--problem">{why}</p>}
-      {table && ct && (
+      {table && (
         <section className="setup__as-of" aria-labelledby="setup-as-of-heading">
           <h4 id="setup-as-of-heading">
             The cap table as of {dateText(asOf)}
             {after ? `, after event ${at}, ${eventTitle(draft, after.json)}` : ": no event is dated on or before it"}
           </h4>
-          {ct.positions.length > 0 || ct.unissuedPool.gt(0) ? (
-            <div className="table-scroll">
-              <table className="payouts">
-                <thead>
-                  <tr>
-                    <th scope="col">Holder</th>
-                    <th scope="col">Class</th>
-                    <th scope="col" className="num">
-                      Shares
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ct.positions.map((p) => (
-                    <tr key={`${p.holder}/${p.security}`}>
-                      <th scope="row">{name(p.holder)}</th>
-                      <td>{className(p.security)}</td>
-                      <td className="num">{count(p.shares)}</td>
-                    </tr>
-                  ))}
-                  {ct.unissuedPool.gt(0) && (
-                    <tr>
-                      <th scope="row">Unissued option pool</th>
-                      <td />
-                      <td className="num">{count(ct.unissuedPool)}</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p>Nothing is issued or reserved yet.</p>
-          )}
-          {((ct.unconvertedSafes ?? []).length > 0 || (ct.unconvertedNotes ?? []).length > 0) && (
-            <ul className="setup__outstanding">
-              {(ct.unconvertedSafes ?? []).map((f) => (
-                <li key={f.id}>
-                  {name(f.holder)}'s SAFE, {dollars(f.purchaseAmount)}, outstanding
-                </li>
-              ))}
-              {(ct.unconvertedNotes ?? []).map((n) => (
-                <li key={n.id}>
-                  {name(n.holder)}'s note, {dollars(n.principal)} of principal, outstanding
-                </li>
-              ))}
-            </ul>
-          )}
-          {table.warnings.length > 0 && (
-            <ul className="setup__as-of-warnings">
-              {table.warnings.map((w, i) => (
-                <li key={i}>
-                  <span className="tag">Worth checking</span> {withoutCodes(w.text)}
-                </li>
-              ))}
-            </ul>
-          )}
+          <AsOfTables view={asOfView(table)} level={5} />
         </section>
       )}
       {review}
     </>
   );
 }
-
-const count = (n: D) => halfUp(n, 0).toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
