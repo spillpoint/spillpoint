@@ -19,6 +19,8 @@ interface Props {
   pc: PreparedCapTable;
   schedules: readonly PaymentSchedule[];
   you: string;
+  /** The exit value the rest of the page is on: a schedule's payments may add up to something else (X8, 11l3 item 13). */
+  exitValue: Decimal;
 }
 
 /** A take to the cent, as it would be paid (P1), with a true minus sign where it's negative (X8). */
@@ -29,7 +31,7 @@ function take(amount: Decimal): string {
 
 const list = (items: string[]) => (items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
-export function PaymentsView({ pc, schedules, you }: Props) {
+export function PaymentsView({ pc, schedules, you, exitValue }: Props) {
   if (schedules.length === 0) return null;
   return (
     <section className="card" aria-labelledby="paid-over-time-heading">
@@ -39,14 +41,14 @@ export function PaymentsView({ pc, schedules, you }: Props) {
         holder's take of a payment is the difference it makes. The slider and the curves above are on the price in all.
       </p>
       {schedules.map((schedule) => (
-        <Schedule key={schedule.id} pc={pc} schedule={schedule} you={you} />
+        <Schedule key={schedule.id} pc={pc} schedule={schedule} you={you} exitValue={exitValue} />
       ))}
       <p className="footnote">Each take is rounded down to the cent, as payments usually are, so a row's takes add up to its total; the cents left over aren't paid to any holder.</p>
     </section>
   );
 }
 
-function Schedule({ pc, schedule, you }: { pc: PreparedCapTable; schedule: PaymentSchedule; you: string }) {
+function Schedule({ pc, schedule, you, exitValue }: { pc: PreparedCapTable; schedule: PaymentSchedule; you: string; exitValue: Decimal }) {
   const name = schedule.description ?? schedule.id;
   let takes: PaymentTake[];
   try {
@@ -69,6 +71,7 @@ function Schedule({ pc, schedule, you }: { pc: PreparedCapTable; schedule: Payme
   return (
     <div className="payments">
       <h3>{name}</h3>
+      <TotalNote total={takes.at(-1)!.cumulative} exitValue={exitValue} />
       {takes.map((t, k) => (t.lowered.length > 0 ? <Lowered key={k} pc={pc} take={t} before={takes[k - 1] ?? null} holderName={holderName} /> : null))}
       <div className="table-scroll">
         <table className="payouts payments__table">
@@ -111,6 +114,25 @@ function Schedule({ pc, schedule, you }: { pc: PreparedCapTable; schedule: Payme
         </table>
       </div>
     </div>
+  );
+}
+
+/**
+ * 11l3, item 13: a schedule whose payments don't add up to the exit value. Not an error (X8: a payment can go unpaid, and
+ * the earlier takes stand), but said where it's seen: the payments' total, the difference, and which amount each part of
+ * the page is on.
+ */
+function TotalNote({ total, exitValue }: { total: Decimal; exitValue: Decimal }) {
+  if (total.eq(exitValue)) return null;
+  const gap = total.minus(exitValue).abs();
+  return (
+    <p className="notice payments__total">
+      <strong>
+        Its payments come to {dollars(total)}, {dollars(gap)} {total.lt(exitValue) ? "less" : "more"} than the {dollars(exitValue)} exit value.
+      </strong>{" "}
+      The takes below are on the payments, {dollars(total)} if every one is paid. The headline, the slider, the curves and who gets what above are on
+      the {dollars(exitValue)} exit value.
+    </p>
   );
 }
 

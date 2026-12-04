@@ -24,6 +24,8 @@ type Json = Record<string, unknown>;
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 const choose = (select: HTMLElement, label: string) => type(select, within(select).getByRole("option", { name: label }).getAttribute("value")!);
+/** 11l3, item 1: a new row's holder starts on "Choose one"; this picks the first holder listed, as it once started on. */
+const chooseFirst = (select: HTMLElement) => type(select, (within(select).getAllByRole("option")[1] as HTMLOptionElement).value);
 const panel = () => document.querySelector<HTMLElement>("[data-tab]:not([hidden])")!;
 const card = (title: RegExp) => within(panel()).getByRole("heading", { level: 3, name: title }).closest("li")!;
 const titles = () => within(panel()).queryAllByRole("heading", { level: 3 }).map((h) => h.textContent);
@@ -63,7 +65,7 @@ function trySeriesC() {
   const holders = within(rounds()).getByRole("region", { name: "Holders" });
   click("Add a holder");
   type(within(holders).getAllByLabelText("Holder name").at(-1)!, "Fund Z");
-  const round = card(/^2\. Series C Preferred, a priced round$/);
+  const round = card(/^1\. Series C Preferred, a priced round$/);
   type(within(round).getByLabelText("Date"), "2026-06-30");
   type(within(round).getByLabelText("Pre-money valuation ($)"), "100000000");
   choose(within(round).getByLabelText("Investor"), "Fund Z");
@@ -81,7 +83,7 @@ describe("a trial round, recorded from its papers", () => {
     const trialRound = ((trial.modeling as Json).rounds as Json[])[0]!;
 
     openTab("Rounds");
-    fireEvent.click(within(card(/^2\. Series C Preferred/)).getByRole("button", { name: "Record Series C Preferred, a priced round from its papers" }));
+    fireEvent.click(within(card(/^1\. Series C Preferred/)).getByRole("button", { name: "Record Series C Preferred, a priced round from its papers" }));
     expect(window.confirm).toHaveBeenCalled();
     // Rounds: the trial is gone, and says where it is.
     expect(titles()).toEqual([]);
@@ -144,9 +146,10 @@ describe("a trial round, recorded from its papers", () => {
     await openFile("small.json", JSON.stringify({ format: "spillpoint", version: 8, name: "Small Co", ...small, modeling: { from: { after_event: "safe" }, holders: [], rounds: [], range: ["0", "50000000"] } }));
     openTab("Rounds");
     click("Add a round");
-    const round = card(/^2\. Series A Preferred, a priced round$/);
+    const round = card(/^1\. Series A Preferred, a priced round$/);
     type(within(round).getByLabelText("Date"), "2024-01-15");
     type(within(round).getByLabelText("Pre-money valuation ($)"), "12000000");
+    choose(within(round).getByLabelText("Investor"), "Ana");
     type(within(round).getByLabelText("Amount ($)"), "3000000");
     fireEvent.click(within(round).getByRole("button", { name: /^Record .* from its papers$/ }));
     openTab("Ledger");
@@ -171,7 +174,7 @@ describe("a trial SAFE, recorded from its papers", () => {
     render(<App />);
     openTab("Rounds");
     click("Try it");
-    const safe = card(/^2\. A SAFE$/);
+    const safe = card(/^1\. A SAFE$/);
     type(within(safe).getByLabelText("Date"), "2026-03-01");
     choose(within(safe).getByLabelText("Holder"), "Cobalt Family Office LLC");
     type(within(safe).getByLabelText("Amount ($)"), "750000");
@@ -206,7 +209,7 @@ describe("a trial SAFE, recorded from its papers", () => {
     choose(screen.getByLabelText("Start from"), "Simple example: one series, capped participation (fictional)");
     openTab("Rounds");
     click("Try it");
-    const safe = card(/^2\. A SAFE$/);
+    const safe = card(/^1\. A SAFE$/);
     type(within(safe).getByLabelText("Amount ($)"), "500000");
     type(within(safe).getByLabelText("Valuation cap ($)"), "20000000");
     fireEvent.click(within(safe).getByRole("button", { name: "Record a SAFE from its papers" }));
@@ -227,7 +230,7 @@ describe("the Ledger's note while Modeling has trial events", () => {
       "Modeling has a trial event: Series C Preferred. If what you're adding is one of them, record it from its trial instead, with \"Record it from its papers\" on Modeling's Rounds, so it isn't entered twice.",
     );
     fireEvent.click(within(note as HTMLElement).getByRole("button", { name: "Modeling's Rounds" }));
-    expect(titles()).toEqual(["1. The record's cap table", "2. Series C Preferred, a priced round"]);
+    expect(titles()).toEqual(["The record's cap table", "1. Series C Preferred, a priced round"]);
   });
 });
 
@@ -281,7 +284,7 @@ describe("recording a trial stays on this computer", () => {
     render(<App />);
     trySeriesC();
     openTab("Rounds");
-    fireEvent.click(within(card(/^2\. Series C Preferred/)).getByRole("button", { name: /^Record .* from its papers$/ }));
+    fireEvent.click(within(card(/^1\. Series C Preferred/)).getByRole("button", { name: /^Record .* from its papers$/ }));
     fireEvent.click(within(document.getElementById("recorded-from-trial")!).getByRole("button", { name: "Go to it on the Ledger" }));
     const round = card(/^11\. Series C Preferred/);
     type(within(round).getByLabelText("Date"), "2026-06-30");

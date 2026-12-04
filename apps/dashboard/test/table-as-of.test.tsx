@@ -163,10 +163,10 @@ describe("Quillfern's Table on each date ledger-01's DERIVATION.md lists", () =>
       expect(cells(holders.querySelectorAll("thead tr"))[0], date).toEqual(["Holder", ...stock, ...options, "Outstanding", "Fully diluted"]);
       const rows = cells(holders.querySelectorAll("tbody tr")).map((r) => r.slice(0, stock.length + 1 + options.length));
       expect(rows, date).toEqual(expectedRows(asOf));
-      // The Ledger greys each event after it, saying it isn't in the Table as of its date.
+      // The Ledger greys each event after it, saying it isn't in the Table as of its date, and why (11l3, item 18).
       openTab("Ledger");
       expect(greyed().length, date).toBe(later);
-      for (const el of greyed()) expect(within(el as HTMLElement).getByText(`Not in the Table as of ${readable(date)}`)).toBeTruthy();
+      for (const el of greyed()) expect(within(el as HTMLElement).getByText(`Not in the Table as of ${readable(date)}: it's dated after then`)).toBeTruthy();
     }
   });
 
@@ -348,9 +348,19 @@ describe("a record with a problem (11k2 review, item 5)", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Edit Options granted" }));
     const strike = within(card).getAllByLabelText(/^Strike/)[1]! as HTMLInputElement;
     type(strike, "");
-    const words = "Employee D's option strike price can't be blank.";
-    // The card's own words, beside the field and at its foot.
-    expect(card.querySelector(".rounds__problem")!.textContent).toBe(`This event has a problem, so the payouts can't update: ${words}`);
+    // 11l3, item 2: a blank is what's left to finish, named, on the card and on the Table.
+    expect(card.querySelector(".rounds__problem")!.textContent).toBe("Left to fill in: Employee D's option strike price. Until then, the payouts are from before this change.");
+    openTable();
+    expect(panel().querySelector(".as-of__problem")!.textContent).toBe(
+      "The record isn't finished, on event 5, Options granted. Left to fill in: Employee D's option strike price. This table is the record's from before your last change.",
+    );
+    openTab("Ledger");
+    // Drawn anew as the Ledger opens again: found again.
+    const again = () => within(ledger()).getByRole("heading", { level: 3, name: /^5\. Options granted/ }).closest("li")!;
+    type(within(again()).getAllByLabelText(/^Strike/)[1]!, "a lot");
+    const words = `Employee D's option strike price: "a lot" is not an exact number (an integer, a decimal, or "a/b").`;
+    // The card's own words, beside the field and at its foot, naming the grant (item 7).
+    expect(again().querySelector(".rounds__problem")!.textContent).toBe(`This event has a problem, so the payouts can't update: ${words.slice(0, -1)}`);
 
     openTable();
     const notice = panel().querySelector(".as-of__problem")!;

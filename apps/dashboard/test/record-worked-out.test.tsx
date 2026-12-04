@@ -87,9 +87,9 @@ describe("Millrace's Series A, recorded from its papers", () => {
     expect(amounts.map(hint)).toEqual(["Worked out from its terms: $9,000,000", "Worked out from its terms: $3,000,000"]);
     expect(hint(within(round).getByLabelText("Pre-money valuation ($)"))).toBe("Worked out from its terms: $48,000,000");
     expect(hint(within(round).getByLabelText("Option pool after the round (% of the company)"))).toBe("Worked out from its terms: 15%");
-    // Until its numbers are typed, the record has a problem, and the payouts are from before.
+    // Until its numbers are typed, the record isn't finished (11l3, item 2), and the payouts are from before.
     openTab("Payouts");
-    expect(screen.getByText(/Your last change to the record, on the Ledger, has a problem/)).toBeTruthy();
+    expect(screen.getByText(/^The record, on the Ledger, isn't finished, so these payouts are from before your last change\./)).toBeTruthy();
     expect(headline()).toBe(recordBefore);
 
     // Typed from the papers, the price to six places, and each count as spillpoint works it out. Back from Payouts,

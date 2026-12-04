@@ -100,7 +100,7 @@ describe("the record's events, on the Ledger", () => {
       ...safe("389,681", "1.81%", "$224,999.88"),
     ]);
     expect(lines(event(/Series A Preferred/))).toContain(
-      "Harbor Lane Ventures Fund I may buy up to $3,444,369.64 as pro-rata: its 28.7% of the company before the round (not counting the unissued pool), times the $12,000,000.00 raised. It takes $3,000,000.00 of it.",
+      "Harbor Lane Ventures Fund I may buy up to $3,444,369.64 as pro-rata: their 28.7% of the company before the round (not counting the unissued pool), times the $12,000,000.00 raised. They take $3,000,000.00 of it.",
     );
     expect(lines(event(/Series B Preferred/))).toContain(
       "Series A Preferred's anti-dilution (broad-based weighted average) lowers its conversion price from $2.075472 to $1.824752, so each share converts into 1.137399 common. Its preference doesn't change.",
@@ -166,7 +166,7 @@ describe("the cap table, while the record's events build it", () => {
     render(<App />);
     openTab("Ledger");
     expect(screen.getByRole("note").textContent).toBe(
-      "The record is the company's 10 events, below, with the cap table after the last beside them. A round that has closed is recorded here, from its closing papers. One you're weighing is tried in Modeling.Edit the cap table directly",
+      "The record is the company's 10 events, below, and the cap table after the last of them. A round that has closed is recorded here, from its closing papers. One you're weighing is tried in Modeling.Edit the cap table directly",
     );
     // No table to type into: the events build it.
     expect(screen.queryByRole("textbox", { name: "Ana Ortiz, Common Stock" })).toBeNull();

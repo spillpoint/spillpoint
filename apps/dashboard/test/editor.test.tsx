@@ -228,7 +228,7 @@ describe("not losing edits by accident", () => {
     editDirectly();
     const remove = within(card("Holders")).getByRole("button", { name: "Remove Ana Ortiz" });
     fireEvent.click(remove);
-    expect(confirm).toHaveBeenLastCalledWith("Remove Ana Ortiz? Its 5,500,000 shares go too.");
+    expect(confirm).toHaveBeenLastCalledWith("Remove Ana Ortiz? Their 5,500,000 shares go too.");
     expect(within(card("Holders")).getAllByRole("textbox", { name: "Holder name" })).toHaveLength(9);
     fireEvent.click(remove);
     expect(within(card("Holders")).getAllByRole("textbox", { name: "Holder name" })).toHaveLength(8);
@@ -260,6 +260,10 @@ describe("not losing edits by accident", () => {
     startFrom("scratch");
     expect(within(screen.getByLabelText(/Start from/)).getByRole("option", { selected: true }).textContent).toBe("A blank cap table");
     expect(screen.getByText("Your own cap table, started blank")).toBeTruthy();
+    // 11l3, item 16: it opens where it's entered, on Cap table, Ledger, not on a placeholder's payouts.
+    expect(shown()).toEqual(["Cap table", "Ledger"]);
+    expect(within(card("Holders")).getByRole("textbox", { name: "Holder name" })).toBeTruthy();
+    openTab("Payouts");
     expect(headline()).toBe("At $50M you get $50M");
   });
 });
@@ -312,11 +316,16 @@ describe("SAFEs and notes still outstanding (M5k)", () => {
     company();
     const outstanding = card("SAFEs and notes still outstanding");
     fireEvent.click(within(outstanding).getByRole("button", { name: "Add a SAFE" }));
-    const safe = within(outstanding).getByRole("group", { name: "SAFE 1: Founder A" });
+    // 11l3, item 1: its holder starts unchosen, "Choose one".
+    const safe = within(outstanding).getByRole("group", { name: "SAFE 1" });
+    expect((within(safe).getByLabelText("Holder") as HTMLSelectElement).selectedOptions[0]!.textContent).toBe("Choose one");
     fireEvent.change(within(safe).getByLabelText("Holder"), { target: { value: (within(safe).getByRole("option", { name: "Investor X" }) as HTMLOptionElement).value } });
     expect(within(outstanding).getByRole("group", { name: "SAFE 1: Investor X" })).toBe(safe);
-    // Blank amounts are the engine's to ask for, next to the field, by name (05e).
-    expect(status()).toBe("The payouts can't update until this is fixed: Investor X's SAFE valuation cap can't be blank. Go to the field");
+    // Blank amounts are the engine's to ask for, by name (05e), every one at once, in the engine's order, as what's left to
+    // fill in (11l3, item 2).
+    expect(status()).toBe(
+      "Left to fill in: Investor X's SAFE valuation cap and Investor X's SAFE amount. Until then, the payouts are from before this change. Go to the field",
+    );
     type(within(safe).getByLabelText("Amount ($)"), "1M");
     expect((within(safe).getByLabelText("Cap") as HTMLSelectElement).value).toBe("post");
     type(within(safe).getByLabelText("Valuation cap ($)"), "10M");
@@ -335,7 +344,7 @@ describe("SAFEs and notes still outstanding (M5k)", () => {
     company();
     const outstanding = card("SAFEs and notes still outstanding");
     fireEvent.click(within(outstanding).getByRole("button", { name: "Add a convertible note" }));
-    const note = within(outstanding).getByRole("group", { name: "Note 1: Founder A" });
+    const note = within(outstanding).getByRole("group", { name: "Note 1" });
     fireEvent.change(within(note).getByLabelText("Holder"), { target: { value: (within(note).getByRole("option", { name: "Investor X" }) as HTMLOptionElement).value } });
     type(within(note).getByLabelText("Principal ($)"), "1,000,000");
     type(within(note).getByLabelText("Simple interest (% a year)"), "6");
@@ -345,9 +354,12 @@ describe("SAFEs and notes still outstanding (M5k)", () => {
     type(within(note).getByLabelText("Repaid at a sale (× principal and interest)"), "2");
     // Interest runs to the sale, so the page asks for its date, next to the field.
     const date = screen.getByLabelText("Date of the sale");
-    expect(status()).toBe("The payouts can't update until this is fixed: Fill this in: a convertible note accrues interest up to the date of the sale. Go to the field");
+    expect(status()).toBe("Left to fill in: the date of the sale. Until then, the payouts are from before this change. Go to the field");
     fireEvent.click(screen.getByRole("button", { name: "Go to the field" }));
     expect(document.activeElement).toBe(date);
+    // 11l3, item 2: the field says why once it's been left.
+    fireEvent.blur(date);
+    expect(within(date.closest(".field")!).getByText("Fill this in: a convertible note accrues interest up to the date of the sale.")).toBeTruthy();
     type(date, "2021-12-31");
     expect(within(date.closest(".field")!).getByText(/^2021-12-31 is before note.* was issued, 2022-01-01$/)).toBeTruthy();
     type(date, "2024-01-01");
@@ -360,11 +372,12 @@ describe("SAFEs and notes still outstanding (M5k)", () => {
     company();
     const outstanding = card("SAFEs and notes still outstanding");
     fireEvent.click(within(outstanding).getByRole("button", { name: "Add a SAFE" }));
-    const safe = within(outstanding).getByRole("group", { name: "SAFE 1: Founder A" });
+    const safe = within(outstanding).getByRole("group", { name: "SAFE 1" });
     fireEvent.change(within(safe).getByLabelText("Holder"), { target: { value: (within(safe).getByRole("option", { name: "Investor X" }) as HTMLOptionElement).value } });
     const remove = within(card("Holders")).getByRole("button", { name: "Remove Investor X" });
     fireEvent.click(remove);
-    expect(confirm).toHaveBeenCalledWith("Remove Investor X? Its SAFE goes too.");
+    // 11l3, item 20: a holder's things are theirs.
+    expect(confirm).toHaveBeenCalledWith("Remove Investor X? Their SAFE goes too.");
     expect(within(outstanding).queryAllByRole("group")).toHaveLength(1);
     fireEvent.click(remove);
     expect(within(outstanding).queryAllByRole("group")).toHaveLength(0);
@@ -421,7 +434,7 @@ describe("warrants and cumulative dividends (M5k2)", () => {
     expect((within(seed).getByLabelText("They accrue") as HTMLSelectElement).value).toBe("simple");
     type(within(seed).getByLabelText("From"), "2022-03-31");
     expect((within(seed).getByLabelText("If it converts, it") as HTMLSelectElement).value).toBe("forfeited");
-    expect(status()).toBe("The payouts can't update until this is fixed: Fill this in: Seed Preferred's cumulative dividends accrue up to the date of the sale. Go to the field");
+    expect(status()).toBe("Left to fill in: the date of the sale. Until then, the payouts are from before this change. Go to the field");
     type(screen.getByLabelText("Date of the sale"), "2026-03-31");
     expect(status()).toMatch(/Every change updates the payouts\.$/);
     paysAsExpected("edge-09-cumulative-dividends", { founder_a: "Founder A", founder_b: "Founder B", investor_x: "Investor X", investor_y: "Investor Y" });
@@ -437,7 +450,9 @@ describe("warrants and cumulative dividends (M5k2)", () => {
     const classes = card("Classes of stock");
     type(within(classes).getAllByLabelText("Strike price ($ a share)").at(-1)!, "0.50");
     const buys = within(classes).getByLabelText("It buys") as HTMLSelectElement;
-    expect(buys.value).toBe("common");
+    // 11l3, item 1: a new warrant class's "It buys" starts unchosen.
+    expect(buys.value).toBe("");
+    expect(buys.selectedOptions[0]!.textContent).toBe("Choose one");
     fireEvent.change(buys, { target: { value: (within(buys).getByRole("option", { name: "Seed Preferred" }) as HTMLOptionElement).value } });
     type(screen.getByRole("textbox", { name: "Lender L, New warrant class" }), "200,000");
     expect(status()).toMatch(/Every change updates the payouts\.$/);
@@ -481,6 +496,10 @@ describe("a management carve-out (M5k3)", () => {
     expect(within(carve).getByText("From $10,000,000")).toBeTruthy();
     type(within(carve).getAllByLabelText("To ($)")[1]!, "20M");
     type(within(carve).getAllByLabelText("Percent of the exit value in it (%)")[1]!, "5");
+    // 11l3, item 1: the first recipient starts unchosen, as every new row's holder does.
+    const first = within(carve).getByLabelText("Recipient 1") as HTMLSelectElement;
+    expect(status()).toBe("Left to fill in: carve-out recipient 1. Until then, the payouts are from before this change. Go to the field");
+    fireEvent.change(first, { target: { value: (within(first).getByRole("option", { name: "Founder A" }) as HTMLOptionElement).value } });
     type(within(carve).getByLabelText("Their share of it (%)"), "60");
     expect(status()).toBe("The payouts can't update until this is fixed: The recipients' percentages add up to 60, not 100 Go to the field");
     fireEvent.click(within(carve).getByRole("button", { name: "Add a recipient" }));
@@ -522,7 +541,7 @@ describe("a management carve-out (M5k3)", () => {
     fireEvent.change(recipient, { target: { value: (within(recipient).getByRole("option", { name: "New holder" }) as HTMLOptionElement).value } });
     openTab("Ledger");
     fireEvent.click(within(card("Holders")).getByRole("button", { name: "Remove New holder" }));
-    expect(confirm).toHaveBeenCalledWith("Remove New holder? Its share of the carve-out goes too.");
+    expect(confirm).toHaveBeenCalledWith("Remove New holder? Their share of the carve-out goes too.");
     expect(within(carve).queryByLabelText("Recipient 1")).toBeNull();
   });
 });

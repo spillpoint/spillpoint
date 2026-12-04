@@ -44,7 +44,8 @@ export function FounderView({ pc, range, answer, exitValue, you, onChooseYou, br
         At {shortDollars(exitValue)} you get {shortDollars(gets)}
       </h1>
       <p className="founder__compare">
-        That's {percent(ofProceeds)} of the proceeds, for {percent(ofCompany)} of the company (fully diluted
+        {/* 11l3, item 12: at a $0 exit there are no proceeds, so no share of them: a dash. */}
+        That's {exitValue.isZero() ? <span aria-label="none: there are no proceeds">—</span> : percent(ofProceeds)} of the proceeds, for {percent(ofCompany)} of the company (fully diluted
         {pc.capTable.unissuedPool.gt(0) ? ", including the option pool" : ""}).{yourOutstanding(pc, you)}
       </p>
       <p className="founder__start">

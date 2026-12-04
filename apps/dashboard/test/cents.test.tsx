@@ -125,7 +125,7 @@ describe("a payment schedule's takes, as they'd be paid", () => {
     const exit = millraceExit();
     const pc = prepare(exit.capTable, exit.exitDate);
     const schedule = { id: "deal", description: "Odd amounts", payments: [{ label: "Closing", amount: new D("62400001") }, { label: "Earnout", amount: new D("7600003") }] };
-    render(<PaymentsView pc={pc} schedules={[schedule]} you="ana" />);
+    render(<PaymentsView pc={pc} schedules={[schedule]} you="ana" exitValue={new D("70000004")} />);
     const takes = paySchedule(pc, schedule).map((t) => paid(t.lines));
     const table = screen.getByRole("table");
     let rounded = false;

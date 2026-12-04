@@ -12,6 +12,21 @@ export function blankMessage(name: string | null): string {
   return name ? `${name.charAt(0).toUpperCase()}${name.slice(1)} can't be blank.` : BLANK;
 }
 
+/**
+ * 11l3, item 2: whether a field's message is a blank's, which shows by the field only once it's been left. Every one
+ * the page writes comes from `blankMessage`, or asks for the sale's date ("Fill this in: …", X2, X3).
+ */
+export function isBlankMessage(message: string): boolean {
+  return message === BLANK || /can't be blank\.$/.test(message) || /^Fill this in: /.test(message);
+}
+
+/** "A, B and C": the blank fields still to fill in, each named, the first as it comes ("Series C's …", "the …"). */
+export function finishList(names: (string | null)[]): string {
+  const named = names.map((n) => n ?? "a field with no name");
+  const unique = [...new Set(named)];
+  return unique.length <= 1 ? (unique[0] ?? "") : `${unique.slice(0, -1).join(", ")} and ${unique.at(-1)}`;
+}
+
 /** The engine's field names, as the page's labels put them. */
 const FIELD: Record<string, string> = {
   date: "date",
@@ -115,6 +130,19 @@ export function exitFieldName(json: Json, path: string): string | null {
   return null;
 }
 
+/** The ledger's own events' fields (L4 to L12), as a blank's message names them: "the shares exercised can't be blank". */
+const LEDGER_FIELDS: Record<string, Record<string, string>> = {
+  plan_increase: { shares_reserved: "the shares the plan reserves" },
+  exercise: { lot: "the grant or warrant exercised", shares: "the shares exercised" },
+  cancel: { lot: "the grant or warrant cancelled", shares: "the shares cancelled" },
+  reprice: { lot: "the grant repriced", strike: "the new strike" },
+  repurchase: { lot: "the stock repurchased", shares: "the shares repurchased" },
+  transfer: { lot: "the lot it's transferred from", shares: "the shares moved", to: "who it's transferred to", safe: "the SAFE or note transferred", note: "the SAFE or note transferred" },
+  split: { security: "the class split", ratio: "the split's new shares for each share" },
+  end_convertible: { safe: "the SAFE or note that ended", note: "the SAFE or note that ended" },
+  amend_safe: { safe: "the SAFE amended" },
+};
+
 /** Each event type's own fields, said of the event: "the option pool's date". */
 const EVENT: Record<string, (ev: Json) => string> = {
   issue: (ev) => `the ${named((ev.security as Json | undefined)?.name) ?? "stock"} issue's`,
@@ -138,9 +166,11 @@ export function eventFieldName(holders: readonly { key: string; name: string }[]
     const series = named((ev.series as Json | undefined)?.name) ?? "the new series";
     if (path === "series.name") return "the new series' name";
     if ((m = /^series\.cumulative_dividend\.(\w+)$/.exec(path))) return DIVIDEND[m[1]!] ? `${possessive(series)} ${DIVIDEND[m[1]!]}` : null;
+    // 11l3, item 1: an investor not chosen yet is named by their line, as the form numbers it.
+    if ((m = /^investments\[(\d+)\]\.holder$/.exec(path))) return `investor ${Number(m[1]) + 1}`;
     if ((m = /^investments\[(\d+)\]\.amount$/.exec(path))) {
       const h = holder(rows(ev.investments)[Number(m[1])]?.holder);
-      return h ? `${possessive(h)} investment in ${series}` : null;
+      return `${h ? possessive(h) : `investor ${Number(m[1]) + 1}'s`} investment in ${series}`;
     }
     if (path === "pay_to_play.offered_amount") return `${possessive(series)} pay-to-play amount`;
     const key = path.replace(/^series\./, "");
@@ -150,6 +180,8 @@ export function eventFieldName(holders: readonly { key: string; name: string }[]
   if (ev.type === "recorded_round" || ev.type === "later_closing") {
     const series = ev.type === "recorded_round" ? (named((ev.series as Json | undefined)?.name) ?? "the new series") : "the later closing";
     if (path === "series.name") return "the new series' name";
+    if ((m = /^purchases\[(\d+)\]\.holder$/.exec(path))) return `purchase ${Number(m[1]) + 1}'s investor`;
+    if (ev.type === "later_closing" && path === "round") return "the round it's a later closing of";
     if ((m = /^purchases\[(\d+)\]\.(amount|shares)$/.exec(path))) {
       const h = holder(rows(ev.purchases)[Number(m[1])]?.holder);
       return h ? `${possessive(h)} ${m[2] === "amount" ? "amount" : "shares issued"} in ${series}` : `purchase ${Number(m[1]) + 1}'s ${m[2] === "amount" ? "amount" : "shares issued"}`;
@@ -162,7 +194,10 @@ export function eventFieldName(holders: readonly { key: string; name: string }[]
   }
   if ((m = /^(issues|grants|warrants|safes|notes)\[(\d+)\]\.(\w+)$/.exec(path))) {
     const h = holder(rows(ev[m[1]!])[Number(m[2])]?.holder);
-    if (!h) return null;
+    // 11l3, item 1: a line whose holder isn't chosen yet is named by its number, as its form's legend numbers it.
+    const line = `${{ issues: "holder", grants: "grant", warrants: "warrant", safes: "SAFE", notes: "note" }[m[1]!]} ${Number(m[2]) + 1}`;
+    if (m[3] === "holder") return m[1] === "issues" ? line : `${line}'s holder`;
+    if (m[3] === "underlying") return h ? `what ${possessive(h)} warrants buy` : `what ${line} buys`;
     const what: Record<string, Record<string, string>> = {
       issues: { shares: "shares" },
       grants: { shares: "options", strike: "option strike price" },
@@ -171,9 +206,14 @@ export function eventFieldName(holders: readonly { key: string; name: string }[]
       notes: Object.fromEntries(Object.entries(FIELD).map(([k, v]) => [k, `note ${v}`])),
     };
     const field = what[m[1]!]![m[3]!];
-    return field ? `${possessive(h)} ${field}` : null;
+    if (!field) return null;
+    return h ? `${possessive(h)} ${field}` : `${line}'s ${field.replace(/^(SAFE|note|warrant|option) /, "")}`;
   }
+  // 11l3, item 2: the ledger's own events' fields (L4 to L11), named as their forms label them.
+  const own = LEDGER_FIELDS[String(ev.type)]?.[path];
+  if (own) return own;
   if (path === "security.name") return "the issued class's name";
   const owner = EVENT[String(ev.type)]?.(ev);
+  if (owner && path === "holder") return `${owner} holder`;
   return owner && FIELD[path] ? `${owner} ${FIELD[path]}` : null;
 }

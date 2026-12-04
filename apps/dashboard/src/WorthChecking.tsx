@@ -28,13 +28,21 @@ interface Props {
   /** 11k1: the company's own papers not marked as had, its certificate of incorporation, and the way to them. */
   companyPapers?: string[];
   onCompanyPapers?: () => void;
+  /**
+   * 11l3, item 6: an event as its card names it, "event 11, Stock split", from the record as typed, so one the engine
+   * hasn't built yet is named too; and the engine's words with events named so. Without them, the last build's names.
+   */
+  nameOf?: (id: string) => string | null;
+  naming?: (text: string) => string;
 }
 
 /** The engine's words for an event's warning, without its assumption codes, as the page gives the engine's words. */
 export const warningText = (text: string) => withoutCodes(text);
 
-export function WorthChecking({ built, events, onEvent, papers = [], onPapers, onCompany = null, companyPapers = [], onCompanyPapers }: Props) {
+export function WorthChecking({ built, events, onEvent, papers = [], onPapers, onCompany = null, companyPapers = [], onCompanyPapers, nameOf, naming = (t) => t }: Props) {
   const name = (id: string) => {
+    const typed = nameOf?.(id);
+    if (typed) return typed;
     const at = events.findIndex((e) => e.id === id);
     return at < 0 ? id : `event ${at + 1}, ${events[at]!.title}`;
   };
@@ -59,7 +67,7 @@ export function WorthChecking({ built, events, onEvent, papers = [], onPapers, o
               {` says why.`}
             </>
           ) : (
-            `: ${withoutCodes(refused.message)}`
+            `: ${naming(withoutCodes(refused.message.replace(/^inputs\.[^:]*: /, "")))}`
           )}
         </p>
       )}

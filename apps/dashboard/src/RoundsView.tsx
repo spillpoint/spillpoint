@@ -38,7 +38,8 @@ import { EventForm, RoundsHolders } from "./RoundsEditor.tsx";
 import { halfUp, percent, withoutCodes } from "./format.ts";
 import { dateText } from "./rounds.ts";
 import type { EventView } from "./rounds.ts";
-import { EVENT_TYPES, LEDGER_EVENT_TYPES, LEDGER_FORMS, addEvent, buildRounds, draftTitle, eventFieldId, eventTitle, moveEvent, outstandingAtSale, recordFieldId, removeEvent } from "./roundsDraft.ts";
+import { EVENT_TYPES, LEDGER_EVENT_TYPES, LEDGER_FORMS, addEvent, buildRounds, draftTitle, eventFieldId, eventTitle, moveEvent, onlyBlanks, outstandingAtSale, recordFieldId, removeEvent } from "./roundsDraft.ts";
+import { finishList } from "./blankNames.ts";
 import { workedFor } from "./RecordedForms.tsx";
 import type { Worked } from "./RecordedForms.tsx";
 import { putBack, recordInPlace, stillBlank } from "./recordTrial.ts";
@@ -46,7 +47,7 @@ import { openBefore } from "./LedgerForms.tsx";
 import { CompanyCard, EventPapers, PlanCard, PlanFields } from "./RecordCards.tsx";
 import { firstPlanAt } from "./papers.ts";
 import type { LedgerTable } from "spillpoint";
-import type { EventDraft, EventType, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
+import type { Blank, EventDraft, EventType, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 
 interface Props {
   /** The record's events, or Modeling's trial rounds on it (11j1a). */
@@ -193,14 +194,19 @@ export function RoundsView(props: Props) {
   };
   // What's still outstanding at the sale, by the event that creates it, from the events as typed.
   const atSale = outstandingAtSale(rounds);
-  const number = (key: string) => rounds.events.findIndex((e) => e.key === key) + 1;
-  const holderName = (key: string) => rounds.holders.find((h) => h.key === key)?.name || "Its holder";
+  // 11l3, item 19: Modeling's trial events are numbered from 1, as "1 event tried" counts them, and the cap table they
+  // start from isn't numbered. The record's events are numbered from 1 as the Ledger has them, its start among them.
+  const numbered = part === "trials" && rounds.events[0]?.json.type === "start";
+  const shownNumber = (i: number): number | null => (numbered ? (i === 0 ? null : i) : i + 1);
+  const number = (key: string) => shownNumber(rounds.events.findIndex((e) => e.key === key)) ?? 0;
+  const holderName = (key: string) => rounds.holders.find((h) => h.key === key)?.name || "An unnamed holder";
   const saleIndex = rounds.events.findIndex((e) => idOf(e) === rounds.after);
   const atSaleLines = (event: EventDraft) =>
     atSale
       .filter((c) => c.event === event.key)
       .map((c) => {
-        const what = `${holderName(c.holder)}'s ${c.kind === "safe" ? "SAFE" : "convertible note"}`;
+        // A holder not chosen yet (11l3, item 1): the SAFE or note itself.
+        const what = c.holder ? `${holderName(c.holder)}'s ${c.kind === "safe" ? "SAFE" : "convertible note"}` : `This ${c.kind === "safe" ? "SAFE" : "convertible note"}`;
         // 11j1a: the record says what's outstanding where Modeling starts; a trial round after it may convert it. In a
         // ledger (11j2a), a round as recorded converts one and end_convertible ends one, as a priced round converts it.
         if (part === "record") {
@@ -210,7 +216,7 @@ export function RoundsView(props: Props) {
         }
         return c.convertedBy === null
           ? `${what} isn't converted by any later round, so it will be outstanding at the sale.`
-          : `${what} converts in event ${number(c.convertedBy)}, after the cap table the payouts use (event ${saleIndex + 1}), so it will be outstanding at the sale.`;
+          : `${what} converts in event ${number(c.convertedBy)}, after the cap table the payouts use (${shownNumber(saleIndex) === null ? "the cap table it starts from" : `event ${shownNumber(saleIndex)}`}), so it will be outstanding at the sale.`;
       });
   // An event the engine hasn't built is waiting on the problem: name the event it's in, and go to it.
   const goTo = (id: string) => {
@@ -226,10 +232,14 @@ export function RoundsView(props: Props) {
         {text}
       </button>
     );
-    if (problem.event === event.key) return <>Not built yet: the engine builds it once {link("this event's problem")} is fixed.</>;
-    const n = number(problem.event ?? "");
-    if (n === 0) return <>Not built yet: the engine builds it once {link("the problem at the top of the list")} is fixed.</>;
-    return <>Not built yet: the engine builds it once the problem in {link(`event ${n}, ${draftTitle(rounds.events[n - 1]!.json)}`)}, is fixed.</>;
+    // 11l3, item 2: blanks still to fill in are finished, not fixed.
+    const done = onlyBlanks(problem) ? "is finished" : "is fixed";
+    if (problem.event === event.key) return <>Not built yet: the engine builds it once {link(onlyBlanks(problem) ? "this event" : "this event's problem")} {done}.</>;
+    const at = rounds.events.findIndex((e) => e.key === problem.event);
+    const n = at < 0 ? null : shownNumber(at);
+    if (at < 0) return <>Not built yet: the engine builds it once {link(onlyBlanks(problem) ? "what's at the top of the list" : "the problem at the top of the list")} {done}.</>;
+    const named = n === null ? draftTitle(rounds.events[at]!.json) : `event ${n}, ${draftTitle(rounds.events[at]!.json)}`;
+    return onlyBlanks(problem) ? <>Not built yet: the engine builds it once {link(named)}, {done}.</> : <>Not built yet: the engine builds it once the problem in {link(named)}, {done}.</>;
   };
   const remove = (event: EventDraft, n: number) => {
     const next = removeEvent(rounds, event.key);
@@ -276,7 +286,8 @@ export function RoundsView(props: Props) {
           <select id="rounds-after" value={rounds.after} onChange={(e) => onRounds({ ...rounds, after: e.target.value })}>
             {rounds.events.map((e, i) => (
               <option key={e.key} value={idOf(e)}>
-                {i + 1}. {draftTitle(e.json)}
+                {shownNumber(i) === null ? "" : `${shownNumber(i)}. `}
+                {draftTitle(e.json)}
                 {i === rounds.events.length - 1 ? " (the last event)" : ""}
               </option>
             ))}
@@ -286,9 +297,7 @@ export function RoundsView(props: Props) {
         )}
       </section>
       {problem && !problem.event && (
-        <p className="notice notice--problem" role="alert" id="round-problem-rounds" tabIndex={-1}>
-          <strong>The payouts can't update until this is fixed:</strong> {problem.message}
-        </p>
+        <ProblemLine problem={problem} id="round-problem-rounds" className="notice notice--problem" blanks={(problem.blanks ?? []).filter((b) => b.event === null)} />
       )}
       <ol className="rounds__list">
         {rounds.events.map((event, i) => {
@@ -309,11 +318,21 @@ export function RoundsView(props: Props) {
             <li key={event.key} className={`card rounds__event${later && i >= later.from ? " rounds__event--later" : ""}`}>
               <div className="rounds__heading">
                 <h3 id={`round-${event.key}`} tabIndex={-1}>
-                  <span className="rounds__number">{i + 1}.</span> {title}
+                  {shownNumber(i) !== null && (
+                    <>
+                      <span className="rounds__number">{shownNumber(i)}.</span>{" "}
+                    </>
+                  )}
+                  {title}
                 </h3>
                 <span className="rounds__date">{date ?? "No date"}</span>
                 {/* 11l1: after the Table's date, or undated after the last event before it, so not in its table (L2): said, as well as greyed. */}
-                {later && i >= later.from && <span className="tag tag--quiet rounds__later">Not in the Table as of {dateText(later.date)}</span>}
+                {/* 11l3, item 18: and why, its date after the Table's, or no date after the last event dated by then. */}
+                {later && i >= later.from && (
+                  <span className="tag tag--quiet rounds__later">
+                    Not in the Table as of {dateText(later.date)}: {date ? "it's dated after then" : "it has no date, and comes after the last event dated by then"}
+                  </span>
+                )}
                 {!(start && onRecord) && (
                   <button
                     type="button"
@@ -340,18 +359,15 @@ export function RoundsView(props: Props) {
                   {w.withinRounding && <span className="tag worth-checking__rounding">Within the price's rounding</span>}
                 </p>
               ))}
-              {problem?.event === event.key && (
-                <p className="rounds__problem" role="alert" id={`round-problem-${event.key}`} tabIndex={-1}>
-                  <strong>This event has a problem, so the payouts can't update:</strong> {problem.message}
-                  {problem.onTable && (
-                    <>
-                      {" "}
-                      <button type="button" className="link-button" onClick={() => onCapTable(problem.fields[0])}>
-                        Fix it on the Ledger
-                      </button>
-                    </>
-                  )}
-                </p>
+              {problem && (problem.event === event.key || problem.blanks?.some((b) => b.event === event.key)) && (
+                <ProblemLine
+                  problem={problem}
+                  id={`round-problem-${event.key}`}
+                  className="rounds__problem"
+                  own={problem.event === event.key}
+                  blanks={(problem.blanks ?? []).filter((b) => b.event === event.key)}
+                  onTable={problem.onTable ? () => onCapTable(problem.fields[0]) : null}
+                />
               )}
               {start && onRecord && (
                 <p className="rounds__start">
@@ -391,6 +407,7 @@ export function RoundsView(props: Props) {
                       conversions={made}
                       ledger={ledgerTables ? openBefore(ledgerTables, ids, i) : null}
                       worked={worked(event, i)}
+                      record={part === "record"}
                     />
                   ) : (
                     <p className="field__hint">This event's details can't be changed on the page yet. It can be moved or removed here.</p>
@@ -418,7 +435,7 @@ export function RoundsView(props: Props) {
                     >
                       Move later
                     </button>
-                    <button type="button" className="remove" aria-label={`Remove ${title}`} disabled={rounds.events.length === 1 || start} onClick={() => remove(event, i + 1)}>
+                    <button type="button" className="remove" aria-label={`Remove ${title}`} disabled={rounds.events.length === 1 || start} onClick={() => remove(event, shownNumber(i) ?? 0)}>
                       Remove this event
                     </button>
                   </div>
@@ -594,6 +611,38 @@ function StartTrials({ onAdd }: { onAdd: (type?: EventType) => void }) {
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * An event's problem, at the top of its card (or of the list, for one in no event): the engine's words, the payouts
+ * held from before the change. While all it has are blanks still to fill in (11l3, item 2), it says what's left to
+ * finish, every blank named, and isn't an alert: nothing's wrong yet. `own` is whether the problem itself is this
+ * event's, not only some of its blanks. Shared with the setup's events (Setup.tsx).
+ */
+export function ProblemLine(props: { problem: RoundsProblem; id?: string; className: string; own?: boolean; blanks: Blank[]; onTable?: (() => void) | null }) {
+  const { problem, id, className, own = true, blanks, onTable = null } = props;
+  const fix = onTable && (
+    <>
+      {" "}
+      <button type="button" className="link-button" onClick={onTable}>
+        Fix it on the Ledger
+      </button>
+    </>
+  );
+  if (onlyBlanks(problem) || !own) {
+    if (blanks.length === 0) return null;
+    return (
+      <p className={`${className} rounds__problem--finish`} role="status" id={id} tabIndex={-1}>
+        <strong>Left to fill in:</strong> {finishList(blanks.map((b) => b.name))}. Until then, the payouts are from before this change.{fix}
+      </p>
+    );
+  }
+  return (
+    <p className={className} role="alert" id={id} tabIndex={-1}>
+      <strong>{className.includes("notice") ? "The payouts can't update until this is fixed:" : "This event has a problem, so the payouts can't update:"}</strong> {problem.message}
+      {fix}
+    </p>
   );
 }
 

@@ -60,6 +60,9 @@ function enterCompany() {
   type(inSetup().getByLabelText("Date of incorporation"), "2021-01-15");
   type(inSetup().getByLabelText("Par value ($ a share)"), "0.00001");
   fireEvent.click(inSetup().getByRole("button", { name: "Add a class" }));
+  // 11l3, item 1: a new row's class starts unchosen, "Choose one".
+  expect((inSetup().getByLabelText("Class") as HTMLSelectElement).selectedOptions[0]!.textContent).toBe("Choose one");
+  fireEvent.change(inSetup().getByLabelText("Class"), { target: { value: "common" } });
   expect((inSetup().getByLabelText("Class") as HTMLSelectElement).selectedOptions[0]!.textContent).toBe("Common Stock");
   type(inSetup().getByLabelText("Shares authorized"), "30,000,000");
   fireEvent.click(inSetup().getByLabelText("Certificate of incorporation: I have it"));
@@ -205,6 +208,8 @@ describe("Quillfern's first papers, in steps 1 to 3", () => {
     type(within(founders).getByLabelText("Date"), "2021-01-15");
     // Placed by its date: before Employee C's.
     expect(setup().querySelectorAll(".setup__event")[0]).toBe(founders);
+    // 11l3, item 1: its holder starts unchosen.
+    choose(within(founders).getByLabelText("Holder"), "Founder A");
     type(within(founders).getByLabelText("Shares"), "3,000,000");
     type(within(founders).getByLabelText("Lot (certificate number)"), "cs-a1");
     fireEvent.click(within(founders).getByRole("button", { name: "Add a holder" }));
@@ -257,6 +262,7 @@ describe("the setup stays on this computer", () => {
     type(holders.getByLabelText("Holder name"), "Founder A");
     fireEvent.click(inSetup().getByRole("button", { name: "Add a founder's stock" }));
     type(inSetup().getByLabelText("Date"), "2021-01-15");
+    choose(inSetup().getByLabelText("Holder"), "Founder A");
     type(inSetup().getByLabelText("Shares"), "3000000");
     fireEvent.click(inSetup().getByLabelText("Stock purchase agreement: I have it"));
     type(inSetup().getByLabelText("Stock purchase agreement: note"), "In the data room");

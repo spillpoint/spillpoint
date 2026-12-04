@@ -22,7 +22,7 @@ import { D, InputError, UnsupportedTermError, parseExact, prepare, readExit } fr
 import type { ExitInput, Participation, PreparedCapTable } from "spillpoint";
 
 import { blankMessage, exitFieldName } from "./blankNames.ts";
-import { parseDollars, priceText, withoutCodes } from "./format.ts";
+import { amountText, parseDollars, priceText, withoutCodes } from "./format.ts";
 
 export interface DraftHolder {
   /** The editor's own handle, stable while names change. */
@@ -162,6 +162,8 @@ export interface Draft {
   /** The one conversion group: series that convert together by a class vote (E11). No members, no group. */
   group: { members: string[]; threshold: string; rule: "more_than" | "at_least" };
   range: [string, string];
+  /** The range's end last changed, 0 for From and 1 for To: where a message about the two together goes (11l3, item 5). */
+  rangeEdited?: 0 | 1;
   /**
    * The order a loaded file listed positions and tiers in, by key, so building
    * it back gives the engine the same input: reasons name a tier's series in
@@ -445,7 +447,8 @@ export function draftFromExit(exit: unknown): Draft {
     carveOut,
     schedules,
     group,
-    range: [str(range[0]), str(range[1])],
+    // 11l3, item 5: the range's ends as the exit box shows amounts, "$300,000,000"; exact, and read back the same.
+    range: [amountText(str(range[0])), amountText(str(range[1]))],
     order,
     nextKey: n + 1,
   };
@@ -472,7 +475,7 @@ export function scratchDraft(): Draft {
     carveOut: null,
     schedules: [],
     group: { members: [], threshold: "50", rule: "more_than" },
-    range: ["0", "100000000"],
+    range: ["$0", "$100,000,000"],
     order: [],
     nextKey: 3,
   };
@@ -504,7 +507,7 @@ export function addSecurity(d: Draft, kind: DraftSecurity["kind"]): Draft {
   let securities = d.securities;
   if (kind === "common") added = { ...base, kind, name: "Common Stock" };
   else if (kind === "option") added = { ...base, kind, name: "New option class", strike: "0", exact: {} };
-  else if (kind === "warrant") added = { ...base, kind, name: "New warrant class", strike: "0", underlying: "common", exact: {} };
+  else if (kind === "warrant") added = { ...base, kind, name: "New warrant class", strike: "0", underlying: "", exact: {} };
   else {
     // A new series gets a tier of its own, paid first, as later rounds usually are; change it under "Who is paid first".
     securities = securities.map((s) => (s.kind === "preferred" ? { ...s, rank: s.rank + 1 } : s));
@@ -553,18 +556,18 @@ export function outstandingHeldBy(d: Draft, key: string): { safes: number; notes
   return { safes: d.safes.filter((f) => f.holder === key).length, notes: d.notes.filter((n) => n.holder === key).length };
 }
 
-/** A new SAFE, for the first holder: a post-money cap, the YC standard, with its amounts blank for the engine to ask for. */
+/** A new SAFE, its holder not chosen yet (11l3, item 1): a post-money cap, the YC standard, with its amounts blank for the engine to ask for. */
 export function addSafe(d: Draft): Draft {
   const safe: DraftSafe = {
-    key: `k${d.nextKey}`, fileId: null, holder: d.holders[0]?.key ?? "", purchaseAmount: "", cap: "post", capAmount: "", discount: "", ranksWith: null,
+    key: `k${d.nextKey}`, fileId: null, holder: "", purchaseAmount: "", cap: "post", capAmount: "", discount: "", ranksWith: null,
   };
   return { ...d, safes: [...d.safes, safe], nextKey: d.nextKey + 1 };
 }
 
-/** A new note, for the first holder: the common terms (C9's defaults), with its amounts and dates blank. */
+/** A new note, its holder not chosen yet (11l3, item 1): the common terms (C9's defaults), with its amounts and dates blank. */
 export function addNote(d: Draft): Draft {
   const note: DraftNote = {
-    key: `k${d.nextKey}`, fileId: null, holder: d.holders[0]?.key ?? "", principal: "", interestRate: "", issueDate: "", valuationCap: "",
+    key: `k${d.nextKey}`, fileId: null, holder: "", principal: "", interestRate: "", issueDate: "", valuationCap: "",
     conversionBase: "with_pool", discount: "", repaymentMultiple: "1",
   };
   return { ...d, notes: [...d.notes, note], nextKey: d.nextKey + 1 };
@@ -578,12 +581,12 @@ export function setNote(d: Draft, key: string, change: Partial<DraftNote>): Draf
   return { ...d, notes: d.notes.map((n) => (n.key === key ? { ...n, ...change } : n)) };
 }
 
-/** A new carve-out, before all preferences (the default, C6), one tier with no upper end, all to the first holder. */
+/** A new carve-out, before all preferences (the default, C6), one tier with no upper end, all to one recipient not chosen yet (11l3, item 1). */
 export function addCarveOut(d: Draft): Draft {
   const n = d.nextKey;
   return {
     ...d,
-    carveOut: { timing: "before_preferences", tiers: [{ key: `k${n}`, to: "", percent: "" }], allocation: [{ key: `k${n + 1}`, holder: d.holders[0]?.key ?? "", percent: "100" }] },
+    carveOut: { timing: "before_preferences", tiers: [{ key: `k${n}`, to: "", percent: "" }], allocation: [{ key: `k${n + 1}`, holder: "", percent: "100" }] },
     nextKey: n + 2,
   };
 }
@@ -595,7 +598,7 @@ export function addCarveOutRow(d: Draft, list: "tiers" | "allocation"): Draft {
   const carveOut =
     list === "tiers"
       ? { ...d.carveOut, tiers: [...d.carveOut.tiers, { key, to: "", percent: "" }] }
-      : { ...d.carveOut, allocation: [...d.carveOut.allocation, { key, holder: d.holders[0]?.key ?? "", percent: "" }] };
+      : { ...d.carveOut, allocation: [...d.carveOut.allocation, { key, holder: "", percent: "" }] };
   return { ...d, carveOut, nextKey: d.nextKey + 1 };
 }
 
@@ -876,7 +879,8 @@ export function buildExit(d: Draft): Built {
   }
 
   at("unissued_pool", fieldId.pool);
-  fields.set("exit.range", fieldId.rangeHigh);
+  // 11l3, item 5: one end above the other is said under the end just changed.
+  fields.set("exit.range", d.rangeEdited === 0 ? fieldId.rangeLow : fieldId.rangeHigh);
   fields.set("exit.range[0]", fieldId.rangeLow);
   fields.set("exit.range[1]", fieldId.rangeHigh);
   fields.set("exit.exit_date", fieldId.exitDate);
@@ -1038,6 +1042,12 @@ export function fieldForPath(fields: ReadonlyMap<string, string>, path: string):
 
 // ---------- asking the engine ----------
 
+/** A field the engine needs filled in the cap table or the sale's terms (11l3, item 2): its DOM id, and its name. */
+export interface DraftBlank {
+  field: string | null;
+  name: string | null;
+}
+
 export type Checked =
   | { ok: true; exit: ExitInput; pc: PreparedCapTable }
   | {
@@ -1047,7 +1057,86 @@ export type Checked =
       message: string;
       /** The engine's error as thrown, path and assumption codes included, for developers. */
       error: Error;
+      /** A field left blank (11l3, item 2): what's left to finish, not a mistake. */
+      blank?: boolean;
+      /** With `blank`, every blank the engine needs filled, this one first, each named. */
+      blanks?: DraftBlank[];
+      /** Where it is (11l3, item 4): the cap table, or the sale's terms on Payouts (its date, carve-out, schedules, range). */
+      where?: "cap_table" | "sale";
     };
+
+/** The sale's terms are the exit's own paths, beside its cap table (C6, C7, X3): its date, carve-out, schedules and range. */
+const onSale = (path: string) => path.startsWith("exit.") && !path.startsWith("exit.cap_table");
+
+/** A path in the built input ("exit.carve_out.tiers[0].percent") set to a value, in a copy. */
+function setPath(json: Json, path: string, value: unknown): Json {
+  const keys = path.replace(/^exit\./, "").split(/\.|\[(\d+)\]/).filter((k) => k !== undefined && k !== "").map((k) => (/^\d+$/.test(k) ? Number(k) : k));
+  const set = (node: unknown, i: number): unknown => {
+    const copy = (Array.isArray(node) ? [...node] : { ...(node as object) }) as Record<string | number, unknown>;
+    const k = keys[i]!;
+    copy[k] = i === keys.length - 1 ? value : set(copy[k] ?? (typeof keys[i + 1] === "number" ? [] : {}), i + 1);
+    return copy;
+  };
+  return set(json, 0) as Json;
+}
+
+/** Whether the engine's words are a blank field's. */
+const isBlankDetail = (detail: string) => /^"" is not an exact number|^expected a non-empty string$/.test(detail);
+
+/**
+ * 11l3, item 2: every other field the engine needs filled, after the first blank at `path`: each filled with a stand-in
+ * in a copy only the page sees, and the engine asked again, as the rounds' blanks are found (roundsDraft.ts). A holder
+ * the table has, a date, 1 for a number; a carve-out recipient's share, what's left of the whole.
+ */
+function blanksAfter(b: Built, path: string): DraftBlank[] {
+  const found: DraftBlank[] = [];
+  let json = b.json as unknown as Json;
+  let at = path;
+  for (let i = 0; i < 60; i++) {
+    const key = /([a-z_]+)$/.exec(at)?.[1] ?? "";
+    const holders = (((json.cap_table as Json).holders as Json[] | undefined) ?? []);
+    let value: unknown = "1";
+    if (key === "holder") {
+      if (!holders[0]) break;
+      value = String(holders[0].id);
+    } else if (/date$/.test(key) || key === "accrual_start") value = "2000-01-01";
+    else if (key === "underlying") value = "common";
+    else if (key === "label" || key === "name") value = "Stand-in";
+    else if (/^exit\.carve_out\.allocation\[\d+\]\.percent$/.test(at)) {
+      const others = (((json.carve_out as Json).allocation as Json[]) ?? []).map((a) => String(a.percent ?? "")).filter((p) => /^\d+(\.\d+)?$/.test(p));
+      const left = others.reduce((sum, p) => sum.minus(p), new D(100));
+      value = left.gt(0) ? left.toFixed() : "1";
+    }
+    json = setPath(json, at, value);
+    let next: InputError | UnsupportedTermError | null = null;
+    try {
+      readExit(json);
+    } catch (e) {
+      if (e instanceof InputError || e instanceof UnsupportedTermError) next = e;
+      else break;
+    }
+    if (!next || next.path === at) break;
+    const detail = withoutCodes(next.message.startsWith(`${next.path}: `) ? next.message.slice(next.path.length + 2) : next.message);
+    if (!isBlankDetail(detail)) break;
+    found.push({ field: fieldForPath(b.fields, next.path), name: exitFieldName(json as Built["json"], next.path) });
+    at = next.path;
+  }
+  return found;
+}
+
+/**
+ * 11l3, item 5: the range's fields in the exit box's words. An amount the page can't read is asked for as the exit box
+ * asks; one below $0, said so. Null for anything else, in the engine's words.
+ */
+function rangeWords(json: Built["json"], path: string): string | null {
+  const at = /^exit\.range\[(0|1)\]$/.exec(path);
+  if (!at) return null;
+  const typed = String(json.range[Number(at[1])] ?? "").trim();
+  if (typed === "") return null;
+  const end = at[1] === "0" ? "The lowest exit value" : "The highest exit value";
+  if (/^-/.test(typed) && parseDollars(typed.slice(1)) !== null) return `${end} can't be below $0.`;
+  return parseDollars(typed) === null && !/^\d+(\.\d+)?$/.test(typed) ? "Type an amount like 25000000, $25M or 2.5B." : null;
+}
 
 /**
  * Reads the built input as the engine would (C12). When it says no, the
@@ -1066,15 +1155,23 @@ export function checkBuilt(b: Built): Checked {
     if (e instanceof InputError && e.path === "exit.exit_date" && b.json.exit_date === undefined) {
       const series = /^exit\.exit_date: (.+) accrues cumulative dividends/.exec(e.message)?.[1];
       const what = series ? `${series}'s cumulative dividends accrue` : "a convertible note accrues interest";
-      return { ok: false, field: fieldId.exitDate, message: `Fill this in: ${what} up to the date of the sale.`, error };
+      // 11l3, item 2: a blank too, the sale's date, so it's what's left to finish.
+      const blanks = [{ field: fieldId.exitDate, name: "the date of the sale" }];
+      return { ok: false, field: fieldId.exitDate, message: `Fill this in: ${what} up to the date of the sale.`, error, blank: true, blanks, where: "sale" };
     }
     if (e instanceof InputError || e instanceof UnsupportedTermError) {
+      const where = onSale(e.path) ? ("sale" as const) : ("cap_table" as const);
       const field = fieldForPath(b.fields, e.path);
-      if (!field) return { ok: false, field: null, message: withoutCodes(e.message), error };
+      if (!field) return { ok: false, field: null, message: withoutCodes(e.message), error, where };
       const detail = withoutCodes(e.message.startsWith(`${e.path}: `) ? e.message.slice(e.path.length + 2) : e.message);
-      // A field left blank, named, as the rounds editor names it (05e).
-      if (/^"" is not an exact number|^expected a non-empty string$/.test(detail)) return { ok: false, field, message: blankMessage(exitFieldName(b.json, e.path)), error };
-      return { ok: false, field, message: detail.charAt(0).toUpperCase() + detail.slice(1), error };
+      // A field left blank, named, as the rounds editor names it (05e), and every other blank with it (11l3, item 2).
+      if (isBlankDetail(detail)) {
+        const name = exitFieldName(b.json, e.path);
+        return { ok: false, field, message: blankMessage(name), error, blank: true, blanks: [{ field, name }, ...blanksAfter(b, e.path)], where };
+      }
+      const range = rangeWords(b.json, e.path);
+      if (range) return { ok: false, field, message: range, error, where };
+      return { ok: false, field, message: detail.charAt(0).toUpperCase() + detail.slice(1), error, where };
     }
     return { ok: false, field: null, message: withoutCodes(error.message), error };
   }

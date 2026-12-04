@@ -47,6 +47,7 @@ import { PAYOUTS, fileName, fileText, readFile, tableOf } from "./file.ts";
 import type { PartId, TabId, Where } from "./file.ts";
 import { EXPORT_LINE, PAPERS_LINE } from "./firstVisit.ts";
 import { ImportReview } from "./ImportReview.tsx";
+import { LeftFields } from "./fields.tsx";
 import { LedgerTable } from "./LedgerTable.tsx";
 import { WorthChecking, refusedEvent } from "./WorthChecking.tsx";
 import { SETUP_START, Setup } from "./Setup.tsx";
@@ -70,11 +71,12 @@ import { importOcx, isWorkbook } from "./ocxImport.ts";
 import { ocxShareLines } from "./ocxSummary.ts";
 import { paid } from "./paid.ts";
 import { ShareSummary } from "./ShareSummary.tsx";
-import { dollarsAndCents, shortDollars, withoutCodes } from "./format.ts";
+import { dollarsAndCents, parseDollars, shortDollars, withoutCodes } from "./format.ts";
 import { saleLimitText } from "./saleLimits.ts";
-import { dateText, eventViews, exampleContents, fromRecord, fromRounds, hasStock, lastOnOrBefore, ledgerInput, recordAsOf, recordTables, stockIssuedIn } from "./rounds.ts";
+import { dateText, eventViews, exampleContents, fromRecord, fromRounds, hasStock, lastOnOrBefore, ledgerInput, recordAsOf, recordTables, refusalKey, stockIssuedIn } from "./rounds.ts";
 import type { FromRecord, FromRounds, RecordTables, Rounds, TableAfter } from "./rounds.ts";
-import { addEvent, blankRounds, buildRounds, draftFromRounds, draftTitle, eventFieldId, eventTitle, locate, otherBlanks, removeEvent, startingRounds, titlesOf, withStart } from "./roundsDraft.ts";
+import { addEvent, blankRounds, blanksText, buildRounds, draftFromRounds, draftTitle, eventFieldId, eventTitle, locate, namingEvents, onlyBlanks, otherBlanks, removeEvent, startingRounds, titlesOf, withStart } from "./roundsDraft.ts";
+import { finishList } from "./blankNames.ts";
 import { recordFromTrial } from "./recordTrial.ts";
 import type { EventType, Origin, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 
@@ -122,10 +124,11 @@ function startFrom(id: string): Start {
     const rounds = blankRounds();
     const built = fromRecord(rounds, ["0", "100000000"]);
     if (!built.ok) throw built.error;
-    return { id, label: "Your own company", fictional: false, draft: built.draft, name: "My company", defaultExitValue: "50000000", rounds };
+    // 11l3, item 16: a blank start opens where it's entered, the Ledger, not on a placeholder's payouts.
+    return { id, label: "Your own company", fictional: false, draft: built.draft, name: "My company", defaultExitValue: "50000000", rounds, where: LEDGER };
   }
   if (!example) {
-    return { id: SCRATCH, label: "Your own cap table, started blank", fictional: false, draft: scratchDraft(), name: "My cap table", defaultExitValue: "50000000", rounds: null };
+    return { id: SCRATCH, label: "Your own cap table, started blank", fictional: false, draft: scratchDraft(), name: "My cap table", defaultExitValue: "50000000", rounds: null, where: LEDGER };
   }
   return {
     id,
@@ -139,7 +142,8 @@ function startFrom(id: string): Start {
 
 /** A file without a saved view starts halfway up its range. */
 function middleOf(range: [string, string]): string {
-  const [lo, hi] = range.map((v, i) => parseExact(v, `range[${i}]`));
+  // The range as the page shows it, "$300,000,000" (11l3, item 5), or as a file gives it.
+  const [lo, hi] = range.map((v, i) => parseDollars(v) ?? parseExact(v, `range[${i}]`));
   return lo!.plus(hi!).div(2).toSignificantDigits(3, D.ROUND_HALF_UP).toFixed();
 }
 
@@ -187,6 +191,22 @@ interface Session {
   opening: string | null;
   /** The part and tab you're on (11j1b), which a save keeps. */
   where: Where;
+  /**
+   * 11l3, item 6: the ledger's refusal the record opened with, an earlier file's rounds dated out of order say (11j2a),
+   * by `refusalKey`. Only it pays out on the rounds as before; a refusal an edit causes is that edit's problem.
+   */
+  fileRefusal: string | null;
+}
+
+/** The refusal a record opens with, if the ledger won't read it (11j2a), by `refusalKey`. */
+function openedRefusal(rounds: Rounds | null): string | null {
+  if (!rounds) return null;
+  try {
+    const refusal = recordTables(rounds).refusal;
+    return refusal ? refusalKey(rounds, refusal) : null;
+  } catch {
+    return null;
+  }
 }
 
 function newSession(start: Start, n: number): Session {
@@ -202,6 +222,7 @@ function newSession(start: Start, n: number): Session {
     origin: start.origin ?? null,
     opening: null,
     where: start.where ?? PAYOUTS,
+    fileRefusal: openedRefusal(start.rounds),
   };
 }
 
@@ -234,20 +255,23 @@ function onRecord(record: Rounds, trials: RoundsDraft | null): { ok: true; trial
 }
 
 /**
- * The engine's objection to rounds as typed, where it belongs. A blank field: the event's other blanks too, all at once.
- * `build` is how they're built: the record by the engine's ledger, trial rounds as rounds (11j2a).
+ * The engine's objection to rounds as typed, where it belongs. A blank field: every other blank too, all at once, in any
+ * event (11l3, item 2), and a refusal of their event as a whole behind them, said first (item 10). `build` is how
+ * they're built: the record by the engine's ledger, trial rounds as rounds (11j2a).
  */
 function problemIn(
   next: RoundsDraft, rounds: Rounds, range: Draft["range"], result: Extract<FromRounds, { ok: false }>, build: (r: Rounds, range: Draft["range"]) => FromRounds | FromRecord = fromRounds,
 ): RoundsProblem {
   const path = (result.error as { path?: string }).path ?? "";
   const problem = locate(next, path, result.message);
-  if (!problem.blank || !problem.event) return problem;
+  if (!problem.blank) return problem;
   const ask = (r: Rounds) => {
     const again = build(r, range);
-    return again.ok ? null : { path: (again.error as { path?: string }).path ?? "", message: again.message };
+    return again.ok ? null : { path: (again.error as { path?: string }).path ?? "", message: again.message, refusal: again.error instanceof LedgerRefusal };
   };
-  return { ...problem, blanks: otherBlanks(next, rounds, problem, path, ask) };
+  const first = { event: problem.event, fields: problem.fields, name: problem.name ?? null };
+  const { blanks, then } = otherBlanks(next, rounds, problem, path, ask);
+  return then ? { ...then, blanks: [first, ...blanks] } : { ...problem, blanks: [first, ...blanks] };
 }
 
 /** The payouts on a new cap table: the sale's terms and the range stay as typed (M5 plan, item 13), and you stay the same holder. */
@@ -286,8 +310,11 @@ function withRecord(s: Session, next: RoundsDraft): Session {
     if (!(e instanceof InputError || e instanceof LedgerRefusal)) throw e;
   }
   if (!issued) return { ...s, record: next, recordGood: rounds, recordProblem: null, draft: withoutStock(s.draft) };
-  const result = fromRecord(rounds, s.draft.range);
-  if (!result.ok) return { ...s, record: next, recordProblem: problemIn(next, rounds, s.draft.range, result, fromRecord) };
+  // 11l3, item 6: only the refusal the record opened with pays out on the rounds as before; any other is this edit's.
+  const fallback = (e: Error) => s.fileRefusal !== null && refusalKey(rounds, e) === s.fileRefusal;
+  const build = (r: Rounds, range: Draft["range"]) => fromRecord(r, range, {}, fallback);
+  const result = build(rounds, s.draft.range);
+  if (!result.ok) return { ...s, record: next, recordProblem: problemIn(next, rounds, s.draft.range, result, build) };
   const kept = { ...s, record: next, recordGood: rounds, recordProblem: null };
   if (!s.trials) return { ...kept, ...paidOn(s, result.draft) };
   const on = onRecord(rounds, s.trials);
@@ -514,16 +541,26 @@ export function App() {
   };
   const save = () => {
     // Only a table the engine accepts is saved, so a saved file always opens.
+    // 11l3, items 2 and 4: where the problem is, and blanks as what's left to finish.
     if (!checked.ok) {
-      setFileStatus({ kind: "problem", text: `Not saved: the cap table has a problem to fix first. ${checked.message}` });
+      const what = checked.where === "sale" ? "the exit terms" : "the cap table";
+      const text = checked.blank
+        ? `Not saved: ${what} ${checked.where === "sale" ? "aren't" : "isn't"} finished. Left to fill in: ${finishList((checked.blanks ?? []).map((b) => b.name))}.`
+        : `Not saved: ${what} ${checked.where === "sale" ? "have" : "has"} a problem to fix first. ${checked.message}`;
+      setFileStatus({ kind: "problem", text });
       return;
     }
     if (session.recordProblem) {
-      setFileStatus({ kind: "problem", text: `Not saved: the record has a problem to fix first. ${session.recordProblem.message}` });
+      const p = session.recordProblem;
+      setFileStatus({ kind: "problem", text: onlyBlanks(p) ? `Not saved: the record isn't finished. Left to fill in: ${blanksText(p)}.` : `Not saved: the record has a problem to fix first. ${p.message}` });
       return;
     }
     if (session.trialsProblem) {
-      setFileStatus({ kind: "problem", text: `Not saved: Modeling's trial events have a problem to fix first. ${session.trialsProblem.message}` });
+      const p = session.trialsProblem;
+      setFileStatus({
+        kind: "problem",
+        text: onlyBlanks(p) ? `Not saved: Modeling's trial events aren't finished. Left to fill in: ${blanksText(p)}.` : `Not saved: Modeling's trial events have a problem to fix first. ${p.message}`,
+      });
       return;
     }
     const name = fileName(session.name);
@@ -831,10 +868,19 @@ function NoPayoutsYet({ problem, rounds, onFixRounds }: { problem: string; round
         cap table after it.
       </div>
       {rounds && (
-        <div className="notice notice--problem" role="status">
-          <strong>The rounds have a problem to fix first.</strong> {rounds.message}{" "}
+        <div className={`notice notice--problem${onlyBlanks(rounds) ? " notice--finish" : ""}`} role="status">
+          {/* 11l3, item 2: blanks are what's left to finish. */}
+          {onlyBlanks(rounds) ? (
+            <>
+              <strong>The rounds aren't finished.</strong> Left to fill in: {blanksText(rounds)}.{" "}
+            </>
+          ) : (
+            <>
+              <strong>The rounds have a problem to fix first.</strong> {rounds.message}{" "}
+            </>
+          )}
           <button type="button" className="link-button" onClick={onFixRounds}>
-            Fix it
+            {onlyBlanks(rounds) ? "Finish it" : "Fix it"}
           </button>
         </div>
       )}
@@ -916,7 +962,7 @@ function Workspace(props: WorkspaceProps) {
   // Null until the engine first accepts a cap table to pay out: an import used to add a round whose SAFEs and notes no
   // round converts yet (05b3b). The Payouts tab then says why.
   const good = lastGood.current;
-  const draftError: DraftError | null = checked.ok ? null : { field: checked.field, message: checked.message };
+  const draftError: DraftError | null = checked.ok ? null : { field: checked.field, message: checked.message, blank: checked.blank, blanks: checked.blanks, where: checked.where };
 
   const exit = good?.checked.exit ?? null;
   const pc = good?.checked.pc ?? null;
@@ -1070,7 +1116,15 @@ function Workspace(props: WorkspaceProps) {
       ? {
           draft: rounds.start,
           onDraft: (next: Draft) => owner.onRounds(withStart(rounds, next)),
-          error: owner.problem?.onTable ? { field: owner.problem.fields[0] ?? null, message: owner.problem.message } : null,
+          // 11l3, item 2: the starting table's blanks too, each by its field once left, and listed as what's left to finish.
+          error: owner.problem?.onTable
+            ? {
+                field: owner.problem.fields[0] ?? null,
+                message: owner.problem.message,
+                blank: onlyBlanks(owner.problem),
+                blanks: (owner.problem.blanks ?? []).map((b) => ({ field: b.fields[0] ?? null, name: b.name })),
+              }
+            : null,
           start: { date: typeof startEvent.json.date === "string" && startEvent.json.date ? dateText(startEvent.json.date) : null, built: builtOn },
         }
       : record
@@ -1097,6 +1151,11 @@ function Workspace(props: WorkspaceProps) {
     el?.scrollIntoView?.({ block: "center" });
     el?.focus();
   };
+  /** 11l3, item 6: an event as its card names it, from the record as typed: "event 11, Stock split", built or not. */
+  const eventName = (id: string): string | null => {
+    const at = record ? record.rounds.events.findIndex((e) => String(e.json.id) === id) : -1;
+    return record && at >= 0 ? `event ${at + 1}, ${eventTitle(record.rounds, record.rounds.events[at]!.json)}` : null;
+  };
   // 11j2b2: the papers not marked as had, and an event's form opened at the first of them.
   const missing = useMemo(() => (record ? missingPapers(record.rounds) : []), [record?.rounds]);
   const toPapers = (id: string) => {
@@ -1122,6 +1181,11 @@ function Workspace(props: WorkspaceProps) {
     el?.scrollIntoView?.({ block: "center" });
     el?.focus();
   };
+
+  // 11l3, item 2: the fields left so far, for the whole workspace: a blank shows by its field once it's been left, and
+  // still does after its form closes and opens again or its tab is switched away from and back.
+  const [left, setLeft] = useState<ReadonlySet<string>>(() => new Set());
+  const leftFields = useMemo(() => ({ has: (id: string) => left.has(id), leave: (id: string) => setLeft((was) => (was.has(id) ? was : new Set([...was, id]))) }), [left]);
 
   // 11l1: the Table, the record as of a date, today's until another is chosen (notes/plan-2.0.md, section 3). Moving it
   // doesn't move Modeling's date: "Model from this date" does (answer 2 to 11j0).
@@ -1163,9 +1227,16 @@ function Workspace(props: WorkspaceProps) {
     if (record?.problem) {
       const p = record.problem;
       const at = p.event ? record.rounds.events.findIndex((e) => e.key === p.event) : -1;
-      return { message: p.message, event: at >= 0 ? { number: at + 1, title: eventTitle(record.rounds, record.rounds.events[at]!.json) } : null, onFix };
+      return {
+        message: p.message,
+        finish: onlyBlanks(p) ? blanksText(p) : null,
+        event: at >= 0 ? { number: at + 1, title: eventTitle(record.rounds, record.rounds.events[at]!.json) } : null,
+        onFix,
+      };
     }
-    return !record && draftError ? { message: draftError.message, event: null, onFix: fixIt } : null;
+    return !record && draftError
+      ? { message: draftError.message, finish: draftError.blank ? finishList((draftError.blanks ?? []).map((b) => b.name)) : null, event: null, onFix: fixIt }
+      : null;
   };
   /** "Model from this date": Modeling's date set to the Table's, and Modeling's Rounds tab, where it says where it starts. */
   const modelFromTable = () => {
@@ -1238,6 +1309,7 @@ function Workspace(props: WorkspaceProps) {
   };
 
   return (
+    <LeftFields.Provider value={leftFields}>
     <main>
       <p className="example-label">
         {start.fictional && <span className="badge">Fictional example</span>} {start.label}
@@ -1248,8 +1320,20 @@ function Workspace(props: WorkspaceProps) {
           : ""}
         {tried > 0 ? `, with ${tried === 1 ? "1 trial round" : `${tried} trial rounds`}` : ""}
         {edited && start.id !== SCRATCH && start.id !== SCRATCH_ROUNDS ? ", with your changes" : ""}
-        {unsaved && <span className="tag tag--quiet example-label__unsaved">Not saved</span>}
+        {/* 11l3, item 22: a space before the tag, so the line reads "with your changes Not saved", never run together. */}
+        {unsaved && (
+          <>
+            {" "}
+            <span className="tag tag--quiet example-label__unsaved">Not saved</span>
+          </>
+        )}
       </p>
+      {/* 11l3, item 15: a made-up company's record has notes and unmarked papers on purpose, to show what the checks look for. */}
+      {start.fictional && record && record.rounds.events.length > 0 && (
+        <p className="example-label__note">
+          A made-up company: its "Worth checking" notes and unmarked papers are there to show what the checks look for.
+        </p>
+      )}
       {/* The page's two parts (11j1b; notes/plan-2.0.md, section 3): the record, and Modeling on it, never in it. */}
       <TabList className="parts" label="Part" items={PARTS} current={where.part} onPick={toPart} tabId={(p) => `part-${p}`} panelId={(p) => `part-panel-${p}`} />
 
@@ -1298,6 +1382,8 @@ function Workspace(props: WorkspaceProps) {
                             onCompany={record.rounds.company ? null : () => leaveSetup(toCompany)}
                             companyPapers={record.rounds.company ? companyPapersFor(record.rounds.companyPapers).filter((p) => !p.marked?.have).map((p) => p.paper) : []}
                             onCompanyPapers={() => leaveSetup(toCompany)}
+                            nameOf={eventName}
+                            naming={(t) => namingEvents(record.rounds, t)}
                           />
                         )
                       }
@@ -1317,6 +1403,8 @@ function Workspace(props: WorkspaceProps) {
                 onCompany={record.rounds.company ? null : toCompany}
                 companyPapers={record.rounds.company ? companyPapersFor(record.rounds.companyPapers).filter((p) => !p.marked?.have).map((p) => p.paper) : []}
                 onCompanyPapers={toCompany}
+                nameOf={eventName}
+                naming={(t) => namingEvents(record.rounds, t)}
               />
             )}
             {record && !setup && (
@@ -1339,7 +1427,11 @@ function Workspace(props: WorkspaceProps) {
                       onBackToTable={onBackToTable}
                       direct={null}
                       warnings={warnings}
-                      refusal={refused && recordBuilt?.refusal ? { event: refused, message: withoutCodes(recordBuilt.refusal.message) } : null}
+                      refusal={
+                        refused && recordBuilt?.refusal
+                          ? { event: refused, message: namingEvents(record.rounds, withoutCodes(recordBuilt.refusal.message.replace(/^inputs\.[^:]*: /, ""))) }
+                          : null
+                      }
                       trialNote={trialNames.length > 0 ? { names: trialNames, onGo: () => go("rounds") } : null}
                       later={asOfAt !== null && asOfAt + 1 < record.rounds.events.length ? { from: asOfAt + 1, date: tableAsOf } : null}
                     />
@@ -1422,24 +1514,31 @@ function Workspace(props: WorkspaceProps) {
           ) : good && exit && pc ? (
             <>
             {roundsProblem && (
-              <div className="notice notice--problem" role="status">
+              <div className={`notice notice--problem${onlyBlanks(roundsProblem) ? " notice--finish" : ""}`} role="status">
                 {/* From the 11j2b2 review: the part the change was in, the record on the Ledger or Modeling's trial events. */}
                 <strong>
-                  {record?.problem
-                    ? "Your last change to the record, on the Ledger, has a problem, so these payouts are from before it."
-                    : "Your last change to Modeling's trial events has a problem, so these payouts are from before it."}
+                  {onlyBlanks(roundsProblem)
+                    ? `${record?.problem ? "The record, on the Ledger, isn't" : "Modeling's trial events aren't"} finished, so these payouts are from before your last change.`
+                    : `Your last change to ${record?.problem ? "the record, on the Ledger," : "Modeling's trial events"} has a problem, so these payouts are from before it.`}
                 </strong>{" "}
-                {roundsProblem.message}{" "}
+                {onlyBlanks(roundsProblem) ? `Left to fill in: ${blanksText(roundsProblem)}.` : roundsProblem.message}{" "}
                 <button type="button" className="link-button" onClick={fixRounds}>
-                  Fix it
+                  {onlyBlanks(roundsProblem) ? "Finish it" : "Fix it"}
                 </button>
               </div>
             )}
             {draftError && (
-              <div className="notice notice--problem" role="status">
-                <strong>Your last change to the cap table has a problem, so these payouts are from before it.</strong> {draftError.message}{" "}
+              <div className={`notice notice--problem${draftError.blank ? " notice--finish" : ""}`} role="status">
+                {/* 11l3, item 4: where the change was, the cap table or the sale's terms below; and blanks are what's left to finish. */}
+                {/* A blank in the exit terms can come of a change elsewhere, a note added say, so it says what isn't finished. */}
+                <strong>
+                  {draftError.blank
+                    ? `${draftError.where === "sale" ? "The exit terms, below, aren't" : "The cap table isn't"} finished, so these payouts are from before your last change.`
+                    : `Your last change to ${draftError.where === "sale" ? "the exit terms, below," : "the cap table"} has a problem, so these payouts are from before it.`}
+                </strong>{" "}
+                {draftError.blank ? `Left to fill in: ${finishList((draftError.blanks ?? []).map((b) => b.name))}.` : draftError.message}{" "}
                 <button type="button" className="link-button" onClick={fixIt}>
-                  Fix it
+                  {draftError.blank ? "Finish it" : "Fix it"}
                 </button>
               </div>
             )}
@@ -1461,7 +1560,7 @@ function Workspace(props: WorkspaceProps) {
                 The engine couldn't settle on an answer at {shortDollars(exitValue)}: {solved.message}
               </p>
             )}
-            <ExitSlider range={exit.range} value={exitValue} onChange={setExitValue} breakpoints={ready ? ready.breakpoints : []} />
+            <ExitSlider range={exit.range} value={exitValue} onChange={setExitValue} breakpoints={ready ? ready.breakpoints : []} onRange={(high) => toField(high ? fieldId.rangeHigh : fieldId.rangeLow)} />
             {analysis.status === "computing" && <p className="card card--quiet">Working out the curves and breakpoints…</p>}
             {analysis.status === "error" && <p className="card card--quiet">Couldn't work out the curves and breakpoints: {withoutCodes(analysis.message)}</p>}
             {ready && (
@@ -1479,7 +1578,7 @@ function Workspace(props: WorkspaceProps) {
               />
             )}
             {solved.ok && <PayoutTable pc={pc} answer={solved.answer} exitValue={exitValue} you={you} />}
-            {exit.paymentSchedules && <PaymentsView pc={pc} schedules={exit.paymentSchedules} you={you} />}
+            {exit.paymentSchedules && <PaymentsView pc={pc} schedules={exit.paymentSchedules} you={you} exitValue={exitValue} />}
             {ready && <BreakpointList breakpoints={ready.breakpoints} changes={changes} yourName={yourName} exitValue={exitValue} onExitValue={setExitValue} />}
             </>
           ) : (
@@ -1490,6 +1589,7 @@ function Workspace(props: WorkspaceProps) {
         </div>
       </div>
     </main>
+    </LeftFields.Provider>
   );
 }
 

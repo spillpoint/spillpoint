@@ -29,6 +29,8 @@ export const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 /** The record's problem, as its event's card says it, and the way to it (11k2 review, item 5). */
 export interface AsOfProblem {
   message: string;
+  /** 11l3, item 2: blanks still to fill in, every one named ("A, B and C"): what's left to finish, not a mistake. */
+  finish?: string | null;
   /** The event it's on, by its number and title as the Ledger names it; null when it names none. */
   event: { number: number; title: string } | null;
   onFix: () => void;
@@ -39,6 +41,32 @@ export interface AsOfProblem {
  * blank.", the event a link to it, as Payouts' "Fix it" is. `before` says the table shown is from before it.
  */
 export function ProblemFirst({ problem, before }: { problem: AsOfProblem; before: boolean }) {
+  if (problem.finish) {
+    // 11l3, item 2: blanks still to fill in, said as what's left to finish.
+    return (
+      <p className="notice notice--problem notice--finish as-of__problem" role="status">
+        <strong>The record isn't finished</strong>
+        {problem.event && (
+          <>
+            , on{" "}
+            <button type="button" className="link-button" onClick={problem.onFix}>
+              event {problem.event.number}, {problem.event.title}
+            </button>
+          </>
+        )}
+        . Left to fill in: {problem.finish}.
+        {!problem.event && (
+          <>
+            {" "}
+            <button type="button" className="link-button" onClick={problem.onFix}>
+              Finish it
+            </button>
+          </>
+        )}
+        {before && " This table is the record's from before your last change."}
+      </p>
+    );
+  }
   const words = /[.!?]$/.test(problem.message) ? problem.message : `${problem.message}.`;
   return (
     <p className="notice notice--problem as-of__problem" role="status">

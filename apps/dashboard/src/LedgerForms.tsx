@@ -136,7 +136,7 @@ export function LedgerFields({ f, type, draft, open }: { f: Fields; type: string
         <>
           {lot("lot", "Grant or warrant exercised", LOT_KINDS.exercise!)}
           {f.text("shares", "Shares exercised", { numeric: true })}
-          {f.text("new_lot", "The stock's lot (certificate number)", { hint: "Left blank, it's this event's id and the holder's." })}
+          {f.text("new_lot", "The stock's lot (certificate number)", { hint: "If the papers give none, leave it blank: spillpoint names it after this event and the holder." })}
           {f.text("price_paid", "Price paid ($ a share)", { numeric: true, hint: "For the record: it changes no payout." })}
         </>
       );
@@ -172,7 +172,6 @@ export function LedgerFields({ f, type, draft, open }: { f: Fields; type: string
             "security",
             "Class split",
             open.securities.filter((s) => s.kind === "common").map((s) => ({ value: s.id, label: s.name })),
-            { fallback: "common" },
           )}
           {f.text("ratio", "New shares for each share", { numeric: true, hint: "2 for a 2-for-1 split." })}
         </>
@@ -231,7 +230,7 @@ function TransferFields(props: {
         convertible("SAFE or note", false)
       )}
       {f.holder("to", "To")}
-      {what === "lot" && f.text("new_lot", "Their new lot (certificate number)", { hint: "Left blank, it's this event's id and the new holder's." })}
+      {what === "lot" && f.text("new_lot", "Their new lot (certificate number)", { hint: "If the papers give none, leave it blank: spillpoint names it after this event and the new holder." })}
     </>
   );
 }

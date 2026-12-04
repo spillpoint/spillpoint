@@ -90,7 +90,12 @@ export function lastOnOrBefore(events: { date?: unknown }[], asOf: string): numb
   return last;
 }
 
-export function recordTables(record: Rounds): RecordTables {
+/**
+ * `fallback` says whether a refusal may fall back to the rounds: by default any (a file as it's opened); on an edit, only
+ * the refusal the file opened with (11l3, item 6), so a refusal an edit causes is that edit's problem, said by its field,
+ * the payouts held from before it, as any other is.
+ */
+export function recordTables(record: Rounds, fallback: (refusal: Error) => boolean = () => true): RecordTables {
   const input = ledgerInput(record);
   try {
     return { tables: buildLedger(input, "inputs"), ledger: true, refusal: null };
@@ -98,7 +103,7 @@ export function recordTables(record: Rounds): RecordTables {
     if (!(e instanceof LedgerRefusal || e instanceof InputError)) throw e;
     // Only a company's rounds, as an earlier file has them: no company, plan, holders' kind or ledger event.
     const rounds = !record.company && !record.plan && record.holders.every((h) => !("kind" in h)) && record.events.every((ev) => ROUND_EVENTS.has(String(ev.type)));
-    if (!rounds) throw e;
+    if (!rounds || !fallback(e)) throw e;
     let tables: CapTableAfterEvent[];
     try {
       tables = buildCapTables({ holders: record.holders, events: record.events });
@@ -107,6 +112,18 @@ export function recordTables(record: Rounds): RecordTables {
     }
     return { tables, ledger: false, refusal: e };
   }
+}
+
+/**
+ * 11l3, item 6: a ledger refusal as the record has it, the same through edits elsewhere: the event it's about, by id,
+ * and the engine's words without the path, whose place in the list moves as events are added before it.
+ */
+export function refusalKey(record: Pick<Rounds, "events">, e: Error): string {
+  const path = (e as { path?: string }).path ?? "";
+  const named = (e as { event?: unknown }).event;
+  const at = /^inputs\.events\[(\d+)\]/.exec(path);
+  const event = typeof named === "string" ? named : at ? String(record.events[Number(at[1])]?.id ?? "") : "";
+  return `${event}|${e.message.startsWith(`${path}: `) ? e.message.slice(path.length + 2) : e.message}`;
 }
 
 /**
@@ -136,10 +153,10 @@ export type FromRecord = { ok: true; tables: RecordTables; draft: Draft } | { ok
  * `buildCapTables` does, so a holder who holds nothing can still be you. The rounds an earlier file kept, which the
  * ledger won't read, go through `fromRounds` as they always did.
  */
-export function fromRecord(record: Rounds, range: unknown, terms: ExitTerms = {}): FromRecord {
+export function fromRecord(record: Rounds, range: unknown, terms: ExitTerms = {}, fallback?: (refusal: Error) => boolean): FromRecord {
   let built: RecordTables;
   try {
-    built = recordTables(record);
+    built = recordTables(record, fallback);
   } catch (e) {
     if (e instanceof InputError || e instanceof LedgerRefusal) return { ok: false, message: withoutCodes(e.message), error: e };
     throw e;
@@ -637,25 +654,25 @@ function roundLines(
     // R6: the base leaves out the unissued pool unless the round says otherwise.
     const pool = ev.pro_rata_base_includes_unissued_pool === true ? "counting" : "not counting";
     lines.push(
-      `${holder(p.holder)} may buy up to ${dollarsAndCents(p.entitlement)} as pro-rata: its ${percent(p.preRoundShare)} of the company before the round ` +
-        `(${pool} the unissued pool), times the ${dollarsAndCents(raised)} raised. It takes ${dollarsAndCents(p.amountInvested)} of it.`,
+      `${holder(p.holder)} may buy up to ${dollarsAndCents(p.entitlement)} as pro-rata: their ${percent(p.preRoundShare)} of the company before the round ` +
+        `(${pool} the unissued pool), times the ${dollarsAndCents(raised)} raised. They take ${dollarsAndCents(p.amountInvested)} of it.`,
     );
   }
   if (d.payToPlay) {
     const pp = d.payToPlay;
-    lines.push(`Pay-to-play: ${dollars(pp.offeredAmount)} is offered to the holders of ${list(pp.series.map(security))}, each in proportion to what it holds.`);
+    lines.push(`Pay-to-play: ${dollars(pp.offeredAmount)} is offered to the holders of ${list(pp.series.map(security))}, each in proportion to what they hold.`);
     for (const h of pp.holders) {
-      // To the cent: a holder a cent short of its requirement converts (R20).
-      const required = `${dollarsAndCents(h.invested)} of its ${dollarsAndCents(h.required)}`;
+      // To the cent: a holder a cent short of their requirement converts (R20).
+      const required = `${dollarsAndCents(h.invested)} of their ${dollarsAndCents(h.required)}`;
       if (h.participates) {
-        lines.push(`${holder(h.holder)} buys ${required} and keeps its preferred.`);
+        lines.push(`${holder(h.holder)} buys ${required} and keeps their preferred.`);
         continue;
       }
       const outcome = h.series.map((b) => {
         const kept = b.kept.isZero() ? "" : `, keeping ${count(b.kept)}`;
         return `${count(b.converted)} ${security(b.series)} into ${count(b.commonReceived)} common${kept}`;
       });
-      lines.push(`${holder(h.holder)} buys ${required}, so it converts ${list(outcome)}.`);
+      lines.push(`${holder(h.holder)} buys ${required}, so they convert ${list(outcome)}.`);
     }
   }
   for (const a of d.antiDilution) {

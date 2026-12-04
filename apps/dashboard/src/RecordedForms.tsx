@@ -12,7 +12,7 @@ import type { D, WorkedOutRound } from "spillpoint";
 
 import { convertibleChoices } from "./LedgerForms.tsx";
 import type { OpenBefore } from "./LedgerForms.tsx";
-import { ANTI_DILUTION, PARTICIPATION, RoundDividend, firstHolder, seniorityChoice, seniorityFor } from "./RoundsEditor.tsx";
+import { ANTI_DILUTION, PARTICIPATION, RoundDividend, seniorityChoice, seniorityFor } from "./RoundsEditor.tsx";
 import type { Fields } from "./RoundsEditor.tsx";
 import { dollars, halfUp, sharePrice, withoutCodes } from "./format.ts";
 import { buildRounds, eventTitle, holderNamer, setIn } from "./roundsDraft.ts";
@@ -109,12 +109,12 @@ export function RecordedRoundFields(props: {
       <div className="series__grid">
         {f.text("price_per_share", "Price per share ($)", { numeric: true, hint: "As the stock purchase agreement states it, every place it writes: the check reads them." })}
       </div>
-      {f.rows("purchases", "Purchase", { holder: firstHolder(draft), amount: "", shares: "" }, (i) => (
+      {f.rows("purchases", "Purchase", { holder: "", amount: "", shares: "" }, (i) => (
         <>
           {f.holder(`purchases[${i}].holder`, "Investor")}
           {f.text(`purchases[${i}].amount`, "Amount ($)", { numeric: true, money: true })}
           {f.text(`purchases[${i}].shares`, "Shares issued", { numeric: true, hint: worksOut(w?.purchases.find((p) => p.event === String(json.id) && p.index === i)?.shares) })}
-          {f.text(`purchases[${i}].lot`, "Lot (certificate number)", { hint: "Left blank, it's this event's id and the investor's." })}
+          {f.text(`purchases[${i}].lot`, "Lot (certificate number)", { hint: "If the papers give none, leave it blank: spillpoint names it after this event and the investor." })}
         </>
       ))}
 
@@ -277,7 +277,7 @@ function ConversionFields(props: {
     <>
       {f.select(`${at}.${named(row.note) ? "note" : "safe"}`, "SAFE or note", options, { value, onChange: choose })}
       {f.text(`${at}.shares`, "Shares issued", { numeric: true, hint: done ? `spillpoint works out ${count(done.shares)}, at ${sharePrice(done.price)} a share` : undefined })}
-      {f.text(`${at}.lot`, "Lot (certificate number)", { hint: "Left blank, it's this event's id and the SAFE's or note's." })}
+      {f.text(`${at}.lot`, "Lot (certificate number)", { hint: "If the papers give none, leave it blank: spillpoint names it after this event and the SAFE or note." })}
       {f.select(`${at}.series`, "Into", intoOptions, { value: into, onChange: setInto })}
       {into === "new" && (
         <>
@@ -319,12 +319,12 @@ export function LaterClosingFields(props: { f: Fields; draft: RoundsDraft; event
       </p>
       <WorkedNote worked={worked} />
       {f.select("round", "Of the round", options, { value: round })}
-      {f.rows("purchases", "Purchase", { holder: firstHolder(draft), amount: "", shares: "" }, (i) => (
+      {f.rows("purchases", "Purchase", { holder: "", amount: "", shares: "" }, (i) => (
         <>
           {f.holder(`purchases[${i}].holder`, "Investor")}
           {f.text(`purchases[${i}].amount`, "Amount ($)", { numeric: true, money: true })}
           {f.text(`purchases[${i}].shares`, "Shares issued", { numeric: true, hint: worksOut(w?.purchases.find((p) => p.event === String(json.id) && p.index === i)?.shares) })}
-          {f.text(`purchases[${i}].lot`, "Lot (certificate number)", { hint: "Left blank, it's this event's id and the investor's." })}
+          {f.text(`purchases[${i}].lot`, "Lot (certificate number)", { hint: "If the papers give none, leave it blank: spillpoint names it after this event and the investor." })}
         </>
       ))}
     </>

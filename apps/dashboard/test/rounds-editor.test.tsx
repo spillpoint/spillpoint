@@ -34,6 +34,8 @@ const ownText = (li: Element) => [...li.childNodes].filter((n) => n.nodeType ===
 const lines = (title: RegExp) => [...card(title).querySelectorAll(".rounds__lines li")].map(ownText);
 const group = (title: RegExp, name: RegExp) => within(card(title)).getByRole("group", { name });
 const edit = (title: string) => click(`Edit ${title}`);
+/** 11l3, item 1: a holder, class or series picked from a select that starts on "Choose one". */
+const choose = (select: HTMLElement, name: string) => fireEvent.change(select, { target: { value: (within(select).getByRole("option", { name }) as HTMLOptionElement).value } });
 /** Adds an event of this type at the end of the list. */
 const addEvent = (label: string) => {
   const select = within(panel()).getByLabelText("Type of event");
@@ -121,7 +123,8 @@ describe("a change to the rounds", () => {
     edit("Seed Preferred, a priced round");
     const amount = within(group(/Seed Preferred/, /Investor 1/)).getByLabelText("Amount ($)");
     type(amount, "a lot");
-    const message = '"a lot" is not an exact number (an integer, a decimal, or "a/b")';
+    // 11l3, item 7: a line's problem names the line, by its field and in the card's line.
+    const message = `Harbor Lane Ventures Fund I's investment in Seed Preferred: "a lot" is not an exact number (an integer, a decimal, or "a/b")`;
     expect(amount.getAttribute("aria-invalid")).toBe("true");
     expect(document.getElementById(`${amount.id}-error`)!.textContent).toBe(message);
     expect(within(card(/Seed Preferred/)).getByRole("alert").textContent).toBe(`This event has a problem, so the payouts can't update: ${message}`);
@@ -163,9 +166,20 @@ describe("lines within an event", () => {
     openTab("Ledger");
     edit("Series A Preferred, a priced round");
     click("Add an investor");
+    // 11l3, item 1: a new investor starts on "Choose one", never the first holder.
+    const investor = within(group(/Series A Preferred/, /^Investor 3$/)).getByLabelText("Investor") as HTMLSelectElement;
+    expect(investor.value).toBe("");
+    expect(investor.selectedOptions[0]!.textContent).toBe("Choose one");
+    choose(investor, "Ana Ortiz");
     const added = group(/Series A Preferred/, /Investor 3: Ana Ortiz/);
-    // Blank until an amount is typed: the engine says what's missing.
-    expect(within(added).getByLabelText("Amount ($)").getAttribute("aria-invalid")).toBe("true");
+    // Blank until an amount is typed: the engine says what's missing, by the field once it's been left (11l3, item 2).
+    const amount = within(added).getByLabelText("Amount ($)");
+    expect(amount.getAttribute("aria-invalid")).toBeNull();
+    expect(card(/Series A Preferred/).querySelector(".rounds__problem")!.textContent).toBe(
+      "Left to fill in: Ana Ortiz's investment in Series A Preferred. Until then, the payouts are from before this change.",
+    );
+    fireEvent.blur(amount);
+    expect(amount.getAttribute("aria-invalid")).toBe("true");
     type(within(added).getByLabelText("Amount ($)"), "1M");
     expect(lines(/Series A Preferred/)).toContain(lines(/Series A Preferred/).find((l) => l?.startsWith("Ana Ortiz invests $1,000,000 for ")));
     openTab("Payouts");
@@ -188,7 +202,7 @@ describe("holders", () => {
     expect((holders().getByRole("button", { name: "Remove Bea Novak" }) as HTMLButtonElement).disabled).toBe(false);
     expect((holders().getByRole("button", { name: "Remove Ana Ortiz" }) as HTMLButtonElement).disabled).toBe(true);
     const why = holders().getByRole("button", { name: "Remove Ana Ortiz" }).getAttribute("aria-describedby")!;
-    expect(document.getElementById(why)!.textContent).toBe("Named in an event, so it can't be removed until it's taken out of it.");
+    expect(document.getElementById(why)!.textContent).toBe("Named in an event, so they can't be removed until they're taken out of it.");
 
     edit("Series B Preferred, a priced round");
     click("Add an investor");
@@ -232,10 +246,11 @@ describe("pay-to-play", () => {
     expect((within(seriesB).getByRole("checkbox", { name: "Series A Preferred" }) as HTMLInputElement).checked).toBe(true);
     expect((within(seriesB).getByRole("checkbox", { name: "Seed Preferred" }) as HTMLInputElement).checked).toBe(false);
     type(within(seriesB).getByLabelText("Amount offered to them ($)"), "1M");
-    type(within(seriesB).getByLabelText("Common for each Series A Preferred share, if it doesn't buy"), "0.1");
+    type(within(seriesB).getByLabelText("Common for each Series A Preferred share, if they don't buy"), "0.1");
     const said = lines(/Series B Preferred/);
-    expect(said).toContain("Pay-to-play: $1,000,000 is offered to the holders of Series A Preferred, each in proportion to what it holds.");
-    expect(said.some((l) => l?.startsWith("Ridgeline Capital Fund III buys $0.00 of its "))).toBe(true);
+    // 11l3, item 20: holders are people or funds, never "it".
+    expect(said).toContain("Pay-to-play: $1,000,000 is offered to the holders of Series A Preferred, each in proportion to what they hold.");
+    expect(said.some((l) => l?.startsWith("Ridgeline Capital Fund III buys $0.00 of their "))).toBe(true);
     openTab("Payouts");
     expect(headline()).toBe(
       anaAt100M((events) => (events[9]!.pay_to_play = { series: ["series_a"], offered_amount: "1000000", conversion_ratio: { series_a: "0.1" } })),
@@ -265,9 +280,12 @@ describe("adding, moving and removing events (M4k)", () => {
     render(<App />);
     fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch-rounds" } });
     expect(screen.getByText(/^Your own company, built from its 1 event$/)).toBeTruthy();
+    // 11l3, item 16: a blank start opens where it's entered, Cap table, Ledger.
+    expect(shown()).toEqual(["Cap table", "Ledger"]);
+    expect(titles()).toEqual(["1. Common Stock issued"]);
+    openTab("Payouts");
     expect(headline()).toBe("At $50M you get $50M");
     openTab("Ledger");
-    expect(titles()).toEqual(["1. Common Stock issued"]);
     edit("Common Stock issued");
     expect(screen.getByRole("button", { name: "Remove Common Stock issued" }).matches(":disabled")).toBe(true);
   });
@@ -279,10 +297,16 @@ describe("adding, moving and removing events (M4k)", () => {
     addEvent("An option pool");
     const pool = card(/Option pool created/);
     await vi.waitFor(() => expect(document.activeElement).toBe(within(pool).getByLabelText("Date")), { timeout: ANALYSIS_TIMEOUT });
-    expect(within(pool).getByRole("alert").textContent).toBe("This event has a problem, so the payouts can't update: The option pool's percentage can't be blank.");
-    expect(within(pool).getByText((_, el) => el?.textContent === "Not built yet: the engine builds it once this event's problem is fixed.")).toBeTruthy();
-    type(within(pool).getByLabelText("Percent of the fully diluted shares after it"), "10");
+    // 11l3, item 2: what's left to finish, not an alert; the field says so once it's left.
     expect(within(pool).queryByRole("alert")).toBeNull();
+    expect(pool.querySelector(".rounds__problem")!.textContent).toBe("Left to fill in: the option pool's percentage. Until then, the payouts are from before this change.");
+    expect(within(pool).getByText((_, el) => el?.textContent === "Not built yet: the engine builds it once this event is finished.")).toBeTruthy();
+    const percent = within(pool).getByLabelText("Percent of the fully diluted shares after it");
+    expect(percent.getAttribute("aria-invalid")).toBeNull();
+    fireEvent.blur(percent);
+    expect(document.getElementById(`${percent.id}-error`)!.textContent).toBe("The option pool's percentage can't be blank.");
+    type(percent, "10");
+    expect(pool.querySelector(".rounds__problem")).toBeNull();
     // A priced round isn't among them: it's tried in Modeling (11j1a).
     for (const label of ["Shares issued", "Shares issued for a percentage of the company", "Options granted", "SAFEs", "Convertible notes"]) addEvent(label);
     expect(titles()).toEqual([
@@ -302,13 +326,21 @@ describe("adding, moving and removing events (M4k)", () => {
     openTab("Rounds");
     click("Add a round");
     const round = card(/Series A Preferred, a priced round/);
-    const invalid = () => within(round).queryAllByRole("textbox").filter((el) => el.getAttribute("aria-invalid") === "true").map((el) => (el as HTMLInputElement).labels?.[0]?.textContent);
-    // The pre-money valuation and the investment are needed; the pool target, blank for no top-up, isn't.
-    await vi.waitFor(() => expect(invalid()).toEqual(["Pre-money valuation ($)", "Amount ($)"]), { timeout: ANALYSIS_TIMEOUT });
+    const fields = () => [...within(round).queryAllByRole("textbox"), ...within(round).queryAllByRole("combobox")];
+    const invalid = () => fields().filter((el) => el.getAttribute("aria-invalid") === "true").map((el) => (el as HTMLInputElement).labels?.[0]?.textContent);
+    const left = () => round.querySelector(".rounds__problem")?.textContent ?? null;
+    // The investor, the pre-money valuation and the investment are needed; the pool target, blank for no top-up, isn't.
+    // 11l3, item 2: listed at once, and none an error by its field until it's been left.
+    await vi.waitFor(() => expect(left()).toBe("Left to fill in: investor 1, investor 1's investment in Series A Preferred and Series A Preferred's pre-money valuation. Until then, the payouts are from before this change."), { timeout: ANALYSIS_TIMEOUT });
+    expect(invalid()).toEqual([]);
+    for (const el of fields()) fireEvent.blur(el);
+    expect(invalid().sort()).toEqual(["Amount ($)", "Investor", "Pre-money valuation ($)"]);
+    choose(within(round).getByLabelText("Investor"), "Founder");
     type(within(round).getByLabelText("Pre-money valuation ($)"), "8M");
     expect(invalid()).toEqual(["Amount ($)"]);
     type(within(round).getByLabelText("Amount ($)"), "2M");
     expect(invalid()).toEqual([]);
+    expect(left()).toBeNull();
   });
 
   it("moves an event, and the payouts follow: Series A's grants after the Series B", async () => {
@@ -402,11 +434,12 @@ describe("SAFEs and notes in the rounds (M5k)", () => {
     const round = card(/Series A Preferred, a priced round/);
     expect((within(round).getByLabelText("Converts the convertible notes still outstanding") as HTMLInputElement).checked).toBe(true);
     expect(within(round).queryByLabelText("Converts the SAFEs still outstanding")).toBeNull();
-    expect(unbuilt(/A convertible note/)).toBe("Not built yet: the engine builds it once this event's problem is fixed.");
-    expect(unbuilt(/Series A Preferred, a priced round/)).toBe("Not built yet: the engine builds it once the problem in event 2, A convertible note, is fixed.");
-    // The link goes to the note's problem.
-    fireEvent.click(within(round).getByRole("button", { name: "event 2, A convertible note" }));
-    expect(document.activeElement).toBe(within(card(/A convertible note/)).getByRole("alert"));
+    // 11l3, item 2: blanks are what's left to finish; item 19: trial events are numbered from 1.
+    expect(unbuilt(/A convertible note/)).toBe("Not built yet: the engine builds it once this event is finished.");
+    expect(unbuilt(/Series A Preferred, a priced round/)).toBe("Not built yet: the engine builds it once event 1, A convertible note, is finished.");
+    // The link goes to what the note has left to fill in.
+    fireEvent.click(within(round).getByRole("button", { name: "event 1, A convertible note" }));
+    expect(document.activeElement).toBe(card(/A convertible note/).querySelector(".rounds__problem"));
   });
 
   it("says on a note's event that it will be outstanding at the sale when no round converts it", () => {
@@ -415,6 +448,9 @@ describe("SAFEs and notes in the rounds (M5k)", () => {
     const atSale = () => card(/A convertible note/).querySelector(".rounds__at-sale")?.textContent ?? null;
     expect(atSale()).toBeNull();
     fireEvent.click(within(card(/Series A Preferred, a priced round/)).getByLabelText("Converts the convertible notes still outstanding"));
+    // 11l3, item 1: its holder not chosen yet, the note itself.
+    expect(atSale()).toBe("This convertible note isn't converted by any later round, so it will be outstanding at the sale.");
+    choose(within(group(/A convertible note/, /Note 1/)).getByLabelText("Holder"), "Founder");
     expect(atSale()).toBe("Founder's convertible note isn't converted by any later round, so it will be outstanding at the sale.");
   });
 
@@ -476,6 +512,9 @@ describe("warrants and dividends in the rounds (M5k2)", () => {
     fireEvent.change(within(line).getByLabelText("Holder"), { target: { value: (within(line).getByRole("option", { name: "Lena Fischer" }) as HTMLOptionElement).value } });
     type(within(line).getByLabelText("Shares"), "500,000");
     type(within(line).getByLabelText("Strike ($ a share)"), "1");
+    // 11l3, item 1: what it buys starts unchosen, as its holder does.
+    expect((within(line).getByLabelText("It buys") as HTMLSelectElement).value).toBe("");
+    choose(within(line).getByLabelText("It buys"), "Common stock");
     expect((within(line).getByLabelText("It buys") as HTMLSelectElement).value).toBe("common");
     expect(within(panel()).queryAllByRole("alert")).toEqual([]);
     expect(lines(/Warrants issued/)).toEqual(["Lena Fischer: warrants for 500,000 common shares at $1.00 a share, not from the pool."]);
@@ -492,7 +531,7 @@ describe("warrants and dividends in the rounds (M5k2)", () => {
     addEvent("Warrants issued");
     const buys = within(group(/Warrants issued/, /Warrant 1/)).getByLabelText("It buys");
     expect(within(buys).getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "Common stock", "Seed Preferred", "Series A Preferred", "Series B Preferred", "Seed Preferred (from SAFEs)",
+      "Choose one", "Common stock", "Seed Preferred", "Series A Preferred", "Series B Preferred", "Seed Preferred (from SAFEs)",
     ]);
   });
 
@@ -507,8 +546,15 @@ describe("warrants and dividends in the rounds (M5k2)", () => {
     expect(lines(/Series B Preferred/).at(-1)).toMatch(/^Series B Preferred accrues cumulative dividends of 8% a year on its \$\d\.\d{6} issue price, simple, from Mar 31, 2025; if it converts, it gives them up\.$/);
     // The rounds build; the cap table now needs the sale's date.
     openTab("Payouts");
-    // Said at the top, and beside the sale's date, which is on the same tab since 11j1b.
-    expect(within(document.getElementById("panel-payouts")!).getAllByText(/Fill this in: Series B Preferred's cumulative dividends accrue up to the date of the sale\./)).toHaveLength(2);
+    // Said at the top as what's left to finish (11l3, item 2), and beside the sale's date once it's been left, which is on
+    // the same tab since 11j1b.
+    const payouts = document.getElementById("panel-payouts")!;
+    expect(within(payouts).getByText(/^The exit terms, below, aren't finished, so these payouts are from before your last change\./).parentElement!.textContent).toContain(
+      "Left to fill in: the date of the sale.",
+    );
+    expect(within(payouts).queryByText(/Fill this in: Series B Preferred's cumulative dividends accrue up to the date of the sale\./)).toBeNull();
+    fireEvent.blur(screen.getByLabelText("Date of the sale"));
+    expect(within(payouts).getAllByText(/Fill this in: Series B Preferred's cumulative dividends accrue up to the date of the sale\./)).toHaveLength(1);
     // The sale's date is Modeling's, beside the payouts (11j1b).
     type(screen.getByLabelText("Date of the sale"), "2027-03-31");
     openTab("Payouts");
@@ -626,7 +672,7 @@ describe("SAFEs and notes in a round that triggers anti-dilution (R25; 0.3.0 wor
     edit("Series A Preferred, a priced round");
     const seriesA = /Series A Preferred, a priced round/;
     expect(setting(seriesA, PRO_RATA_POOL)?.checked).toBe(true);
-    const underRight = within(card(seriesA)).getAllByLabelText("Under its pro-rata right") as HTMLInputElement[];
+    const underRight = within(card(seriesA)).getAllByLabelText("Under their pro-rata right") as HTMLInputElement[];
     fireEvent.click(underRight.find((c) => c.checked)!);
     expect(setting(seriesA, PRO_RATA_POOL)).toBeNull();
     expect(setting(seriesA, `${PRO_RATA_POOL} (doesn't apply to this round)`)?.checked).toBe(true);

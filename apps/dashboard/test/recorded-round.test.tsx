@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { withoutCodes } from "../src/format.ts";
 import { capTableJson } from "../src/rounds.ts";
-import { ledger, openTab } from "./parts.ts";
+import { ledger, openTab, rounds } from "./parts.ts";
 import { exitOf } from "./payouts.ts";
 
 type Json = Record<string, unknown>;
@@ -89,9 +89,14 @@ async function addSeriesA() {
   openTab("Ledger");
   choose(within(ledger()).getByLabelText("Type of event"), "A priced round, recorded from its closing papers");
   click("Add it at the end");
-  // Its price is the first thing the engine asks for, named plainly (11j2c1).
-  expect(within(last()).getByLabelText("Price per share ($)").getAttribute("aria-invalid")).toBe("true");
-  expect(document.getElementById(`${within(last()).getByLabelText("Price per share ($)").id}-error`)!.textContent).toBe("Series A Preferred's price per share can't be blank.");
+  // Its price is the first thing the engine asks for, named plainly (11j2c1), and with it everything else left to fill in
+  // (11l3, item 2), by its field only once the field has been left.
+  const price = within(last()).getByLabelText("Price per share ($)");
+  expect(price.getAttribute("aria-invalid")).toBeNull();
+  expect(last().querySelector(".rounds__problem")!.textContent).toMatch(/^Left to fill in: Series A Preferred's price per share, /);
+  fireEvent.blur(price);
+  expect(price.getAttribute("aria-invalid")).toBe("true");
+  expect(document.getElementById(`${price.id}-error`)!.textContent).toBe("Series A Preferred's price per share can't be blank.");
   type(within(last()).getByLabelText("Date"), "2024-01-15");
   type(within(last()).getByLabelText("Price per share ($)"), "1.20");
   choose(within(last()).getAllByLabelText("Investor")[0]!, "Fund F");
@@ -109,8 +114,9 @@ describe("a round as recorded, entered on the Ledger (L13)", () => {
     expect(workedIn(purchase!)).toBe(worked.purchases[0]!.shares.toFixed());
     expect(workedIn(conversion!)).toBe(worked.conversions[0]!.shares.toFixed());
     expect(worked.purchases[0]!.shares.toFixed()).toBe("2500000");
-    // Never filled in: each count waits for the papers, and the engine names it.
+    // Never filled in: each count waits for the papers, and the engine names it, once the field's been left (11l3, item 2).
     expect([purchase!.value, conversion!.value]).toEqual(["", ""]);
+    fireEvent.blur(purchase!);
     expect(document.getElementById(`${purchase!.id}-error`)!.textContent).toBe("Fund F's shares issued in Series A Preferred can't be blank.");
 
     type(purchase!, "2,500,000");
@@ -204,6 +210,17 @@ describe("Payouts names the part a problem is in (from the 11j2b2 review)", () =
     render(<App />);
     openTab("Rounds");
     click("Add a round");
+    openTab("Payouts");
+    // 11l3, item 2: a new round's blanks are what's left to finish, every one named.
+    expect(screen.getByText(/^Modeling's trial events aren't finished, so these payouts are from before your last change\.$/).closest(".notice")!.textContent).toContain(
+      "Left to fill in: investor 1, investor 1's investment in Series C Preferred and Series C Preferred's pre-money valuation.",
+    );
+    // A problem that isn't a blank says so, and where.
+    openTab("Rounds");
+    const investor = within(rounds()).getByLabelText("Investor");
+    fireEvent.change(investor, { target: { value: (within(investor).getAllByRole("option")[1] as HTMLOptionElement).value } });
+    type(within(rounds()).getByLabelText("Amount ($)"), "1M");
+    type(within(rounds()).getByLabelText("Pre-money valuation ($)"), "a lot");
     openTab("Payouts");
     expect(screen.getByText(/^Your last change to Modeling's trial events has a problem, so these payouts are from before it\.$/)).toBeTruthy();
   });

@@ -347,7 +347,9 @@ export function PayoffChart({ pc, curve, breakpoints, yours, range, exitValue, o
         ))}
       </div>
       <p className="chart__hint">
-        Drag across the chart to zoom in. Click it to set the exit value there.
+        {/* 11l3, item 14: what a mark's fill says, as the breakpoint list says it. */}
+        A filled number marks a breakpoint where {yourName}'s payout bends or jumps; a hollow one, where only others' payouts do. Drag across the
+        chart to zoom in. Click it to set the exit value there.
         {hiddenNumbers > 0 && ` Where marks crowd together, ${hiddenNumbers === 1 ? "one number is" : `${hiddenNumbers} numbers are`} left off; zoom in to see them.`}
       </p>
 

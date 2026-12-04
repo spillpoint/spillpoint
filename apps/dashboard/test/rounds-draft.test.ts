@@ -111,8 +111,9 @@ describe("where the engine's message goes", () => {
   const seed = d.events[5]!;
 
   it("finds the event and the field a path names, and the fields above it", () => {
+    // 11l3, item 7: a problem with one line of an event names the line, its holder's investment here.
     expect(locate(d, "inputs.events[5].investments[0].amount", 'inputs.events[5].investments[0].amount: "a lot" is not an exact number (an integer, a decimal, or "a/b")')).toEqual({
-      message: '"a lot" is not an exact number (an integer, a decimal, or "a/b")',
+      message: 'Harbor Lane Ventures Fund I\'s investment in Seed Preferred: "a lot" is not an exact number (an integer, a decimal, or "a/b")',
       event: seed.key,
       fields: [eventFieldId(seed.key, "investments[0].amount"), eventFieldId(seed.key, "investments[0]"), eventFieldId(seed.key, "investments")],
     });
@@ -188,8 +189,8 @@ describe("warrants and a round's dividends, as typed (M5k2)", () => {
     expect(eventsNaming(d, lender.key)).toBe(1);
   });
 
-  it("adds warrants for common, for the first holder, with their amounts blank", () => {
+  it("adds warrants with their holder and what they buy not chosen yet, and their amounts blank (11l3, item 1)", () => {
     const d = addEvent(draftFromRounds(roundsOf("millrace")), "issue_warrants", null);
-    expect(d.events.at(-1)!.json).toEqual({ id: "warrants", date: "", type: "issue_warrants", warrants: [{ holder: d.holders[0]!.key, shares: "", strike: "", underlying: "common" }] });
+    expect(d.events.at(-1)!.json).toEqual({ id: "warrants", date: "", type: "issue_warrants", warrants: [{ holder: "", shares: "", strike: "", underlying: "" }] });
   });
 });

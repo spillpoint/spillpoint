@@ -9,6 +9,7 @@
 // the column adds up to the exit value.
 
 import { useState } from "react";
+import type React from "react";
 import { D } from "spillpoint";
 import type { Answer, PreferredSeries, PreparedCapTable } from "spillpoint";
 
@@ -72,6 +73,9 @@ export function PayoutTable({ pc, answer, exitValue, you }: Props) {
     rows.push({ key: "pool", name: "Unissued option pool", amount: zero, shares: capTable.unissuedPool, you: false });
   }
   const proceeds = (amount: Decimal) => fractionOf(amount, exitValue);
+  // 11l3, item 12: at a $0 exit there are no proceeds to have a share of, so each share of them is a dash, the total's too.
+  const noProceeds = exitValue.isZero();
+  const ofProceeds = (amount: Decimal): React.ReactNode => (noProceeds ? <span aria-label="none: there are no proceeds">—</span> : percent(proceeds(amount)));
   const company = (key: string, shares: Decimal | null) =>
     shares === null ? (key === CARVE_OUT ? "no shares" : "no shares until it converts") : `${percent(fractionOf(shares, fd))} of the company`;
 
@@ -111,11 +115,11 @@ export function PayoutTable({ pc, answer, exitValue, you }: Props) {
                   {r.name}
                   {r.you && <span className="you-tag"> (you)</span>}
                   <span className="payouts__shares">
-                    <span>{percent(proceeds(r.amount))} of the proceeds,</span> <span>{company(r.key, r.shares)}</span>
+                    <span>{ofProceeds(r.amount)} of the proceeds,</span> <span>{company(r.key, r.shares)}</span>
                   </span>
                 </th>
                 <td className="num">{dollarsAndCents(r.amount)}</td>
-                <td className="num share">{percent(proceeds(r.amount))}</td>
+                <td className="num share">{ofProceeds(r.amount)}</td>
                 <td className="num share">{r.shares === null ? <span aria-label={company(r.key, null)}>—</span> : percent(fractionOf(r.shares, fd))}</td>
               </tr>
             ))}
@@ -123,7 +127,7 @@ export function PayoutTable({ pc, answer, exitValue, you }: Props) {
               <tr className="payouts__left-over">
                 <th scope="row">Left over from rounding down</th>
                 <td className="num">{dollarsAndCents(left)}</td>
-                <td className="num share">{percent(proceeds(left))}</td>
+                <td className="num share">{ofProceeds(left)}</td>
                 <td className="num share">
                   <span aria-label="no shares">—</span>
                 </td>
@@ -134,7 +138,7 @@ export function PayoutTable({ pc, answer, exitValue, you }: Props) {
             <tr>
               <th scope="row">Total</th>
               <td className="num">{dollarsAndCents(exitValue)}</td>
-              <td className="num share">{percent(new D(1))}</td>
+              <td className="num share">{noProceeds ? <span aria-label="none: there are no proceeds">—</span> : percent(new D(1))}</td>
               <td className="num share">{percent(new D(1))}</td>
             </tr>
           </tfoot>

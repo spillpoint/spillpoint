@@ -14,10 +14,9 @@ import { LaterClosingFields, RecordedRoundFields } from "./RecordedForms.tsx";
 import type { Worked } from "./RecordedForms.tsx";
 import { HolderKind } from "./RecordCards.tsx";
 import type { OpenBefore } from "./LedgerForms.tsx";
-import { blankMessage, eventFieldName } from "./blankNames.ts";
 import { CheckField, Field, SelectField } from "./fields.tsx";
 import { amountHint, dateText, dollars, dollarsAndCents, parseDollars, sharePrice } from "./format.ts";
-import { LEDGER_FORMS, addHolder, antiDilutionBefore, eventFieldId, eventsNaming, getIn, holderFieldId, outstandingBefore, setEvent, setIn } from "./roundsDraft.ts";
+import { LEDGER_FORMS, addHolder, antiDilutionBefore, eventFieldId, eventsNaming, getIn, holderFieldId, outstandingBefore, problemAt, setEvent, setIn } from "./roundsDraft.ts";
 import type { EventDraft, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 
 type Json = Record<string, unknown>;
@@ -57,7 +56,7 @@ export function RoundsHolders(props: { draft: RoundsDraft; onDraft: (d: RoundsDr
           }
           return (
             <li key={h.key} className="edit-row">
-              <Field id={id} label="Holder name" hiddenLabel value={h.name} onChange={(v) => rename(h.key, v)} error={problem?.fields.includes(id) ? problem.message : null} />
+              <Field id={id} label="Holder name" hiddenLabel value={h.name} onChange={(v) => rename(h.key, v)} error={problemAt(problem, id)} />
               {kinds && <HolderKind draft={draft} onDraft={onDraft} holderKey={h.key} name={h.name} />}
               <button
                 type="button"
@@ -71,7 +70,7 @@ export function RoundsHolders(props: { draft: RoundsDraft; onDraft: (d: RoundsDr
               </button>
               {named > 0 && (
                 <span id={`${id}-named`} className="field__hint">
-                  Named in {named === 1 ? "an event" : `${named} events`}, so it can't be removed until it's taken out of {named === 1 ? "it" : "them"}.
+                  Named in {named === 1 ? "an event" : `${named} events`}, so they can't be removed until they're taken out of {named === 1 ? "it" : "them"}.
                 </span>
               )}
             </li>
@@ -104,6 +103,8 @@ export interface EventFormProps {
   ledger?: OpenBefore | null;
   /** A recorded round's or later closing's working at its stated price, beside each count it asks for (11j2c1). */
   worked?: Worked;
+  /** The record's event, on the Ledger or in the setup, whether or not the ledger built it (11l3, item 8); else Modeling's. */
+  record?: boolean;
 }
 
 /** One event's fields. */
@@ -112,8 +113,9 @@ export function EventForm(props: EventFormProps) {
   const json = event.json;
   const f = fieldsFor(event, draft, onDraft, problem);
   const type = String(json.type);
-  // A ledger asks for every event's date, from its papers (L2; 11j2b1).
-  const dateHint = ledger
+  // A ledger asks for every event's date, from its papers (L2; 11j2b1). The record's, on the Ledger, whether or not the
+  // ledger has built it; a trial event's is Modeling's (11l3, item 8).
+  const dateHint = (props.record ?? !!ledger)
     ? "From its papers. A ledger keeps its events in date order; one without a date is worth checking."
     : "Leave blank if it has none. A round that converts notes needs one, for their interest.";
   return (
@@ -122,13 +124,13 @@ export function EventForm(props: EventFormProps) {
       {type === "issue" && (
         <>
           {f.text("security.name", "Class")}
-          {f.rows("issues", "Holder", { holder: firstHolder(draft), shares: "" }, (i) => (
+          {f.rows("issues", "Holder", { holder: "", shares: "" }, (i) => (
             <>
               {f.holder(`issues[${i}].holder`, "Holder")}
               {f.text(`issues[${i}].shares`, "Shares", { numeric: true })}
               {ledger && (
                 <>
-                  {f.text(`issues[${i}].lot`, "Lot (certificate number)", { hint: "Left blank, it's this event's id and the holder's." })}
+                  {f.text(`issues[${i}].lot`, "Lot (certificate number)", { hint: "If the papers give none, leave it blank: spillpoint names it after this event and the holder." })}
                   {f.check(`issues[${i}].under_plan`, "Delivered from the equity plan", false)}
                   {f.text(`issues[${i}].price_paid`, "Price paid ($ a share)", { numeric: true, hint: "For the record: it changes no payout." })}
                 </>
@@ -146,14 +148,14 @@ export function EventForm(props: EventFormProps) {
       )}
       {type === "create_pool" && f.text("percent", "Percent of the fully diluted shares after it", { numeric: true })}
       {type === "grant_options" &&
-        f.rows("grants", "Grant", { holder: firstHolder(draft), shares: "", strike: "" }, (i) => (
+        f.rows("grants", "Grant", { holder: "", shares: "", strike: "" }, (i) => (
           <>
             {f.holder(`grants[${i}].holder`, "Holder")}
             {f.text(`grants[${i}].shares`, "Options", { numeric: true })}
             {f.text(`grants[${i}].strike`, "Strike ($ a share)", { numeric: true })}
             {ledger && (
               <>
-                {f.text(`grants[${i}].lot`, "Lot (grant number)", { hint: "Left blank, it's this event's id and the holder's." })}
+                {f.text(`grants[${i}].lot`, "Lot (grant number)", { hint: "If the papers give none, leave it blank: spillpoint names it after this event and the holder." })}
                 {f.text(`grants[${i}].expires`, "Expires", { type: "date" })}
                 {f.select(`grants[${i}].kind`, "ISO or NSO", GRANT_KINDS, { narrow: true })}
               </>
@@ -182,7 +184,6 @@ function earlierSeries(before: Pick<CapTableAfterEvent, "event" | "capTable"> | 
   };
 }
 
-export const firstHolder = (d: RoundsDraft) => d.holders[0]?.key ?? "";
 /** L18: a grant's kind, as information. Blank for not given. */
 const GRANT_KINDS = [
   { value: "", label: "Not given" },
@@ -226,12 +227,10 @@ function fieldsFor(event: EventDraft, draft: RoundsDraft, onDraft: (d: RoundsDra
   const update = (next: Json) => onDraft(setEvent(draft, event.key, next));
   const set = (path: string, value: unknown) => update(setIn(json, path, value));
   const id = (path: string) => eventFieldId(event.key, path);
-  const errorFor = (path: string) => {
-    if (!problem || problem.event !== event.key) return null;
-    if (problem.fields.includes(id(path))) return problem.message;
-    // The other fields the engine needs filled in this event, all marked at once (M4 review's polish), each named (05e).
-    return problem.blanks?.some((chain) => chain.includes(id(path))) ? blankMessage(eventFieldName(draft.holders, json, path)) : null;
-  };
+  // The other fields the engine needs filled, all marked at once (M4 review's polish), each named (05e), wherever they
+  // are (11l3, item 2): a blank's message shows by its field once it's been left.
+  // Each field's id names its event, so another event's problem never lands here.
+  const errorFor = (path: string) => problemAt(problem, id(path));
   const value = (path: string) => {
     const v = getIn(json, path);
     return v == null ? "" : String(v);
@@ -333,13 +332,13 @@ function WarrantRows(props: { f: Fields; draft: RoundsDraft; event: EventDraft; 
   });
   const built = (before?.capTable.securities ?? []).filter((s) => s.kind === "preferred" && !typed.some((t) => t.value === s.id)).map((s) => ({ value: s.id, label: s.name }));
   const underlyings = [{ value: "common", label: "Common stock" }, ...typed, ...built];
-  return f.rows("warrants", "Warrant", { holder: firstHolder(draft), shares: "", strike: "", underlying: "common" }, (i) => (
+  return f.rows("warrants", "Warrant", { holder: "", shares: "", strike: "", underlying: "" }, (i) => (
     <>
       {f.holder(`warrants[${i}].holder`, "Holder")}
       {f.text(`warrants[${i}].shares`, "Shares", { numeric: true })}
       {f.text(`warrants[${i}].strike`, "Strike ($ a share)", { numeric: true })}
-      {f.select(`warrants[${i}].underlying`, "It buys", underlyings, { fallback: "common", narrow: true })}
-      {ledger && f.text(`warrants[${i}].lot`, "Lot (warrant number)", { hint: "Left blank, it's this event's id and the holder's." })}
+      {f.select(`warrants[${i}].underlying`, "It buys", underlyings, { narrow: true })}
+      {ledger && f.text(`warrants[${i}].lot`, "Lot (warrant number)", { hint: "If the papers give none, leave it blank: spillpoint names it after this event and the holder." })}
     </>
   ));
 }
@@ -352,7 +351,7 @@ const CAPS = [
 
 function SafeRows({ f, json, draft, ledger }: { f: Fields; json: Json; draft: RoundsDraft; ledger: boolean }) {
   const rows = (json.safes as Json[] | undefined) ?? [];
-  const fresh = { id: newId(draft, String(json.id)), holder: firstHolder(draft), purchase_amount: "", post_money_cap: "", discount: "" };
+  const fresh = { id: newId(draft, String(json.id)), holder: "", purchase_amount: "", post_money_cap: "", discount: "" };
   return f.rows("safes", "SAFE", fresh, (i) => {
     const row = rows[i]!;
     const kind = row.post_money_cap != null ? "post" : row.pre_money_cap != null ? "pre" : "none";
@@ -387,7 +386,7 @@ const BASES = [
 function NoteRows({ f, json, draft, ledger }: { f: Fields; json: Json; draft: RoundsDraft; ledger: boolean }) {
   const fresh = {
     id: newId(draft, String(json.id)),
-    holder: firstHolder(draft),
+    holder: "",
     principal: "",
     interest_rate: "",
     interest_method: "simple",
@@ -500,11 +499,11 @@ function RoundFields({ f, before, conversions, draft, event }: EventFormProps & 
           : f.text("pre_money", "Pre-money valuation ($)", { numeric: true, money: true })}
         {f.text("pool_target_unissued_percent_post", "Option pool after the round (% of the company)", { numeric: true, hint: "The pool is topped up to this, before the new money. Blank for no top-up." })}
       </div>
-      {f.rows("investments", "Investor", { holder: firstHolder(draft), amount: "" }, (i) => (
+      {f.rows("investments", "Investor", { holder: "", amount: "" }, (i) => (
         <>
           {f.holder(`investments[${i}].holder`, "Investor")}
           {f.text(`investments[${i}].amount`, "Amount ($)", { numeric: true, money: true })}
-          {f.check(`investments[${i}].pro_rata`, "Under its pro-rata right", false, "No more than its pro-rata entitlement; enter anything above it as a second, ordinary line.")}
+          {f.check(`investments[${i}].pro_rata`, "Under their pro-rata right", false, "Only for an investor whose papers give them a pro-rata right: spillpoint works out the entitlement for anyone marked. No more than that entitlement; enter anything above it as a second, ordinary line.")}
         </>
       ))}
 
@@ -648,12 +647,12 @@ function PayToPlayFields({ f, p2p, earlier, names }: { f: Fields; p2p: Json; ear
         {f.errorFor("pay_to_play.series") && <span className="field-error">{f.errorFor("pay_to_play.series")}</span>}
       </fieldset>
       <div className="series__grid">
-        {f.text("pay_to_play.offered_amount", "Amount offered to them ($)", { numeric: true, money: true, hint: "Each must buy its share of this, by what it holds." })}
+        {f.text("pay_to_play.offered_amount", "Amount offered to them ($)", { numeric: true, money: true, hint: "Each must buy their share of this, by what they hold." })}
         {listed.map((id) => (
           <Field
             key={id}
             id={f.id(`pay_to_play.conversion_ratio.${id}`)}
-            label={`Common for each ${names.get(id) ?? id} share, if it doesn't buy`}
+            label={`Common for each ${names.get(id) ?? id} share, if they don't buy`}
             numeric
             value={ratioOf(id)}
             onChange={(t) => setP2p({ ...p2p, conversion_ratio: { ...ratios(), [id]: t } })}
@@ -662,10 +661,10 @@ function PayToPlayFields({ f, p2p, earlier, names }: { f: Fields; p2p: Json; ear
         ))}
         {f.select(
           "pay_to_play.partial_participation",
-          "A holder that buys only part of its share",
+          "A holder who buys only part of their share",
           [
-            { value: "convert_all", label: "Converts all its preferred" },
-            { value: "convert_proportionally", label: "Converts the part it didn't buy" },
+            { value: "convert_all", label: "Converts all their preferred" },
+            { value: "convert_proportionally", label: "Converts the part they didn't buy" },
           ],
           { fallback: "convert_all" },
         )}

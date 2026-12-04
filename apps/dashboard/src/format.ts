@@ -115,6 +115,15 @@ export function parseDollars(text: string): Decimal | null {
 }
 
 /**
+ * An amount as the exit box shows one (11l3, item 5): "300000000" → "$300,000,000", to the cent when it has cents.
+ * Text that isn't an amount stays as it is, for the engine to name.
+ */
+export function amountText(text: string): string {
+  const parsed = parseDollars(text);
+  return parsed ? exitValueText(parsed) : text;
+}
+
+/**
  * A price as the editor shows it: as written when it has six decimal places
  * or fewer ("1.5", "0.05"), otherwise rounded to six ("3900000/1879091" →
  * "2.075472"). Text that isn't a price is left as it is.

@@ -131,7 +131,7 @@ export function Chart({ points, breakpoints, nav, x, top, at, valuesLine, hasCom
       <h2 id="chart-heading">Who gets what as X grows</h2>
       <p className="card__intro">
         Each line is what one side gets from this distribution at every X, from $0 to {short(top)}. Numbered marks are breakpoints, listed below
-        {nav && nav.lte(top) ? "; NAV marks the fund's net asset value on D" : ""}. Click or tap the chart to set X there.
+        {nav && nav.lte(top) ? "; NAV marks the fund's net asset value on the distribution date (D)" : ""}. Click or tap the chart to set X there.
       </p>
       <div
         ref={ref}

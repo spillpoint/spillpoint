@@ -201,14 +201,17 @@ it("builds a founder, a note and a round from a blank company, with payouts afte
   const outstanding = "Nadia's convertible note isn't converted by any later round in the record, so it's outstanding where Modeling starts.";
   expect(within(card(/A convertible note/)).getByText(outstanding)).toBeTruthy();
 
-  // Its interest runs to the sale, so the payouts ask for the sale's date; "Fix it" goes to the field.
+  // Its interest runs to the sale, so the payouts ask for the sale's date; "Finish it" goes to the field.
   openTab("Payouts");
   const payouts = document.getElementById("panel-payouts")!;
-  // Said at the top, and beside the sale's date, which is on the same tab since 11j1b.
-  expect(within(payouts).getAllByText(/Fill this in: a convertible note accrues interest up to the date of the sale\./).map((el) => el.closest(".notice") !== null)).toEqual([true, false]);
-  fireEvent.click(within(payouts).getByRole("button", { name: "Fix it" }));
+  // Said at the top as what's left to finish (11l3, item 2), and beside the sale's date once it's been left, which is on
+  // the same tab since 11j1b.
+  expect(within(payouts).getByText(/^The exit terms, below, aren't finished/).closest(".notice")!.textContent).toContain("Left to fill in: the date of the sale.");
+  fireEvent.click(within(payouts).getByRole("button", { name: "Finish it" }));
   const date = screen.getByLabelText("Date of the sale");
   await waitFor(() => expect(document.activeElement).toBe(date));
+  fireEvent.blur(date);
+  expect(within(payouts).getAllByText(/Fill this in: a convertible note accrues interest up to the date of the sale\./).map((el) => el.closest(".notice") !== null)).toEqual([false]);
   type(date, "2026-01-01");
 
   // At $50M the note converts at its cap and Ana gets what the engine gives on the same company, written by hand.
@@ -240,7 +243,7 @@ it("builds a founder, a note and a round from a blank company, with payouts afte
   expect(said).toContain("At $1.00 a share or more, its cap sets its price; below that, its discount does.");
   // The payouts moved to the round by themselves, and the note, in the record's table it starts from, isn't outstanding at the sale.
   expect(within(round).getByText("The payouts use the cap table after this event.")).toBeTruthy();
-  expect(card(/^1\. The record's cap table/).querySelector(".rounds__at-sale")).toBeNull();
+  expect(card(/^The record's cap table/).querySelector(".rounds__at-sale")).toBeNull();
   // The record is as it was: Modeling still starts after its note, which is outstanding there.
   openTab("Ledger");
   expect(after()).toBe("2. A convertible note");

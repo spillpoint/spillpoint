@@ -29,7 +29,8 @@ import type { ClassOption } from "./RecordCards.tsx";
 import { EventForm, RoundsHolders } from "./RoundsEditor.tsx";
 import { firstPlanAt } from "./papers.ts";
 import type { TableAfter } from "./rounds.ts";
-import { addEvent, buildRounds, eventTitle, placeByDate, removeEvent } from "./roundsDraft.ts";
+import { addEvent, buildRounds, eventTitle, onlyBlanks, placeByDate, removeEvent } from "./roundsDraft.ts";
+import { ProblemLine } from "./RoundsView.tsx";
 import type { EventDraft, EventType, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 import type { LedgerTable } from "spillpoint";
 
@@ -114,26 +115,44 @@ interface Props {
 
 export function Setup({ draft, onDraft, problem, tables, classes, state, onState, onClose, review, problemFirst }: Props) {
   const has = (types: string[]) => draft.events.some((e) => types.includes(String(e.json.type)));
-  /** A step's entered when the record has what it reads: the company, a stock issue, the plan, and so on. */
-  const entered = (n: number): boolean => {
+  /**
+   * 11l3, item 3: whether what a step has entered has a problem, or comes after one the engine stopped at, so isn't known
+   * to have none: its events, its card's fields (the company in step 1, the plan in step 3), a holder's name.
+   */
+  const troubled = (n: number): boolean => {
+    if (!problem) return false;
+    const where = [{ event: problem.event, fields: problem.fields }, ...(problem.blanks ?? [])];
+    const fields = where.flatMap((w) => w.fields);
+    if (n === 1) return fields.some((f) => f.startsWith("company-"));
+    if (fields.some((f) => f.startsWith("rounds-holder-")) && n !== 3) return true;
+    if (n === 3 && fields.some((f) => f.startsWith("plan-"))) return true;
+    const types = n === 2 ? ["issue"] : n === 3 ? ["plan_increase", "create_pool"] : (LATER[n]?.types ?? []);
+    const keys = new Set(where.flatMap((w) => (w.event ? [w.event] : [])));
+    const stopped = onlyBlanks(problem) ? -1 : draft.events.findIndex((e) => e.key === problem.event);
+    return draft.events.some((e, i) => types.includes(String(e.json.type)) && (keys.has(e.key) || (stopped >= 0 && i > stopped)));
+  };
+  /** Whether a step has anything in it: the company, a stock issue, the plan and so on. */
+  const holds = (n: number): boolean => {
     if (n === 1) return draft.company != null || (draft.companyPapers ?? []).some((p) => p.have);
     if (n === 2) return has(["issue"]);
     if (n === 3) return state.noPlan || draft.plan != null || has(["plan_increase", "create_pool"]);
     return LATER[n] ? has(LATER[n].types) : false;
   };
+  /** A step's entered when the record has what it reads with no problem in it (11l3, item 3); with one, it's not finished. */
+  const entered = (n: number): boolean => holds(n) && !troubled(n);
   const go = (n: number) => {
     onState({ ...state, step: n });
     setTimeout(() => document.getElementById("setup-step-heading")?.focus(), 0);
   };
   /** On to the next step: one left with nothing entered is skipped, to come back to. "No plan yet" enters step 3. */
   const next = (also: Partial<SetupState> = {}) => {
-    const done = entered(state.step) || also.noPlan === true;
+    const done = holds(state.step) || also.noPlan === true;
     const skipped = done || state.skipped.includes(state.step) ? state.skipped.filter((n) => !done || n !== state.step) : [...state.skipped, state.step];
     onState({ ...state, ...also, step: Math.min(STEPS.length, state.step + 1), skipped });
     setTimeout(() => document.getElementById("setup-step-heading")?.focus(), 0);
   };
   const step = STEPS[state.step - 1]!;
-  const status = (n: number) => (entered(n) ? "Entered" : state.skipped.includes(n) ? "Skipped" : "");
+  const status = (n: number) => (entered(n) ? "Entered" : holds(n) ? "Not finished" : state.skipped.includes(n) ? "Skipped" : "");
   return (
     <section className="card setup" aria-labelledby="setup-heading">
       <h2 id="setup-heading">Start from your company's papers</h2>
@@ -159,10 +178,14 @@ export function Setup({ draft, onDraft, problem, tables, classes, state, onState
           Step {state.step} of {STEPS.length}: {step.title}
         </h3>
         {step.papers && <p className="setup__papers">From: {step.papers}.</p>}
-        {problem && !problem.event && (
+        {problem && !problem.event && !onlyBlanks(problem) && (
           <p className="notice notice--problem" role="alert">
             <strong>The record has a problem, so the payouts can't update:</strong> {problem.message}
           </p>
+        )}
+        {/* 11l3, item 2: blanks outside any event, on the company or a holder, are what's left to finish. */}
+        {problem && onlyBlanks(problem) && (problem.blanks ?? []).some((b) => b.event === null) && (
+          <ProblemLine problem={problem} className="notice notice--problem" own={false} blanks={(problem.blanks ?? []).filter((b) => b.event === null)} />
         )}
         <StepBody n={state.step} draft={draft} onDraft={onDraft} problem={problem} tables={tables} classes={classes} next={next} review={review} problemFirst={problemFirst} />
         <div className="setup__actions">
@@ -171,7 +194,7 @@ export function Setup({ draft, onDraft, problem, tables, classes, state, onState
           </button>
           {state.step < STEPS.length && (
             <button type="button" className="add" onClick={() => next()}>
-              {entered(state.step) ? "Next step" : "Skip for now"}
+              {holds(state.step) ? "Next step" : "Skip for now"}
             </button>
           )}
           <button type="button" className="file-button" onClick={onClose}>
@@ -282,10 +305,8 @@ function StepEvents(props: {
         return (
           <div key={e.key} className="setup__event" id={`setup-event-${e.key}`}>
             <h4>{eventTitle(draft, e.json)}</h4>
-            {problem?.event === e.key && (
-              <p className="rounds__problem" role="alert">
-                <strong>This event has a problem, so the payouts can't update:</strong> {problem.message}
-              </p>
+            {problem && (problem.event === e.key || problem.blanks?.some((b) => b.event === e.key)) && (
+              <ProblemLine problem={problem} className="rounds__problem" own={problem.event === e.key} blanks={(problem.blanks ?? []).filter((b) => b.event === e.key)} />
             )}
             <EventForm
               event={e}
@@ -296,6 +317,7 @@ function StepEvents(props: {
               conversions={[]}
               ledger={openBefore(ledgerTables, ids, i)}
               worked={workedFor(draft, e, i)}
+              record
             />
             <EventPapers event={e} draft={draft} onDraft={onDraft} firstPlan={firstPlanAt(draft, i)} />
             <button type="button" className="remove" aria-label={`Remove ${eventTitle(draft, e.json)}`} onClick={() => removing(e)}>
