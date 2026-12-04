@@ -279,7 +279,7 @@ describe("version 8: the record and the modeling apart (11j1a)", () => {
     const viewed = (v: Record<string, unknown>) => refusal({ ...millraceFile(), view: { exit_value: "100000000", you: "ana", ...v } });
     expect(viewed({ part: "modeling" })).toBe("Its view needs both the part and the tab it was saved on, or neither.");
     expect(viewed({ part: "ledger", tab: "ledger" })).toBe('Its view\'s part, "ledger", isn\'t one of the page\'s: cap_table or modeling.');
-    expect(viewed({ part: "cap_table", tab: "payouts" })).toBe('Its view\'s tab, "payouts", isn\'t one of cap_table\'s: ledger or table.');
+    expect(viewed({ part: "cap_table", tab: "payouts" })).toBe('Its view\'s tab, "payouts", isn\'t one of cap_table\'s: ledger, table or holders.');
     expect(viewed({ part: "modeling", tab: "ledger" })).toBe('Its view\'s tab, "ledger", isn\'t one of modeling\'s: rounds or payouts.');
     // A version 7 file's view has neither: a part there is a field it doesn't read.
     expect(refusal({ ...JSON.parse(version7Text("Millrace", millraceTable)), view: { exit_value: "100000000", you: "ana", part: "modeling", tab: "payouts" } })).toBe(

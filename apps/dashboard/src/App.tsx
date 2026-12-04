@@ -21,8 +21,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
-import { D, InputError, LedgerRefusal, buildCapTables, parseExact, solve } from "spillpoint";
-import type { CapTable, LedgerTable as LedgerTableT } from "spillpoint";
+import { D, InputError, LedgerRefusal, buildCapTables, buildLedger, parseExact, solve, workOutRecordedRound } from "spillpoint";
+import type { CapTable, LedgerTable as LedgerTableT, WorkedOutRound } from "spillpoint";
 import build from "virtual:build";
 import examples from "virtual:examples";
 
@@ -54,10 +54,13 @@ import type { SetupState } from "./Setup.tsx";
 import { paperFieldId } from "./RecordCards.tsx";
 import { companyPapersFor, firstPlanAt, missingPapers, papersFor } from "./papers.ts";
 import { ModelingStart } from "./ModelingStart.tsx";
-import { recordBase, tableRecord, trialsDraft } from "./modeling.ts";
+import { recordBase, startsAfter, tableRecord, trialsDraft } from "./modeling.ts";
 import { CapTableAsOf, isDate, today } from "./CapTableAsOf.tsx";
 import type { AsOfProblem } from "./CapTableAsOf.tsx";
-import { asOfCsv, asOfView, csvName } from "./asOfTable.ts";
+import { asOfCsv, asOfView, csvName, slugOf } from "./asOfTable.ts";
+import { Holders } from "./Holders.tsx";
+import { historyCsv, holderHistories, possessive } from "./holders.ts";
+import type { HolderHistory } from "./holders.ts";
 import type { ImportUse } from "./ImportReview.tsx";
 import { ocfSource, ocxSource } from "./importSources.ts";
 import type { ImportSource } from "./importSources.ts";
@@ -67,11 +70,11 @@ import { importOcx, isWorkbook } from "./ocxImport.ts";
 import { ocxShareLines } from "./ocxSummary.ts";
 import { paid } from "./paid.ts";
 import { ShareSummary } from "./ShareSummary.tsx";
-import { shortDollars, withoutCodes } from "./format.ts";
+import { dollarsAndCents, shortDollars, withoutCodes } from "./format.ts";
 import { saleLimitText } from "./saleLimits.ts";
-import { dateText, eventViews, exampleContents, fromRecord, fromRounds, hasStock, recordAsOf, recordTables, stockIssuedIn } from "./rounds.ts";
+import { dateText, eventViews, exampleContents, fromRecord, fromRounds, hasStock, lastOnOrBefore, ledgerInput, recordAsOf, recordTables, stockIssuedIn } from "./rounds.ts";
 import type { FromRecord, FromRounds, RecordTables, Rounds, TableAfter } from "./rounds.ts";
-import { addEvent, blankRounds, buildRounds, draftFromRounds, draftTitle, eventFieldId, eventTitle, locate, otherBlanks, removeEvent, startingRounds, withStart } from "./roundsDraft.ts";
+import { addEvent, blankRounds, buildRounds, draftFromRounds, draftTitle, eventFieldId, eventTitle, locate, otherBlanks, removeEvent, startingRounds, titlesOf, withStart } from "./roundsDraft.ts";
 import { recordFromTrial } from "./recordTrial.ts";
 import type { EventType, Origin, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 
@@ -1178,6 +1181,62 @@ function Workspace(props: WorkspaceProps) {
     download(csvName(name, "cap-table", tableAsOf), asOfCsv(tableView, heading), "text/csv");
   };
 
+  // 11l2: Holders, each holder's history, the record's alone, from the engine's ledger: the record the Table reads.
+  const [holderShown, setHolderShown] = useState("");
+  const histories = useMemo((): HolderHistory[] | { message: string } | null => {
+    if (!asOfRounds) return null;
+    const input = ledgerInput(asOfRounds);
+    try {
+      const tables = buildLedger(input, "inputs");
+      const titles = titlesOf(asOfRounds.events);
+      // L25: a round recorded from its papers, worked out once however many conversions in it are shown.
+      const worked = new Map<string, WorkedOutRound>();
+      const workedOut = (round: string) => worked.get(round) ?? worked.set(round, workOutRecordedRound(input, round, "inputs")).get(round)!;
+      // L18: a grant past its expiry by today, where the founder is, has expired.
+      return holderHistories({ record: asOfRounds, tables, title: (i) => titles[i]!, workedOut, today: today() });
+    } catch (e) {
+      if (!(e instanceof InputError || e instanceof LedgerRefusal)) throw e;
+      return { message: `The ledger can't read the record yet, so there's no history to show: ${withoutCodes(e.message.replace(/^[^:]*: /, ""))}. The Ledger says where.` };
+    }
+  }, [asOfRounds]);
+  /** Where Modeling starts, in the words "Where Modeling starts" uses: "after event 18, Transferred", "as of Mar 1, 2024, after …". */
+  const modelingWhere = (): string => {
+    if (!record) return asOfRecord?.direct?.imported ? "on the imported cap table" : "on the cap table entered directly";
+    const r = record.rounds;
+    const events = r.events.map((e) => e.json);
+    const at = r.asOf ? lastOnOrBefore(events, r.asOf) : events.findIndex((e) => String(e.id) === r.after);
+    if (at < 0) return r.asOf ? `on the record as of ${dateText(r.asOf)}` : "on the record";
+    return `on the record ${startsAfter({ number: at + 1, title: eventTitle(r, events[at]!), ...(r.asOf ? { asOf: r.asOf } : {}) })}`;
+  };
+  /**
+   * A holder's payout on Holders: Modeling's, at its sale, on the record where Modeling starts, counting any trial rounds,
+   * and saying so (Jordan's answer 7 to 11j0), so a trial's numbers never read as the record's.
+   */
+  const holderPayout = (holder: string): React.ReactNode => {
+    const who = asOfRounds?.holders.find((h) => String(h.id) === holder);
+    const whoName = String(who?.name ?? holder);
+    if (!solved.ok) return <p>Modeling has no payout to show yet{roundsProblem ? ": the record or a trial round has a problem to fix first" : ""}.</p>;
+    const amount = paid(solved.answer.payout.lines).holderTotals.get(holder) ?? new D(0);
+    const counting = trialNames.length === 0 ? "" : ` and counting ${trialNames.length === 1 ? "its trial event" : `its ${trialNames.length} trial events`}, ${listOf(trialNames)},`;
+    return (
+      <p>
+        <strong>Modeling's payout:</strong> at a {shortDollars(exitValue)} sale, {modelingWhere()},{counting} {whoName} gets {dollarsAndCents(amount)}. That's Modeling's, with
+        the sale's terms on{" "}
+        <button type="button" className="link-button" onClick={() => go("payouts")}>
+          Payouts
+        </button>
+        {trialNames.length > 0 ? " and its trial rounds on Rounds" : ""}. The history below is the record's alone.
+      </p>
+    );
+  };
+  /** A holder's history as a CSV, a local file made here (11l2). */
+  const historyFile = (h: HolderHistory) => {
+    const events = asOfRounds?.events ?? [];
+    const last = events.length > 0 ? `, through event ${events.length}, ${titlesOf(events).at(-1)}` : "";
+    const heading = `${name.trim() || "Untitled cap table"}: ${possessive(h.name)} history, from the record${last}`;
+    download(csvName(name, `${slugOf(h.name)}-history`, ""), historyCsv(h, heading), "text/csv");
+  };
+
   return (
     <main>
       <p className="example-label">
@@ -1305,6 +1364,18 @@ function Workspace(props: WorkspaceProps) {
             />
           )}
         </div>
+        {/* 11l2: each holder's history. */}
+        <div role="tabpanel" id="panel-holders" data-tab="holders" aria-labelledby="tab-holders" hidden={tab !== "holders"}>
+          {tab === "holders" &&
+            (histories ? (
+              <Holders histories={histories} chosen={holderShown} onChoose={setHolderShown} problem={problemFirst(fixRounds)} payout={holderPayout} onCsv={historyFile} />
+            ) : (
+              <section className="card holders">
+                <h2>Each holder's history</h2>
+                <p>There's no record to read yet{draftError ? ": the cap table has a problem to fix first." : "."}</p>
+              </section>
+            ))}
+        </div>
       </div>
 
       <div role="tabpanel" id="part-panel-modeling" aria-labelledby="part-modeling" hidden={where.part !== "modeling"}>
@@ -1426,17 +1497,18 @@ const PARTS: { id: PartId; label: string }[] = [
   { id: "cap_table", label: "Cap table" },
   { id: "modeling", label: "Modeling" },
 ];
-/** The Cap table part's tabs: the Ledger, and the Table (11l1); Holders comes in 11l2. */
+/** The Cap table part's tabs: the Ledger, the Table (11l1) and Holders (11l2). */
 const CAP_TABLE_TABS: { id: TabId; label: string }[] = [
   { id: "ledger", label: "Ledger" },
   { id: "table", label: "Table" },
+  { id: "holders", label: "Holders" },
 ];
 const MODELING_TABS: { id: TabId; label: string }[] = [
   { id: "rounds", label: "Rounds" },
   { id: "payouts", label: "Payouts" },
 ];
 /** The part a tab is in. */
-const partOf = (tab: TabId): PartId => (tab === "ledger" || tab === "table" ? "cap_table" : "modeling");
+const partOf = (tab: TabId): PartId => (tab === "ledger" || tab === "table" || tab === "holders" ? "cap_table" : "modeling");
 
 /** "a SAFE and Series B Preferred", "a SAFE, Options granted and Series B Preferred". */
 function listOf(items: string[]): string {

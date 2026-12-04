@@ -836,7 +836,7 @@ export interface RoundsProblem {
 
 /** Where an engine error about the rounds belongs. */
 export function locate(d: RoundsDraft, path: string, message: string): RoundsProblem {
-  const detail = message.startsWith(`${path}: `) ? message.slice(path.length + 2) : message;
+  const detail = namingEvents(d, message.startsWith(`${path}: `) ? message.slice(path.length + 2) : message);
   // A field left blank reaches the engine as nothing at all; say so plainly.
   // A ledger event's blank field is left out (11j2b1), so the engine finds it undefined rather than null (11j2c1).
   const blank = /^expected an exact number as a string, got (null|undefined)$|^expected a non-empty string$/.test(detail);
@@ -887,5 +887,40 @@ export function locate(d: RoundsDraft, path: string, message: string): RoundsPro
   return { message: text(() => eventFieldName(d.holders, event.json, m[2]!)), event: event.key, fields, ...(blank ? { blank } : {}) };
 }
 
+/**
+ * From the 11l1 review, item 4: where the engine's refusal names an event by its id, the page names it as the Ledger
+ * does, "event 18, Transferred", on the event's card, on the Table and in step 8 alike. Only where the engine's words
+ * name an event (L1, L2, L3, L4, L12): an id that's also a class's, as Quillfern's "seed" is, is left alone elsewhere.
+ */
+export function namingEvents(d: Pick<RoundsDraft, "events">, text: string): string {
+  let out = text;
+  d.events.forEach((e, i) => {
+    const id = String(e.json.id ?? "");
+    if (!id) return;
+    const named = `event ${i + 1}, ${eventTitle(d as RoundsDraft, e.json)}`;
+    const at = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const end = "(?=[\\s:,.;)'(]|$)";
+    out = out
+      // L2: "… is before 2025-03-01, the date of transfer_t_u above it".
+      .replace(new RegExp(`the date of ${at} above it`, "g"), `the date of ${named}, above it`)
+      // L4: "the plan's shares are reserved by plan_adopted:", "the pool is set by option_pool's create_pool:".
+      .replace(new RegExp(`reserved by ${at}${end}`, "g"), `reserved by ${named}`)
+      .replace(new RegExp(`set by ${at}'s create_pool`, "g"), `set by ${named}`)
+      // L3: "… is already a lot in this ledger, from first_grants:".
+      .replace(new RegExp(`in this ledger, from ${at}${end}`, "g"), `in this ledger, from ${named}`)
+      // L1: "… is no longer outstanding: it converted in seed", "it was repaid in repay_n".
+      .replace(new RegExp(`(converted|was repaid|was cancelled) in ${at}${end}`, "g"), `$1 in ${named}`)
+      // L12: "series_a isn't a recorded round".
+      .replace(new RegExp(`^${at} isn't a recorded round`), `${named} isn't a recorded round`);
+  });
+  return out;
+}
+
 /** A message that names no field keeps its path, so it can still be found. */
 const withPath = (path: string, text: string) => (path ? `${path}: ${text}` : text);
+
+/** Each event's title as the Ledger names it, from the record's events alone (11l2): what `eventTitle` gives on its draft. */
+export function titlesOf(events: Json[]): string[] {
+  const d = { events: events.map((json) => ({ json })) } as unknown as RoundsDraft;
+  return events.map((json) => eventTitle(d, json));
+}

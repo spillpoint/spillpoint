@@ -11,7 +11,7 @@
 // never disagree. Its CSV is a local file, made on this computer.
 
 import { D } from "spillpoint";
-import type { CapTable, LedgerAsOf, LedgerWarning, Security } from "spillpoint";
+import type { CapTable, LedgerAsOf, LedgerWarning, Note, Safe, Security } from "spillpoint";
 
 import { halfUp } from "./format.ts";
 
@@ -37,7 +37,10 @@ export interface AsOfClass {
   name: string;
   authorized: Decimal | null;
   outstanding: Decimal;
-  /** What else is counted against its authorized: for common, options, warrants, the pool and preferred as converted; for a series, warrants for it. */
+  /**
+   * What else is counted against its authorized: for common, options, warrants, the pool and preferred as converted; for
+   * a series, warrants for it. Rounded up to a whole share (11l2).
+   */
   reserved: Decimal;
   available: Decimal | null;
 }
@@ -89,6 +92,29 @@ const grouped = (n: Decimal) => {
 };
 const money = (n: Decimal) => `$${grouped(halfUp(n, 2))}`;
 
+const capitalized = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+
+/** A SAFE's terms in words, its cap and discount: "Post-money cap $8,000,000, 20% discount" (11l1; each holder's history, 11l2). */
+export function safeTerms(f: Safe): string {
+  return capitalized(
+    [
+      f.postMoneyCap ? `post-money cap ${money(f.postMoneyCap)}` : f.preMoneyCap ? `pre-money cap ${money(f.preMoneyCap)}` : "no cap",
+      f.discount.isZero() ? "no discount" : `${pct(f.discount)} discount`,
+    ].join(", "),
+  );
+}
+
+/** A note's terms in words, its interest, cap and discount (11l1; each holder's history, 11l2). */
+export function noteTerms(n: Note): string {
+  return capitalized(
+    [
+      `${pct(n.interestRate)} simple interest from ${n.issueDate}`,
+      n.valuationCap ? `pre-money cap ${money(n.valuationCap)}` : "no cap",
+      n.discount.isZero() ? "no discount" : `${pct(n.discount)} discount`,
+    ].join(", "),
+  );
+}
+
 /** The cap table as of a date, as the Table shows it, from `ledgerAsOf`'s result. */
 export function asOfView(dated: LedgerAsOf): AsOfView {
   const ct = dated.capTable;
@@ -113,34 +139,26 @@ export function asOfView(dated: LedgerAsOf): AsOfView {
   }));
   const byKind = (kind: Security["kind"]) => sum(ct.positions.filter((p) => kindOf(p.security) === kind).map((p) => p.shares));
   const authorized = new Map(dated.authorized.map((a) => [a.security, a.shares]));
-  // L16: what's counted against a class's authorized shares, as `over_authorized` counts it.
+  // L16: what's counted against a class's authorized shares, as `over_authorized` counts it. From the 11l1 review, item 3:
+  // a conversion never issues a fraction of a share (the charter pays cash in its place), and shares are reserved whole,
+  // so what's reserved is rounded up to a whole share, after rounding to 20 places, so a count whole in exact
+  // arithmetic isn't taken a share up by 40-digit arithmetic (P2). Authorized and outstanding are whole, so what's
+  // available is too, and below zero exactly when `over_authorized` is given.
   const classes = ct.securities.filter(isStock).map((s) => {
     const outstanding = sum(ct.positions.filter((p) => p.security === s.id).map((p) => p.shares));
-    const reserved =
+    const exact =
       s.kind === "common"
         ? converted(null, (id) => id !== s.id).plus(ct.unissuedPool)
         : sum(ct.positions.filter((p) => { const w = ct.securities.find((x) => x.id === p.security); return w?.kind === "warrant" && w.underlying === s.id; }).map((p) => p.shares));
+    const reserved = halfUp(exact, 20).ceil();
     const a = authorized.get(s.id) ?? null;
     return { id: s.id, name: s.name, authorized: a, outstanding, reserved, available: a ? a.minus(outstanding).minus(reserved) : null };
   });
   const nameOf = (id: string) => ct.holders.find((h) => h.id === id)?.name ?? id;
   const convertibles: AsOfConvertible[] = [
-    ...(ct.unconvertedSafes ?? []).map((f) => ({
-      kind: "safe" as const, id: f.id, holder: f.holder, name: nameOf(f.holder), amount: f.purchaseAmount,
-      terms: [
-        f.postMoneyCap ? `post-money cap ${money(f.postMoneyCap)}` : f.preMoneyCap ? `pre-money cap ${money(f.preMoneyCap)}` : "no cap",
-        f.discount.isZero() ? "no discount" : `${pct(f.discount)} discount`,
-      ].join(", "),
-    })),
-    ...(ct.unconvertedNotes ?? []).map((n) => ({
-      kind: "note" as const, id: n.id, holder: n.holder, name: nameOf(n.holder), amount: n.principal,
-      terms: [
-        `${pct(n.interestRate)} simple interest from ${n.issueDate}`,
-        n.valuationCap ? `pre-money cap ${money(n.valuationCap)}` : "no cap",
-        n.discount.isZero() ? "no discount" : `${pct(n.discount)} discount`,
-      ].join(", "),
-    })),
-  ].map((c) => ({ ...c, terms: c.terms.charAt(0).toUpperCase() + c.terms.slice(1) }));
+    ...(ct.unconvertedSafes ?? []).map((f) => ({ kind: "safe" as const, id: f.id, holder: f.holder, name: nameOf(f.holder), amount: f.purchaseAmount, terms: safeTerms(f) })),
+    ...(ct.unconvertedNotes ?? []).map((n) => ({ kind: "note" as const, id: n.id, holder: n.holder, name: nameOf(n.holder), amount: n.principal, terms: noteTerms(n) })),
+  ];
   return {
     asOf: dated.asOf,
     event: dated.event,
@@ -196,11 +214,16 @@ export function asOfCsv(v: AsOfView, heading: string): string {
   return `${out.join("\n")}\n`;
 }
 
-/** "quillfern-labs-cap-table-2024-03-01.csv". */
-export function csvName(name: string, what: string, date: string): string {
-  const slug = name
+/** "Quillfern Labs, Inc." → "quillfern-labs-inc": a name as a file's name can carry it. */
+export function slugOf(name: string): string {
+  return name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return `${slug ? `${slug}-` : ""}${what}-${date}.csv`;
+}
+
+/** "quillfern-labs-inc-cap-table-2024-03-01.csv"; with no date, "quillfern-labs-inc-founder-a-history.csv" (11l2). */
+export function csvName(name: string, what: string, date: string): string {
+  const slug = slugOf(name);
+  return `${slug ? `${slug}-` : ""}${what}${date ? `-${date}` : ""}.csv`;
 }

@@ -107,9 +107,9 @@ const VIEW_FIELDS_8 = ["part", "tab", "exit_value", "you"];
 
 /** The page's two parts (11j1b; notes/plan-2.0.md, section 3), and each one's tabs. */
 export type PartId = "cap_table" | "modeling";
-export type TabId = "ledger" | "table" | "rounds" | "payouts";
-/** Since 11l1, the Cap table part's Table, the cap table as of a date. */
-export const TABS_OF: Record<PartId, TabId[]> = { cap_table: ["ledger", "table"], modeling: ["rounds", "payouts"] };
+export type TabId = "ledger" | "table" | "holders" | "rounds" | "payouts";
+/** Since 11l1, the Cap table part's Table, the cap table as of a date; since 11l2, its Holders, each holder's history. */
+export const TABS_OF: Record<PartId, TabId[]> = { cap_table: ["ledger", "table", "holders"], modeling: ["rounds", "payouts"] };
 /** Where a file opens that doesn't say: Modeling, Payouts, where every earlier one opened. */
 export const PAYOUTS: Where = { part: "modeling", tab: "payouts" };
 export interface Where {
@@ -535,6 +535,6 @@ function readView(value: unknown, exit: ExitInput, fields: string[]): View | str
   if (v.part == null || v.tab == null) return "Its view needs both the part and the tab it was saved on, or neither.";
   if (typeof v.part !== "string" || !(v.part in TABS_OF)) return `Its view's part, ${JSON.stringify(v.part)}, isn't one of the page's: cap_table or modeling.`;
   const tabs = TABS_OF[v.part as PartId];
-  if (typeof v.tab !== "string" || !tabs.includes(v.tab as TabId)) return `Its view's tab, ${JSON.stringify(v.tab)}, isn't one of ${v.part}'s: ${tabs.join(" or ")}.`;
+  if (typeof v.tab !== "string" || !tabs.includes(v.tab as TabId)) return `Its view's tab, ${JSON.stringify(v.tab)}, isn't one of ${v.part}'s: ${tabs.length > 2 ? `${tabs.slice(0, -1).join(", ")} or ${tabs.at(-1)}` : tabs.join(" or ")}.`;
   return { exitValue: x.toString(), you: v.you, where: { part: v.part as PartId, tab: v.tab as TabId } };
 }
