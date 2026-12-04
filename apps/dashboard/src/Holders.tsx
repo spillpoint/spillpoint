@@ -175,7 +175,19 @@ function Grants({ grants }: { grants: GrantHistory[] }) {
                 <td className="num">{grouped(g.exercised)}</td>
                 <td className="num">{grouped(g.cancelled)}</td>
                 <td className="num">{grouped(g.outstanding)}</td>
-                <td>{g.expires ? dateText(g.expires) : ""}</td>
+                <td>
+                  {/* L18: once today is past its expiry, what was outstanding has expired (Jordan's answer 2 to 11l2). */}
+                  {g.expired.gt(0) ? (
+                    <>
+                      Expired {dateText(g.expires!)}
+                      <span className="field__hint holders__expired">{grouped(g.expired)} unexercised</span>
+                    </>
+                  ) : g.expires ? (
+                    dateText(g.expires)
+                  ) : (
+                    ""
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

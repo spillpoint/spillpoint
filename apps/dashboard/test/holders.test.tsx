@@ -8,6 +8,9 @@
 // - **The payout on Holders** is Modeling's, saying so, at Modeling's date, naming the trial round it counts, and the
 //   same as Payouts gives.
 // - **The CSV**, a local file, its text exactly.
+// - **From the 11l2 review:** the series a SAFE converts into where its round gives the series itself (Priya Shah's on
+//   ledger-04, Investor S's on ledger-05's safe-at-the-round-price); a capped SAFE or note with no discount converting
+//   at the round's price, the round's price setting it; a grant past its expiry by today, expired (L18).
 // - **From the 11l1 review:** item 3, reserved rounded up to a whole share; item 4, a refusal naming an event as the
 //   Ledger does.
 // - **Privacy:** Holders, a holder chosen and the CSV send nothing anywhere.
@@ -15,7 +18,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { buildLedger, ledgerAsOf } from "spillpoint";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -23,6 +26,7 @@ import { App } from "../src/App.tsx";
 import { asOfCsv, asOfView } from "../src/asOfTable.ts";
 import { possessive, setBy } from "../src/holders.ts";
 import { draftFromRounds, namingEvents } from "../src/roundsDraft.ts";
+import { applyLedgerChange, readFixture } from "../../../packages/engine/test/support/ledger.ts";
 import { ledger, openTab, rounds, table } from "./parts.ts";
 
 type Json = Record<string, unknown>;
@@ -37,15 +41,27 @@ const ledgerCase = (name: string): Json => {
   return l;
 };
 const quillfern = () => ledgerCase("ledger-01-quillfern");
+/** A ledger as a version 8 file, Modeling starting after its last event. */
+const fileOf = (name: string, l: Json): Json => ({
+  format: "spillpoint",
+  version: 8,
+  name,
+  ...l,
+  modeling: { from: { after_event: (l.events as Json[]).at(-1)!.id }, holders: [], rounds: [], range: ["0", "100000000"] },
+});
 /** Quillfern as a version 8 file, Modeling starting after its last event. */
-const quillfernFile = (change: (l: Json) => Json = (l) => l): Json => {
-  const l = change(quillfern());
-  return { format: "spillpoint", version: 8, name: "Quillfern Labs, Inc.", ...l, modeling: { from: { after_event: (l.events as Json[]).at(-1)!.id }, holders: [], rounds: [], range: ["0", "100000000"] } };
-};
+const quillfernFile = (change: (l: Json) => Json = (l) => l): Json => fileOf("Quillfern Labs, Inc.", change(quillfern()));
 
 let downloads: { blob: Blob; name: string }[];
 let blobs: Blob[];
+/** Today, fixed: a grant past its expiry by today has expired (L18), so no test here changes as the years pass. */
+const setToday = (date: string) => {
+  const [y, m, d] = date.split("-").map(Number);
+  vi.setSystemTime(new Date(y!, m! - 1, d!, 12));
+};
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  setToday("2026-12-03");
   downloads = [];
   blobs = [];
   Object.defineProperty(URL, "createObjectURL", { configurable: true, value: (blob: Blob) => (blobs.push(blob), "blob:saved") });
@@ -55,7 +71,10 @@ beforeEach(() => {
   });
   vi.spyOn(window, "confirm").mockReturnValue(true);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const openFile = async (name: string, text: string) => {
   fireEvent.change(screen.getByLabelText("Open a saved cap table"), { target: { files: [new File([text], name, { type: "application/json" })] } });
@@ -205,6 +224,8 @@ describe("each holder's history on Millrace, a company built from its rounds", (
     expect(setBy({ method: "cap", capped: true, discounted: false })).toBe("Its cap, with no discount");
     expect(setBy({ method: "discount", capped: false, discounted: true })).toBe("Its discount, with no cap");
     expect(setBy({ method: "discount", capped: false, discounted: false })).toBe("The round's price, with no cap or discount");
+    // A cap and no discount, the cap price higher: the discount price is the round's own, which set it (11l2 review).
+    expect(setBy({ method: "discount", capped: true, discounted: false })).toBe("The round's price, its cap price being higher");
   });
 
   it("names a holder's history as their name reads: Other employees', Angel S's", () => {
@@ -304,9 +325,9 @@ describe("a holder's history as a CSV, a local file", () => {
         "11,2023-06-01,Options repriced,Options ($0.40 strike),shares,-300000,0",
         "11,2023-06-01,Options repriced,Options ($0.25 strike),shares,300000,300000",
         "",
-        "Grant or warrant,Of,Granted on,Event,Strike ($),Granted,Exercised,Cancelled,Outstanding,Expires,Repriced",
-        "opt-d1,Options,2021-10-01,5,0.1,200000,0,0,200000,2031-10-01,",
-        "opt-d2,Options,2022-11-15,8,0.25,300000,0,0,300000,2032-11-15,From 0.4 to 0.25 on 2023-06-01 (event 11)",
+        "Grant or warrant,Of,Granted on,Event,Strike ($),Granted,Exercised,Cancelled,Expired,Outstanding,Expires,Repriced",
+        "opt-d1,Options,2021-10-01,5,0.1,200000,0,0,0,200000,2031-10-01,",
+        "opt-d2,Options,2022-11-15,8,0.25,300000,0,0,0,300000,2032-11-15,From 0.4 to 0.25 on 2023-06-01 (event 11)",
         "",
       ].join("\n"),
     );
@@ -393,6 +414,151 @@ describe("a refusal naming an event as the Ledger does (11l1 review, item 4)", (
     // "seed" is the Seed's event and its series: the series is left as it is.
     expect(namingEvents(d, "seed isn't a class in this ledger")).toBe("seed isn't a class in this ledger");
     expect(namingEvents(d, "seed_2 is the date of seed_2 above it")).toBe("seed_2 is the date of seed_2 above it");
+  });
+});
+
+// ---------- from the 11l2 review ----------
+
+/** The CSV of the holder shown, as its lines. */
+const csvOf = async (name: string) => {
+  click(`Download ${possessive(name)} history as CSV`);
+  return (await downloads.at(-1)!.blob.text()).split("\n");
+};
+
+describe("the series a SAFE converts into, where its round gives the series itself (11l2 review, item 1)", () => {
+  it("names Priya Shah's on ledger-04, Seed Preferred (from SAFEs), as it does Marcus Lee's, which names it by its id", async () => {
+    render(<App />);
+    await openFile("millrace-recorded.json", JSON.stringify(fileOf("Millrace", ledgerCase("ledger-04-millrace-recorded"))));
+    show("Priya Shah");
+    expect(history().at(-1)).toEqual(["Seed Preferred (from SAFEs)", "+779,362", "779,362"]);
+    expect(convertibles()).toEqual([
+      "SAFE, $300,000, issued Sep 15, 2021 in event 3, SAFEs. Post-money cap $5,000,000, no discount. Converted Jun 30, 2022 in event 6, Seed Preferred, recorded as issued, into 779,362 shares of Seed Preferred (from SAFEs) at $0.384930 a share, set by its cap, with no discount. The shares are as the round's papers record them; the price is spillpoint's working at the round's price.",
+    ]);
+    expect((await csvOf("Priya Shah")).filter((l) => /^(SAFE|Note),/.test(l))).toEqual([
+      "SAFE,safe_priya,300000,2021-09-15,3,\"Post-money cap $5,000,000, no discount\",,Converted,2022-06-30,6,779362,Seed Preferred (from SAFEs),0.3849300315642625882695322381016435243347,\"Its cap, with no discount\"",
+    ]);
+    show("Marcus Lee");
+    expect(convertibles()).toEqual([
+      "SAFE, $150,000, issued Sep 15, 2021 in event 3, SAFEs. Post-money cap $5,000,000, no discount. Converted Jun 30, 2022 in event 6, Seed Preferred, recorded as issued, into 389,681 shares of Seed Preferred (from SAFEs) at $0.384930 a share, set by its cap, with no discount. The shares are as the round's papers record them; the price is spillpoint's working at the round's price.",
+    ]);
+    expect((await csvOf("Marcus Lee")).filter((l) => /^(SAFE|Note),/.test(l))).toEqual([
+      "SAFE,safe_marcus,150000,2021-09-15,3,\"Post-money cap $5,000,000, no discount\",,Converted,2022-06-30,6,389681,Seed Preferred (from SAFEs),0.3849300315642625882695322381016435243347,\"Its cap, with no discount\"",
+    ]);
+  });
+
+  it("names Investor S's on ledger-05's safe-at-the-round-price, Series A Preferred (from SAFEs)", async () => {
+    const fixture = readFixture("ledger-05-checks", "safe-at-the-round-price.json");
+    const { case: _c, description: _d, locked_case: _l, ...base } = JSON.parse(readFileSync(resolve(cases, "ledger-05-checks", fixture.base), "utf8")) as Json;
+    render(<App />);
+    await openFile("safe-at-the-round-price.json", JSON.stringify(fileOf("Edge 14a, Inc.", applyLedgerChange(base, fixture.change))));
+    show("Investor S");
+    expect(convertibles()).toEqual([
+      "SAFE, $600,000, issued Sep 1, 2022 in event 4, A SAFE. Post-money cap $18,000,000, 20% discount. Converted Jun 30, 2023 in event 5, Series A Preferred, recorded as issued, into 240,000 shares of Series A Preferred (from SAFEs) at $2.00 a share, set by its discount, the lower of its cap and discount prices. The shares are as the round's papers record them; the price is spillpoint's working at the round's price.",
+    ]);
+    expect((await csvOf("Investor S")).filter((l) => /^(SAFE|Note),/.test(l))).toEqual([
+      "SAFE,safe_s,600000,2022-09-01,4,\"Post-money cap $18,000,000, 20% discount\",,Converted,2023-06-30,5,240000,Series A Preferred (from SAFEs),2,\"Its discount, the lower of its cap and discount prices\"",
+    ]);
+  });
+});
+
+describe("a capped SAFE or note with no discount converting at the round's price (11l2 review, item 2)", () => {
+  /**
+   * A $250,000 SAFE with an $8,000,000 post-money cap and no discount, Angel B's, on Founder A's 10,000,000 common:
+   * its cap price is $8,000,000 over 10,322,580.6 shares, the SAFE owning 250/8,000 of them, about $0.775. A Seed at
+   * $0.52 a share is below it, so it converts at the round's price: $250,000 ÷ $0.52 is 480,769.2, rounded down.
+   */
+  const company = (round: Json, more: Json[] = []): Json => ({
+    company: { legal_name: "Tallow Works, Inc.", state: "Delaware", incorporated: "2022-01-10", par_value: "0.00001", authorized: [{ class: "common", shares: 20000000 }] },
+    holders: [
+      { id: "founder_a", name: "Founder A", kind: "person" },
+      { id: "angel_b", name: "Angel B", kind: "person" },
+      { id: "angel_d", name: "Angel D", kind: "person" },
+      { id: "fund_c", name: "Fund C", kind: "organization" },
+    ],
+    events: [
+      { id: "founding", date: "2022-01-10", type: "issue", security: { id: "common", name: "Common Stock", kind: "common" }, issues: [{ lot: "cs-1", holder: "founder_a", shares: 10000000 }] },
+      { id: "safe", date: "2022-06-01", type: "safes", safes: [{ id: "safe_b", holder: "angel_b", purchase_amount: "250000", post_money_cap: "8000000" }] },
+      ...more,
+      round,
+    ],
+  });
+  const seed = { id: "seed", name: "Seed Preferred", kind: "preferred", preference_multiple: "1", participation: "non_participating", cap_multiple: null, anti_dilution: "none" };
+
+  it("says the round's price set it, its cap price being higher, on a round worked out from its terms, for a note too", async () => {
+    // Angel D's $100,000 note, no interest, an $8,000,000 pre-money cap on 10,000,000 shares, $0.80, and no discount.
+    const note = { id: "notes", date: "2022-07-01", type: "notes", notes: [{ id: "note_d", holder: "angel_d", principal: "100000", interest_rate: "0", issue_date: "2022-07-01", valuation_cap: "8000000", repayment_multiple: "1" }] };
+    const round = { id: "seed", date: "2023-01-15", type: "priced_round", series: seed, price_per_share: "0.52", investments: [{ holder: "fund_c", amount: "2000000" }], convert_safes: true, convert_notes: true, seniority: [["seed"]] };
+    render(<App />);
+    await openFile("tallow.json", JSON.stringify(fileOf("Tallow Works, Inc.", company(round, [note]))));
+    show("Angel B");
+    expect(convertibles()).toEqual([
+      "SAFE, $250,000, issued Jun 1, 2022 in event 2, A SAFE. Post-money cap $8,000,000, no discount. Converted Jan 15, 2023 in event 4, Seed Preferred, a priced round, into 480,769 shares of Seed Preferred (from SAFEs) at $0.52 a share, set by the round's price, its cap price being higher.",
+    ]);
+    expect((await csvOf("Angel B")).filter((l) => /^(SAFE|Note),/.test(l))).toEqual([
+      "SAFE,safe_b,250000,2022-06-01,2,\"Post-money cap $8,000,000, no discount\",,Converted,2023-01-15,4,480769,Seed Preferred (from SAFEs),0.52,\"The round's price, its cap price being higher\"",
+    ]);
+    show("Angel D");
+    expect(convertibles()).toEqual([
+      "Note, $100,000 of principal, issued Jul 1, 2022 in event 3, A convertible note. 0% simple interest from 2022-07-01, pre-money cap $8,000,000, no discount. Converted Jan 15, 2023 in event 4, Seed Preferred, a priced round, into 192,307 shares of Seed Preferred (from notes) at $0.52 a share, set by the round's price, its cap price being higher.",
+    ]);
+    expect((await csvOf("Angel D")).filter((l) => /^(SAFE|Note),/.test(l))).toEqual([
+      "Note,note_d,100000,2022-07-01,3,\"0% simple interest from 2022-07-01, pre-money cap $8,000,000, no discount\",,Converted,2023-01-15,4,192307,Seed Preferred (from notes),0.52,\"The round's price, its cap price being higher\"",
+    ]);
+  });
+
+  it("says the round's price set it, its cap price being higher, on a round recorded from its papers", async () => {
+    const round = {
+      id: "seed",
+      date: "2023-01-15",
+      type: "recorded_round",
+      series: { ...seed, authorized_shares: 5000000 },
+      price_per_share: "0.52",
+      purchases: [{ lot: "ps-1", holder: "fund_c", amount: "2000000", shares: 3846153 }],
+      conversions: [{ safe: "safe_b", lot: "ps-2", shares: 480769, series: "seed" }],
+      seniority: [["seed"]],
+    };
+    render(<App />);
+    await openFile("tallow.json", JSON.stringify(fileOf("Tallow Works, Inc.", company(round))));
+    show("Angel B");
+    expect(convertibles()).toEqual([
+      "SAFE, $250,000, issued Jun 1, 2022 in event 2, A SAFE. Post-money cap $8,000,000, no discount. Converted Jan 15, 2023 in event 3, Seed Preferred, recorded as issued, into 480,769 shares of Seed Preferred at $0.52 a share, set by the round's price, its cap price being higher. The shares are as the round's papers record them; the price is spillpoint's working at the round's price.",
+    ]);
+    expect((await csvOf("Angel B")).filter((l) => /^(SAFE|Note),/.test(l))).toEqual([
+      "SAFE,safe_b,250000,2022-06-01,2,\"Post-money cap $8,000,000, no discount\",,Converted,2023-01-15,3,480769,Seed Preferred,0.52,\"The round's price, its cap price being higher\"",
+    ]);
+  });
+});
+
+describe("a grant past its expiry by today (Jordan's answer 2 to 11l2; L18)", () => {
+  it("is as it was on its expiry date, and expired the day after: outstanding 0, its expiry and what lapsed, the history as it was", async () => {
+    // Employee D's opt-d1, 200,000 options at $0.10, expires Oct 1, 2031; opt-d2, Nov 15, 2032.
+    setToday("2031-10-01");
+    await openQuillfern();
+    show("Employee D");
+    const onTheDay = history();
+    expect(grants().map((r) => [r[0], r[6], r[7]])).toEqual([
+      ["opt-d1", "200,000", "Oct 1, 2031"],
+      ["opt-d2", "300,000", "Nov 15, 2032"],
+    ]);
+    cleanup();
+    setToday("2031-10-02");
+    await openQuillfern();
+    show("Employee D");
+    expect(grants()).toEqual([
+      ["opt-d1", "Oct 1, 2021, event 5", "$0.10", "200,000", "0", "0", "0", "Expired Oct 1, 2031200,000 unexercised"],
+      ["opt-d2", "Nov 15, 2022, event 8", "$0.25Repriced from $0.40, Jun 1, 2023, event 11", "300,000", "0", "0", "300,000", "Nov 15, 2032"],
+    ]);
+    // The history is the record's events only: nothing in it expires.
+    expect(history()).toEqual(onTheDay);
+    const csv = await csvOf("Employee D");
+    expect(csv).toContain("opt-d1,Options,2021-10-01,5,0.1,200000,0,0,200000,0,2031-10-01,");
+    expect(csv).toContain("opt-d2,Options,2022-11-15,8,0.25,300000,0,0,0,300000,2032-11-15,From 0.4 to 0.25 on 2023-06-01 (event 11)");
+    // Employee C's opt-c1, exercised in full before it expired: nothing lapsed, so it reads as it did.
+    show("Employee C");
+    expect(grants()[0]).toEqual(["opt-c1", "Oct 1, 2021, event 5", "$0.10", "100,000", "100,000", "0", "0", "Oct 1, 2031"]);
+    // As the Table as of today leaves it out, saying so.
+    openTab("Table");
+    expect(table().textContent).toContain("expired on Oct 1, 2031, with 200,000 options outstanding");
   });
 });
 

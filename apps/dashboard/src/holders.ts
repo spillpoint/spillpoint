@@ -5,9 +5,12 @@
 //   or warrant they hold, and each SAFE or note, the change and their balance after it. A balance is the holder's
 //   position in that class in the table after the event, every lot of theirs together.
 // - **Their grants and warrants,** each lot by its number (L3): what was granted, exercised (L5) and cancelled (L6),
-//   what's outstanding, its strike, a repricing (L7), and when it expires (L18).
+//   what's outstanding, its strike, a repricing (L7), and when it expires (L18). Once today is past its expiry, what
+//   was still outstanding has expired: outstanding 0, as the Table as of today leaves it out (L18; Jordan's answer 2 to
+//   11l2). The history keeps the record's events only.
 // - **Their SAFEs and notes,** each with its amount and terms as issued, any amendment (L11), and what became of it:
-//   converted in a round into its shares, at its conversion price, set by its cap or its discount (R4, R23); repaid or
+//   converted in a round into its shares, at its conversion price, set by its cap, its discount, or with no discount
+//   the round's own price (R4, R23); repaid or
 //   cancelled (L1); or still outstanding. A round worked out from its terms gives its conversions' prices itself; a
 //   round recorded from its papers gives the shares its papers record, and spillpoint's working gives the price and
 //   which set it, at the round's stated price (L14, L25).
@@ -60,7 +63,10 @@ export interface GrantHistory {
   grantedIn: EventName;
   exercised: Decimal;
   cancelled: Decimal;
+  /** What's outstanding: after the record's last event, or 0 once today is past its expiry (L18). */
   outstanding: Decimal;
+  /** What expired unexercised: what was outstanding once today is past its expiry (L18), else 0. */
+  expired: Decimal;
   /** Its strike now, and each repricing that set it (L7). */
   strike: Decimal | null;
   repricings: { from: Decimal; to: Decimal; in: EventName }[];
@@ -118,6 +124,8 @@ export interface HistorySource {
   title: (index: number) => string;
   /** spillpoint's working of a round recorded from its papers (L25), by its id. */
   workedOut: (round: string) => WorkedOutRound;
+  /** Today, YYYY-MM-DD, where the founder is: a grant past its expiry by then has expired (L18). */
+  today: string;
 }
 
 const sum = (xs: Decimal[]) => xs.reduce((a, b) => a.plus(b), ZERO);
@@ -206,6 +214,11 @@ export function holderHistories(src: HistorySource): HolderHistory[] {
       const lines = [...((opening.grants as Json[] | undefined) ?? []), ...((opening.warrants as Json[] | undefined) ?? [])];
       const unnumbered = lines.filter((g) => g.lot == null && g.holder === holder);
       const row = lines.find((g) => g.lot === lot) ?? unnumbered.find((_, k) => `${String(opening.id)}:${holder}${k === 0 ? "" : `:${k + 1}`}` === lot);
+      const expires = typeof row?.expires === "string" ? row.expires : null;
+      // L18: a grant outstanding past its expiry is out of the table as of a later date, on the date itself still in.
+      // Options usually lapse when they expire unexercised: once today is past it, what was outstanding has expired. A
+      // warrant has no expiry in the record.
+      const lapsed = kind === "option" && expires != null && expires < src.today && last.m.after.gt(0);
       return {
         lot,
         numbered: typeof row?.lot === "string",
@@ -215,10 +228,11 @@ export function holderHistories(src: HistorySource): HolderHistory[] {
         grantedIn: name(first.i),
         exercised: out("exercise"),
         cancelled: out("cancel"),
-        outstanding: last.m.after,
+        outstanding: lapsed ? ZERO : last.m.after,
+        expired: lapsed ? last.m.after : ZERO,
         strike: strikeOf(last.m.security),
         repricings,
-        expires: typeof row?.expires === "string" ? row.expires : null,
+        expires,
       };
     });
 
@@ -266,7 +280,10 @@ function outcomeOf(src: HistorySource, kind: "safe" | "note", id: string, holder
   const index = conversions.findIndex((c) => c[kind] === id);
   const c = conversions[index];
   const opened = t.movements.find((m) => m.kind === "lot" && m.holder === holder && (c?.lot == null || m.lot === c.lot) && m.shares.isPositive() && securities(t).has(m.security));
-  const series = String(c?.series ?? (opened?.kind === "lot" ? opened.security : ""));
+  // L13: a conversion goes into the round's series or a series of its own; the first conversion into a series of its
+  // own gives the series itself, any later one names it by its id.
+  const into = c?.series;
+  const series = into != null && typeof into === "object" ? String((into as Json).id) : String(into ?? (opened?.kind === "lot" ? opened.security : ""));
   const shares = c?.shares != null ? new D(String(c.shares)) : opened ? moved(opened) : ZERO;
   let price: Extract<Outcome, { kind: "converted" }>["price"];
   try {
@@ -299,14 +316,14 @@ export function possessive(name: string): string {
 }
 
 /**
- * How a conversion's price was set, in words (R4, R23): by its cap or its discount, the lower of the two where it has
- * both, or the one it has; with neither, the round's own price.
+ * How a conversion's price was set, in words (R4, R23). It converts at the lower of its cap price and its discount
+ * price, the round's price less its discount. With no discount, the discount price is the round's own price: a SAFE or
+ * note with a cap and no discount whose cap price is higher converts at the round's price, and the round's price set it.
  */
 export function setBy(p: Pick<ConversionPrice, "method" | "capped" | "discounted">): string {
-  if (p.capped && p.discounted) return `Its ${p.method}, the lower of its cap and discount prices`;
-  if (p.capped) return "Its cap, with no discount";
-  if (p.discounted) return "Its discount, with no cap";
-  return "The round's price, with no cap or discount";
+  if (p.method === "cap") return p.discounted ? "Its cap, the lower of its cap and discount prices" : "Its cap, with no discount";
+  if (p.discounted) return p.capped ? "Its discount, the lower of its cap and discount prices" : "Its discount, with no cap";
+  return p.capped ? "The round's price, its cap price being higher" : "The round's price, with no cap or discount";
 }
 
 /**
@@ -321,10 +338,10 @@ export function historyCsv(h: HolderHistory, heading: string): string {
     for (const l of e.lines) out.push(line([String(e.event.number), when(e.event), e.event.title, l.name, l.unit === "shares" ? "shares" : "$", plain(l.change), plain(l.after)]));
   }
   if (h.grants.length > 0) {
-    out.push("", line(["Grant or warrant", "Of", "Granted on", "Event", "Strike ($)", "Granted", "Exercised", "Cancelled", "Outstanding", "Expires", "Repriced"]));
+    out.push("", line(["Grant or warrant", "Of", "Granted on", "Event", "Strike ($)", "Granted", "Exercised", "Cancelled", "Expired", "Outstanding", "Expires", "Repriced"]));
     for (const g of h.grants) {
       const repriced = g.repricings.map((r) => `From ${plain(r.from)} to ${plain(r.to)} on ${when(r.in) || "no date"} (event ${r.in.number})`).join("; ");
-      out.push(line([g.lot, g.of, when(g.grantedIn), String(g.grantedIn.number), g.strike ? plain(g.strike) : "", plain(g.granted), plain(g.exercised), plain(g.cancelled), plain(g.outstanding), g.expires ?? "", repriced]));
+      out.push(line([g.lot, g.of, when(g.grantedIn), String(g.grantedIn.number), g.strike ? plain(g.strike) : "", plain(g.granted), plain(g.exercised), plain(g.cancelled), plain(g.expired), plain(g.outstanding), g.expires ?? "", repriced]));
     }
   }
   if (h.convertibles.length > 0) {

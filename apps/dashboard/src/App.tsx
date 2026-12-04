@@ -1192,7 +1192,8 @@ function Workspace(props: WorkspaceProps) {
       // L25: a round recorded from its papers, worked out once however many conversions in it are shown.
       const worked = new Map<string, WorkedOutRound>();
       const workedOut = (round: string) => worked.get(round) ?? worked.set(round, workOutRecordedRound(input, round, "inputs")).get(round)!;
-      return holderHistories({ record: asOfRounds, tables, title: (i) => titles[i]!, workedOut });
+      // L18: a grant past its expiry by today, where the founder is, has expired.
+      return holderHistories({ record: asOfRounds, tables, title: (i) => titles[i]!, workedOut, today: today() });
     } catch (e) {
       if (!(e instanceof InputError || e instanceof LedgerRefusal)) throw e;
       return { message: `The ledger can't read the record yet, so there's no history to show: ${withoutCodes(e.message.replace(/^[^:]*: /, ""))}. The Ledger says where.` };

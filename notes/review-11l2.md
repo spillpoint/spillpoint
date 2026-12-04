@@ -8,6 +8,7 @@ Branch `11l2-holders`, from main at `ab23150` (#170 merged).
   - Nothing else in the engine changes, and nothing under `cases/` or `reference/`. The cases lock is on.
 - **No change to `.github/workflows/` or `.claude/`.**
 - **Marked agreed (your 11l1 review):** P15, with your three answers written into it, and L16's authorized shares as of a date.
+- **A second commit, after your review** ("After your review", below): the two bugs you found, and your answers to the three questions, the second one built.
 
 ## What changed
 
@@ -24,6 +25,7 @@ Branch `11l2-holders`, from main at `ab23150` (#170 merged).
   - granted (date and event), its strike now and any repricing that set it, granted, exercised, cancelled, outstanding, and its expiry
   - Employee D's second grant: "$0.25", repriced from $0.40 on Jun 1, 2023, event 11
   - Employee E's: 150,000 granted, 100,000 cancelled, 50,000 exercised, none outstanding
+  - Once today is past a grant's expiry, what was outstanding has expired: "Expired Oct 1, 2031", with how many lapsed unexercised, and outstanding 0 (your answer 2, below).
   - A grant with no number in the record, as Millrace's have none, says "No number given".
 - **Their SAFEs and notes,** each with its amount, the event that issued it, its terms, any amendment, and what became of it:
   - converted (into what, at what price, and which set it), repaid, cancelled, or outstanding
@@ -121,14 +123,17 @@ On spillpoint.io once merged, or `pnpm --filter @spillpoint/dashboard dev`:
    - Pick Angel S: the SAFE and the Seed.
 6. **On the Table,** "By class": reserved and available are whole.
 7. **On Quillfern's Ledger,** add an event at the end dated before Mar 1, 2025. Its card says "the date of event 18, Transferred, above it".
+8. **After your review:**
+   - **Open ledger-04's inputs as a version 8 file** and pick Priya Shah on Holders. Her SAFE converted "into 779,362 shares of Seed Preferred (from SAFEs)". Download her CSV: "Into" says the same.
+   - **On any Ledger,** give a grant still outstanding an expiry before today on its card, then pick its holder on Holders. Its row says "Expired" with that date and how many lapsed unexercised, outstanding 0. The Table as of today leaves it out, saying so.
 
 ## Assumptions added
 
 - **P16:** Holders.
   - who's listed, the history from the ledger's movements
   - grants by lot, with "No number given" where the record has none
-  - a grant past its expiry still outstanding here, with its expiry beside it
-  - SAFEs and notes, with what became of each and which set the price
+  - a grant past its expiry by today expired, outstanding 0, with what lapsed (your answer 2); one with nothing outstanding by then as before
+  - SAFEs and notes, with what became of each and which set the price, the round's price where a cap with no discount was higher
   - the payout, Modeling's
   - the CSV, for the holder shown
   - items 3 and 4
@@ -138,11 +143,64 @@ On spillpoint.io once merged, or `pnpm --filter @spillpoint/dashboard dev`:
 - **C13:** a view's tab may be `holders`.
 - **P15 and L16:** marked agreed.
 
+## After your review
+
+A second commit on the same branch: the two bugs you found, and your answers.
+
+**1. The series a SAFE converts into, named** (`holders.ts`, `outcomeOf`).
+- **The bug:** a round recorded from its papers gives a conversion's series itself where it's a series of its own, the first time, and names it by its id after (L13). The page read only the id, so the first read "[object Object]".
+- **Now:** both are named, on the page and in the CSV's "Into":
+  - Priya Shah's on ledger-04: "into 779,362 shares of Seed Preferred (from SAFEs) at $0.384930 a share, set by its cap, with no discount."
+  - Investor S's on ledger-05's safe-at-the-round-price: "into 240,000 shares of Series A Preferred (from SAFEs) at $2.00 a share".
+  - Marcus Lee's, whose conversion names the series by id, reads as before.
+
+**2. The round's price, where it set the price** (`setBy`).
+- **The bug:** the words followed only which terms the SAFE has. A SAFE with a cap and no discount always read "set by its cap", even where the engine's `method` said "discount", the round's own price with no discount (R4).
+- **Now:** a SAFE or note with a cap and no discount that converts at the round's price reads "set by the round's price, its cap price being higher". That holds on a round worked out from its terms and on one recorded from its papers, and in the CSV's "Price set by".
+  - "Higher" holds because the engine takes the cap price on a tie (R4, R23, R24), so "discount" with a cap means the cap price was above.
+  - Your example: a $250,000 SAFE with an $8,000,000 post-money cap and no discount, its cap price about $0.775, into a Seed at $0.52, gives 480,769 shares "at $0.52 a share, set by the round's price, its cap price being higher".
+  - A $100,000 note with an $8,000,000 pre-money cap and no discount, its cap price $0.80, reads the same in the same Seed: 192,307 shares of Seed Preferred (from notes).
+
+**Your answers to the three questions:**
+1. **The CSV is the holder shown,** as built.
+2. **A grant past its expiry by today has expired** (built; P16, L18).
+   - **The row:** "Expired" with the date, a hint giving how many lapsed unexercised, and outstanding 0, as the Table as of today leaves it out.
+   - **On the expiry date itself** it's as before: L18 keeps it in on the date.
+   - **The CSV** has an Expired column, between Cancelled and Outstanding, so granted is exercised, cancelled, expired and outstanding added up.
+   - **The history** lists the record's events only, as before.
+   - **"Today"** is the computer's date, the same as the Table's first date.
+3. **A recorded conversion's price is spillpoint's working** at the round's price, said so beside it, as built. Your answer's "Worth checking" point is written into P16.
+
+**Checked in the browser** (the dev server, Millrace): Lena Fischer's $0.05 grant, given an expiry of Jun 1, 2025 on its card, reads "Expired Jun 1, 2025" with "40,000 unexercised" under it and outstanding 0, and the Table as of today leaves her 40,000 options out, saying so. No console errors.
+- **Fixed after looking:** the "unexercised" hint, and the "Repriced from" hint from the first commit, ran on after the date or strike in the same line. Each is now on its own line under it (`styles.css`).
+
+**Tests for this commit** (`holders.test.tsx`, 5 new, 2 changed):
+- **Priya Shah's and Marcus Lee's lines and CSVs** on ledger-04, both naming Seed Preferred (from SAFEs).
+- **Investor S's line and CSV** on ledger-05's safe-at-the-round-price, naming Series A Preferred (from SAFEs).
+- **A capped SAFE and a capped note with no discount** at the round's price, on a round worked out from its terms: the line and the CSV.
+- **The same SAFE in a round recorded from its papers.**
+- **A grant past its expiry,** with today fixed:
+  - on Oct 1, 2031, Employee D's opt-d1 as before
+  - on Oct 2, it's expired, with 200,000 unexercised and outstanding 0, its CSV line `200000,0` in Expired and Outstanding
+  - opt-d2 still outstanding
+  - the history unchanged
+  - Employee C's opt-c1, exercised in full, as before
+  - the Table's `grant_past_expiry` line
+- **`setBy`** with a cap, no discount and the round's price.
+- **Today fixed for the whole file,** Dec 3, 2026, so Quillfern's tests don't change once 2031 passes. Only `Date` is faked, not the timers.
+- **Changed:** Employee D's CSV gets its Expired column.
+
+**CI's commands all pass locally after this commit:**
+- `pnpm typecheck` and `pnpm build`
+- `pnpm test`: the engine's 4,328, the fund's 2,115 (13 skipped), the page's 996 (991 before it) and the fund page's 838
+- `pnpm test:reference`: the reference's 139 and the fund reference's 125
+
 ## Open questions
 
-1. **The CSV is the holder shown,** one file each. A file of every holder's history at once would be one long file with a section each. Say if you'd rather have that, or both.
-2. **A grant past its expiry** stays outstanding in the history, with its expiry beside it. The record never expires a grant itself: only the Table as of a later date leaves it out (L18). The other way is to say "expired" beside it once today is past its expiry date.
-3. **A recorded round's conversion price** is spillpoint's working at the round's price, not the papers'. Where the papers' shares differ from the working, the Ledger's `recorded_differs` says so. The other way is to show the price as the amount over the recorded shares, $0.959999 for Angel S, which the papers rarely state.
+1. **A grant with nothing outstanding at its expiry** (exercised or cancelled in full, as Employee C's opt-c1) reads as before, its expiry date only, not "Expired": nothing lapsed. Your answer said "once today is past a grant's expiry, its row says it expired". I read it as the options that lapse, as the Table's: say if every grant past its date should say "Expired" too.
+2. **The engine's own `recorded_differs` words have the second bug's wording.** For a SAFE with a cap and no discount, recorded with a different count, the engine says "At $0.52 it converts at its discount price, $0.52, the lower of its cap price and its discount price". That's true by R4's definition, its discount price being the round's, but reads oddly for a SAFE with no discount.
+   - Those words are the engine's (`convertsAt` in `ledger-check.ts`), and the locked cases word their warnings the same way, so I left them.
+   - Changing them would be an engine change to warning text. Say if you want it in a later step.
 
 ## What's next
 
