@@ -373,6 +373,18 @@ As of 2023-12-31, after grant:
 - **The exercise** takes 200,000 from Ben's grant, `OPT-1`, into a new lot of common, `CS-2`. The pool doesn't move: the shares stay counted against the plan, delivered.
 - **As of the end of 2023,** the table runs to the grant, the last event on or before that date.
 
+## Writing a ledger as an Open Cap Format package *(1.1.0)*
+
+`writeOcf(ledger, date)` writes the ledger as of a date as an [Open Cap Format](https://open-cap-table-coalition.github.io/Open-Cap-Format-OCF/) 1.2.0 package, the files another cap table tool reads: the manifest, with the company's name, incorporation date and state; each holder; each class of stock with its authorized shares; the plan; every lot as an issuance; and every event up to the date as its transactions, from the first issuance on.
+
+- **What it gives:** each file's JSON (`content`) and its `text`, which the manifest's checksum is of, ready to zip. `readOcf` reads the files back to the ledger's table as of the date, with its issue order.
+- **What OCF has no field for** is listed in `notes`, as an import lists it: anti-dilution, cumulative dividends, series that must convert together, a series participating without a cap, a note's maturity, a SAFE's amendment (its terms are written as amended). So is each choice the export makes, under [`OcfExportNoteCode`](#ocfexportnotecode).
+- **What OCF asks for and the ledger doesn't record** is never guessed. Votes per share, a price paid that wasn't entered, a holder's kind, how a conversion rounds and the like are left out and listed in `toFill`, each by its file, its object's id and its field. Give them as `writeOcf(ledger, date, { fill })`, each with its `value`, and they're written in, with the checksums to match. Until each is filled in the package isn't complete OCF.
+- **Numbers** are written to OCF's 10 decimal places at most: a price with more is rounded half up, and noted.
+- **As OCF 1.2.0 has it:** a SAFE's and a note's exit multiple is a ratio, and a grant repriced by the date is written at its new exercise price, its earlier one and the repricing's date in its comments, since 1.2.0 has no repricing transaction. `readOcf` reads an exit multiple written either way, and a repricing transaction from a later OCF.
+
+The rules are in [`docs/ASSUMPTIONS.md`](https://github.com/spillpoint/spillpoint/blob/main/docs/ASSUMPTIONS.md), O16 to O21.
+
 ## Reading an Open Cap Format export *(0.4.0)*
 
 Open Cap Format (OCF) is developed by the Open Cap Table Coalition: https://open-cap-table-coalition.github.io/Open-Cap-Format-OCF/. spillpoint reads files in that format.
@@ -757,6 +769,7 @@ All money and share math uses [decimal.js](https://github.com/MikeMcl/decimal.js
 | `buildLedger(ledger)` *(1.1.0)* | Build a company's ledger: after each event its `capTable`, its `details`, its `movements` (each a lot's, a SAFE's or a note's change, with what's left after), its `poolChange`, its `warnings` and its `issueOrder`. See [A company's ledger](#a-companys-ledger-110). |
 | `workOutRecordedRound(ledger, event)` *(1.1.0)* | A recorded round, or a later closing's round, worked out at its stated price from what it records but its counts, as its check works it out: its `purchases`, `conversions` (each with its `method` since 1.1.0's 11l2, whether its cap or its discount set its price), `pool`, `conversionPrices` and `preMoney`, or, where it can't be yet, `notWorkedOut` saying why, with the purchases given still worked out. Every event before the round is built first. |
 | `ledgerAsOf(ledger, date)` *(1.1.0)* | The ledger's cap table as of a date: its `event`, the last one dated on or before it, or null; its `capTable`, grants past their expiry out; the `warnings` that depend on the date; its `issueOrder`; and `authorized`, each class of stock's authorized shares recorded by then, `{security, shares}`, in the table's order, a class with none recorded left out. |
+| `writeOcf(ledger, date, { fill }?)` *(1.1.0)* | The ledger as of a date as an Open Cap Format package: its `files`, the manifest first, each with its `content` and `text`; its `notes`, what OCF has no field for and how it wrote what it did; and `toFill`, what OCF asks for that the ledger doesn't record, `{file, id, field}`, filled in by `fill`. See [Writing a ledger as an Open Cap Format package](#writing-a-ledger-as-an-open-cap-format-package-110). |
 | `prepare(capTable, exitDate)` | Prepare a cap table for exit values, to pass to `solve`, `payout`, `findBreakpoints` and `paySchedule`. The engine works out the fixed quantities once, and keeps them inside: what you get back shows `capTable` and `exitDate` *(0.7.0: before, 13 working quantities besides)*. Each series' preference, accrued dividends, cap and as-converted shares are on a payout's `series`. `exitDate` is needed only for dividends and notes. It works on its own frozen copy of the cap table *(1.0)*: changing your table afterwards changes nothing it gives, and assigning to anything in what it returns throws a `TypeError`. To change a table, edit yours and prepare it again. A table you write yourself, `{ capTable, exitDate }`, works too, worked out afresh on each call. |
 | `solve(table, exitValue)` | Decide who converts and who exercises, and pay out. Returns `{ exitValue, answers }`, where `answers` holds the one stable answer: its `decisions` and its `payout`, with its lines, holder totals and class totals. Where a second stable answer pays holders differently, it stops with a `NoAnswerError` instead. *(0.7.0: no `complete` field, and no third argument.)* |
 | `payout(table, exitValue, decisions)` | Pay out with decisions you choose. A payout has its `lines`, `holderTotals` and `classTotals`, each series as it stands (`series`), each SAFE and note, the tiers, and what's held at a cap. *(0.7.0: no `bySecurity`, which `classTotals` gives to the cent, and none of the breakpoint finder's workings: `structure`, `capRoom`, and a SAFE's or note's `room`.)* |
@@ -834,7 +847,7 @@ An Open Cap Format package `readOcf` won't read, its `format` `"ocf"`, with each
 - `pool_overdrawn` *(malformed)*: a plan whose grants and deliveries come to more than it reserves.
 - `quantities_dont_reconcile` *(malformed)*: a transaction whose quantities don't add up for the security it acts on.
 - `return_to_pool_conflict` *(unsupported)*: a return to a pool whose plan's own rule already decides what returns.
-- `safe_exit_multiple` *(unsupported)*: a SAFE with an exit multiple other than 1.
+- `safe_exit_multiple` *(unsupported)*: a SAFE with an exit multiple other than 1, written as a number or, as OCF 1.2.0 types it, a ratio.
 - `several_conversion_rights` *(unsupported)*: a class with more than one conversion right.
 - `several_manifests` *(malformed)*: a package with more than one manifest.
 - `split_of_preferred` *(unsupported)*: a split of a preferred class, since OCF doesn't record how its terms adjust.
@@ -961,6 +974,32 @@ What a ledger's warning, `warnings[i].code`, is about *(1.1.0)*. Each warning al
 - `check_not_worked_out`: a recorded round can't be worked out at its stated price, so it isn't checked; its table is what's recorded.
 - `grant_past_expiry`: as of a date, a grant is past its expiry, so it's out of the cap table.
 - `note_past_maturity`: as of a date, a note is past its maturity, still outstanding.
+
+### `OcfExportNoteCode`
+
+What a line of an OCF export's `notes`, `notes[i].code`, says *(1.1.0)*. Each also has its `subject`, an id, and sometimes a `field`. What OCF has no field for:
+- `no_anti_dilution_field`: a series' anti-dilution. Its conversion price after each adjustment is written.
+- `no_dividend_field`: a series' cumulative dividends.
+- `no_conversion_group_field`: a series that must convert with others.
+- `no_participation_field`: a series participating without a cap, which OCF writes the same as one that doesn't participate. An import asks which.
+- `no_maturity_field`: a note's maturity.
+- `no_amendment_field`: a SAFE's amendment. The SAFE is written with its terms as amended.
+- `no_cash_out_rank_field`: the series a SAFE's Cash-Out Amount ranks with at a sale.
+- `no_note_base_field`: a note's cap dividing by common only.
+- `no_term_sheet_field`: a recorded round's term-sheet pre-money and pool target, which its check reads.
+
+How it wrote what it did:
+- `price_rounded`: a number with more than OCF's 10 decimal places, rounded half up.
+- `undated_event_dated`: an event with no date, written on the date of the last dated event above it.
+- `split_date_quantities`: what an event before a split on the split's date issued or moved, written in the split's shares, since OCF applies a date's splits first.
+- `transferred_convertible_ids`: a SAFE or note that changed hands, written as a security for each holder, the last with its id.
+- `warrant_rest_issued`: what a warrant's exercise left, written as a warrant of its own, since OCF's exercise closes a warrant.
+- `pool_written_as_plan`: a pool with no plan, written as a plan of its own. With `field` `default_cancellation_behavior`: once a grant has expired by the date, the plan is written as retiring cancelled grants, the pool the ledger has, since with no plan expired shares don't go back to it.
+- `repricing_written_as_issued`: a grant repriced by the date, written as issued at its new exercise price, its earlier one and the repricing's date in its comments, since OCF 1.2.0 has no repricing transaction.
+- `repurchase_return_left_out`: plan stock repurchased back to the pool, which OCF's repurchase can't say as spillpoint reads it.
+- `plan_overdrawn`: as of the date, grants are more than the plan reserves. OCF records it; `readOcf` refuses an overdrawn plan.
+- `start_issue_order`: a starting table's order puts a SAFE or note before a series, which can't come back from one date.
+- `start_class_renamed`: a starting table's option or warrant class with a name other than an import gives it.
 
 ## License
 

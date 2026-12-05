@@ -170,7 +170,8 @@ interface Plan {
   returnsToPool: boolean;
 }
 
-interface Ledger {
+/** A ledger as read (L1). Exported for the OCF export (11m), not from the public API. */
+export interface Ledger {
   holders: (Holder & { kind: "person" | "organization" | null })[];
   /** Whether the ledger has a company record (L1), which `no_authorized` needs (L16). */
   hasCompany: boolean;
@@ -192,7 +193,7 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], path: st
   return value as T;
 }
 
-function readLedger(value: unknown, path: string): Ledger {
+export function readLedger(value: unknown, path: string): Ledger {
   const ledger = object(value, path);
   onlyKnownFields(ledger, LEDGER_FIELDS, path);
   const holders = array(ledger.holders, `${path}.holders`).map((v, i) => {
@@ -275,7 +276,7 @@ function listWords(items: string[]): string {
 // ---------- the ledger's own state ----------
 
 /** L3: a stock issuance, a grant or a warrant, which later events name. The cap table holds the sum of a holder's lots in each class. */
-interface Lot {
+export interface Lot {
   id: string;
   holder: string;
   security: string;
@@ -296,7 +297,7 @@ interface Ended {
 }
 
 /** A split's ratio as an exact fraction, so a share left over shows as "2/3" (L10). */
-function ratioFraction(value: unknown, path: string): { num: bigint; den: bigint; text: string } {
+export function ratioFraction(value: unknown, path: string): { num: bigint; den: bigint; text: string } {
   const written = typeof value === "number" ? String(value) : text(value, path);
   const m = /^(\d+)\/(\d+)$/.exec(written);
   let num: bigint;
@@ -318,7 +319,8 @@ function gcd(a: bigint, b: bigint): bigint {
   return a;
 }
 
-class Builder {
+/** Builds a ledger event by event. Exported for the OCF export (11m), which reads its lots and pool as it goes; not from the public API. */
+export class Builder {
   readonly company: Company;
   readonly lots = new Map<string, Lot>();
   /** L4: shares reserved for the pool, less what's drawn on it. Below 0 is a shortfall: grants beyond the pool. The table shows max(0, this). */
@@ -363,6 +365,14 @@ class Builder {
       if (ev.type === "later_closing" && typeof ev.round === "string") this.closings.set(ev.round, [...(this.closings.get(ev.round) ?? []), { index, ev }]);
     });
     this.company = new Company(ledger.holders.map((h) => ({ id: h.id, name: h.name })));
+  }
+
+  /**
+   * For the OCF export (11m): the plan's shares reserved (L4), or with no plan what create_pool and round top-ups set
+   * aside; what's left of them, below 0 when grants run past them; and what set the pool first.
+   */
+  poolState(): { reserved: Decimal; balance: Decimal; setBy: "plan" | "create_pool" | null } {
+    return { reserved: this.reserved, balance: this.balance, setBy: this.poolSetBy?.by ?? null };
   }
 
   // ---------- each event ----------

@@ -21,6 +21,26 @@ interface ConvertibleTerms {
 
 const MECHANISM = { SAFE: "SAFE_CONVERSION", NOTE: "CONVERTIBLE_NOTE_CONVERSION" } as const;
 
+/**
+ * A SAFE's or note's exit multiple (O8, O9): what it's paid at a sale, as a multiple of its amount. OCF 1.2.0 types it
+ * as a Ratio, `{numerator, denominator}`; a package written as a plain number, as the locked OCF cases are, still reads.
+ * A Ratio is its numerator ÷ its denominator, which must come out to a decimal: a note's repayment multiple is one.
+ */
+function exitMultiple(value: unknown, subject: string): Decimal {
+  if (!isObject(value)) return new D(numericText(value, "exit_multiple", subject));
+  const n = new D(numericText(required(value, "numerator", subject), "exit_multiple.numerator", subject));
+  const d = new D(numericText(required(value, "denominator", subject), "exit_multiple.denominator", subject));
+  if (d.isZero()) throw malformed("bad_value", subject, `${subject}'s exit_multiple, ${multipleWords(value)}, divides by zero`);
+  const q = n.div(d);
+  if (!q.times(d).eq(n)) throw malformed("bad_value", subject, `${subject}'s exit_multiple, ${multipleWords(value)}, doesn't come out to a decimal, so it can't be a repayment multiple as spillpoint reads one`);
+  return q;
+}
+
+/** An exit multiple as given: "2", or a Ratio's "3/2". */
+function multipleWords(value: unknown): string {
+  return isObject(value) ? `${String(value.numerator)}/${String(value.denominator)}` : String(value);
+}
+
 export class Convertibles {
   readonly book: Book<ConvertibleTerms>;
   private readonly stakeholders: ReadonlySet<string>;
@@ -103,8 +123,8 @@ export class Convertibles {
   private safe(sec: string, holder: string, purchase: Decimal, m: Json, subject: string): Json {
     // O8: a SAFE's Cash-Out Amount is its purchase amount, so an exit multiple other than 1 isn't modeled.
     if (m.exit_multiple == null) this.notes.add("safe_exit_multiple_read_as_1", sec);
-    else if (!new D(numericText(m.exit_multiple, "exit_multiple", subject)).eq(1)) {
-      throw unsupported("safe_exit_multiple", subject, `${sec} has an exit multiple of ${String(m.exit_multiple)}; spillpoint pays a SAFE its purchase amount at a sale`);
+    else if (!exitMultiple(m.exit_multiple, subject).eq(1)) {
+      throw unsupported("safe_exit_multiple", subject, `${sec} has an exit multiple of ${multipleWords(m.exit_multiple)}; spillpoint pays a SAFE its purchase amount at a sale`);
     }
     const cap = m.conversion_valuation_cap == null ? null : asWritten(money(m, "conversion_valuation_cap", subject).amount);
     // The cap's kind comes from the conversion timing, which OCF makes optional; without it, the page asks (case 04).
@@ -163,7 +183,7 @@ export class Convertibles {
       conversion_base: conversionBase(rules),
       discount: discountOf(m, subject),
       // O9: the repayment multiple is the exit multiple; absent, it's left blank rather than read as 1x (answer 8).
-      repayment_multiple: m.exit_multiple == null ? null : asWritten(new D(numericText(m.exit_multiple, "exit_multiple", subject))),
+      repayment_multiple: m.exit_multiple == null ? null : asWritten(exitMultiple(m.exit_multiple, subject)),
     };
   }
 

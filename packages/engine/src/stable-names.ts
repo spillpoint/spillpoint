@@ -203,3 +203,31 @@ export const LEDGER_WARNING_CODES = [
   "worked_out_round",
 ] as const;
 export type LedgerWarningCode = (typeof LEDGER_WARNING_CODES)[number];
+
+/**
+ * The codes an OCF export notes (O16–O21, 11m): what the record holds that OCF has no field for (O11), and how the
+ * export wrote what it did.
+ */
+export const OCF_EXPORT_NOTE_CODES = [
+  "no_amendment_field",
+  "no_anti_dilution_field",
+  "no_cash_out_rank_field",
+  "no_conversion_group_field",
+  "no_dividend_field",
+  "no_maturity_field",
+  "no_note_base_field",
+  "no_participation_field",
+  "no_term_sheet_field",
+  "plan_overdrawn",
+  "pool_written_as_plan",
+  "price_rounded",
+  "repricing_written_as_issued",
+  "repurchase_return_left_out",
+  "split_date_quantities",
+  "start_class_renamed",
+  "start_issue_order",
+  "transferred_convertible_ids",
+  "undated_event_dated",
+  "warrant_rest_issued",
+] as const;
+export type OcfExportNoteCode = (typeof OCF_EXPORT_NOTE_CODES)[number];
