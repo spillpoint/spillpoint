@@ -29,6 +29,9 @@ function written(ledger: unknown, date: string): OcfExport {
   return out;
 }
 
+/** The notes without their words, to compare by code, subject and field. */
+const bare = (notes: OcfExport["notes"]) => notes.map(({ text: _, ...n }) => n);
+
 /** The package's transactions. */
 const transactionsOf = (out: OcfExport): Json[] => out.files.find((f) => f.name === "Transactions.ocf.json")!.content.items as Json[];
 
@@ -135,7 +138,7 @@ describe("Millrace's prices come back to OCF's 10 places, as OCF case 11's impor
     expect(imported.issue_order).toEqual(ocf11.issue_order);
     const prices = (t: Json) => (t.securities as Json[]).filter((s) => s.kind === "preferred").map((s) => [s.id, s.original_issue_price, s.conversion_price]);
     expect(prices(imported.cap_table)).toEqual(expect.arrayContaining(prices(ocf11.cap_table)));
-    expect(out.notes).toEqual(expect.arrayContaining([{ code: "price_rounded", subject: "series_a", field: "price_per_share" }]));
+    expect(bare(out.notes)).toEqual(expect.arrayContaining([{ code: "price_rounded", subject: "series_a", field: "price_per_share" }]));
   });
 });
 
@@ -151,7 +154,7 @@ describe("every round case, read as a ledger (L1), round-trips at each event's d
 
   it("an imported starting table's order, a SAFE before a series, is noted: on one date OCF counts a series first (O14)", () => {
     const { holders, events } = readCaseFile("edge-27-safes-and-note-convert-on-an-imported-table", "inputs.json") as { holders: Json[]; events: Json[] };
-    expect(writeOcf({ holders, events }, "2025-06-30").notes).toContainEqual({ code: "start_issue_order", subject: "start" });
+    expect(bare(writeOcf({ holders, events }, "2025-06-30").notes)).toContainEqual({ code: "start_issue_order", subject: "start" });
   });
 });
 
@@ -242,7 +245,7 @@ describe("what OCF has no field for, the export lists (O11)", () => {
   it("Millrace's anti-dilution and its participating Series B", () => {
     const { holders, events } = readCaseFile("millrace", "inputs.json") as { holders: Json[]; events: Json[] };
     const out = writeOcf({ holders, events }, "2025-03-31");
-    expect(out.notes).toEqual(
+    expect(bare(out.notes)).toEqual(
       expect.arrayContaining([
         { code: "no_anti_dilution_field", subject: "series_a" },
         { code: "no_participation_field", subject: "series_b" },
@@ -260,7 +263,7 @@ describe("every kind of event the ledger records, round-tripped at each event's 
 
   it("notes how it wrote each, and what OCF has no field for", () => {
     const out = writeOcf(kinds, "2022-12-31");
-    expect(out.notes).toEqual(
+    expect(bare(out.notes)).toEqual(
       expect.arrayContaining([
         { code: "split_date_quantities", subject: "b_stock" },
         { code: "split_date_quantities", subject: "a_to_b" },
@@ -288,6 +291,42 @@ describe("every kind of event the ledger records, round-tripped at each event's 
     expect(safes.map((t) => [t.security_id, t.stakeholder_id])).toEqual([["SAFE-1#2", "s"], ["SAFE-1#3", "t"], ["SAFE-1", "s"]]);
     const mechanism = ((safes[0]!.conversion_triggers as Json[])[0]!.conversion_right as Json).conversion_mechanism;
     expect(mechanism).toEqual({ type: "SAFE_CONVERSION", conversion_mfn: true, conversion_valuation_cap: { amount: "4000000", currency: "USD" }, conversion_timing: "POST_MONEY", exit_multiple: { numerator: "1", denominator: "1" } });
+  });
+});
+
+describe("each note's words, for the page to show before the download (11n)", () => {
+  it("are given for every note of every ledger, at each event's date", () => {
+    for (const [name, ledger] of [...LEDGERS, ["kinds", kinds] as [string, Json], ["lapsed", lapsedPool] as [string, Json]]) {
+      for (const date of eventDates(ledger)) {
+        for (const n of writeOcf(ledger, date).notes) expect(n.text, `${name} as of ${date}: ${n.code}`).toMatch(/^[A-Z].*\.$/);
+      }
+    }
+  });
+
+  it("name holders and classes as the record does, and events by their ids", () => {
+    const words = (ledger: Json, date: string) => Object.fromEntries(writeOcf(ledger, date).notes.map((n) => [`${n.code} ${n.subject ?? ""}${n.field ? ` ${n.field}` : ""}`, n.text]));
+    expect(words(kinds, "2022-12-31")).toMatchObject({
+      "undated_event_dated late_entry": "Event late_entry has no date, so it's written on 2020-03-01, the date of the event above it.",
+      "split_date_quantities b_stock":
+        "What event b_stock issued or moved on 2020-03-01 is written in the shares after that day's split, since OCF applies a date's splits before its other transactions.",
+      "warrant_rest_issued W-1#2": "What Lender L's warrant exercise left, 60,000 shares, is written as a warrant of its own, W-1#2, since OCF's exercise closes a warrant.",
+      "transferred_convertible_ids SAFE-1": "The SAFE SAFE-1 changed hands, so it's written as a security for each holder, joined by the transfers, the last with its id.",
+      "no_amendment_field SAFE-1": "OCF has no transaction for amending Angel S's SAFE: it's written with its terms as amended.",
+      "no_maturity_field NOTE-1": "OCF has no field for Noteholder N's note's maturity.",
+      "pool_written_as_plan pool": "The option pool has no plan, so it's written as a plan of its own, pool, its name to fill in.",
+    });
+    expect(words(quillfern, "2023-06-01")).toMatchObject({
+      "repricing_written_as_issued opt-d2":
+        "Employee D's grant opt-d2 is written at its new exercise price, $0.25, with its earlier one, $0.4, and the repricing's date in its comments, since OCF 1.2.0 has no repricing transaction.",
+    });
+    expect(words(lapsedPool, "2023-01-01")["pool_written_as_plan pool default_cancellation_behavior"]).toBe(
+      "The option pool has no plan, so it's written as a plan of its own, pool, its name to fill in. A grant has expired by 2023-01-01, so it's written as retiring cancelled grants: with no plan, expired options don't go back to the pool.",
+    );
+    const millrace = roundCaseLedger("millrace");
+    expect(words(millrace, "2025-03-31")).toMatchObject({
+      "no_anti_dilution_field series_a": "OCF has no field for Series A Preferred's anti-dilution: its conversion price after each adjustment is written.",
+      "price_rounded series_a price_per_share": expect.stringMatching(/^The price per share of Series A Preferred has more than OCF's 10 decimal places, so it's written rounded half up, as \d+\.\d{10}\.$/),
+    });
   });
 });
 
@@ -326,7 +365,7 @@ describe("a repricing, which OCF 1.2.0 has no transaction for (L7, O18)", () => 
       object_type: "TX_EQUITY_COMPENSATION_ISSUANCE", date: "2022-11-15", exercise_price: { amount: "0.25", currency: "USD" },
       comments: ["Repriced on 2023-06-01: its exercise price was $0.4 a share before then."],
     });
-    expect(out.notes).toContainEqual({ code: "repricing_written_as_issued", subject: "opt-d2" });
+    expect(bare(out.notes)).toContainEqual({ code: "repricing_written_as_issued", subject: "opt-d2" });
   });
 
   it("isn't written before its date: the grant is at its earlier strike, with no comment", () => {
@@ -381,9 +420,9 @@ describe("a pool with no plan after a grant's expiry (L18, L23, O20)", () => {
   it("is written as a plan retiring cancelled grants once a grant has expired, and says so", () => {
     const plan = (date: string) => writeOcf(lapsedPool, date).files.find((f) => f.name === "StockPlans.ocf.json")!.content.items as Json[];
     expect(plan("2022-03-01")[0]).not.toHaveProperty("default_cancellation_behavior");
-    expect(writeOcf(lapsedPool, "2022-03-01").notes).toContainEqual({ code: "pool_written_as_plan", subject: "pool" });
+    expect(bare(writeOcf(lapsedPool, "2022-03-01").notes)).toContainEqual({ code: "pool_written_as_plan", subject: "pool" });
     expect(plan("2022-03-02")[0]).toMatchObject({ default_cancellation_behavior: "RETIRE" });
-    expect(writeOcf(lapsedPool, "2022-03-02").notes).toContainEqual({ code: "pool_written_as_plan", subject: "pool", field: "default_cancellation_behavior" });
+    expect(bare(writeOcf(lapsedPool, "2022-03-02").notes)).toContainEqual({ code: "pool_written_as_plan", subject: "pool", field: "default_cancellation_behavior" });
   });
 
   it("reads back to the pool the ledger has: the expired shares stay out of it", () => {

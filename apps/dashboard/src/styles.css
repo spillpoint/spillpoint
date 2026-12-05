@@ -407,6 +407,23 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .as-of__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 12px; }
 .as-of__actions .add { margin: 0; }
 .as-of__modeling { margin: 0; color: var(--muted); }
+/* 11n: "Export to OCF", below the Table's actions: what it carries, what OCF asks for, grouped, and the download. */
+.ocf-export { margin: 0 0 16px; padding: 12px 16px 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.ocf-export h3 { margin: 0; font-size: 1rem; }
+.ocf-export h4 { margin: 16px 0 4px; font-size: 0.9375rem; }
+.ocf-export p { max-width: 70ch; }
+.ocf-export__notes { margin: 8px 0 0; padding-left: 20px; max-width: 70ch; }
+.ocf-export__notes summary { cursor: pointer; }
+.ocf-export__notes details ul { margin: 4px 0 0; padding-left: 20px; }
+.ocf-export__group { border: 0; border-top: 1px solid var(--line); border-bottom: 0; margin: 12px 0 0; padding: 8px 0 4px; min-width: 0; }
+.ocf-export__group legend { font-weight: 600; padding: 0 6px 0 0; }
+.ocf-export__group .field { margin-top: 8px; max-width: 100%; }
+.ocf-export__group .field input, .ocf-export__group .field select { max-width: 100%; }
+.ocf-export__group .field__label { overflow-wrap: anywhere; }
+.ocf-export__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 16px 0 12px; }
+.ocf-export__actions .add { margin: 0; }
+.ocf-export__actions p { margin: 0; flex-basis: 100%; }
+.ocf-export__left { color: var(--muted); }
 .as-of__convertibles, .as-of__classes { margin-top: 16px; }
 .as-of__convertibles h3, .as-of__classes h3, .as-of__convertibles h5, .as-of__classes h5 { margin: 0 0 8px; font-size: 1rem; }
 .as-of__convertibles ul, .as-of__warnings { margin: 0; padding-left: 20px; }

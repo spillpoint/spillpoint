@@ -295,6 +295,14 @@ export function holderNamer(d: RoundsDraft): (id: string) => string {
   return (id) => byId.get(id) || id;
 }
 
+/** Each holder's key by the id the record is built with, as `holderNamer` finds their names: for the OCF export's answers (11n). */
+export function holderKeyById(d: RoundsDraft): Map<string, string> {
+  const start = d.start ? buildExit(d.start) : null;
+  const startIds = start?.holderIds ?? new Map<string, string>();
+  const ownIds = assignIds(d.holders.filter((h) => !h.fromStart), "holder", new Set(startIds.values()));
+  return new Map(d.holders.map((h) => [startIds.get(h.key) ?? ownIds.get(h.key) ?? h.fileId ?? h.key, h.key]));
+}
+
 export function buildRounds(d: RoundsDraft): Rounds {
   const start = d.start ? buildExit(d.start) : null;
   const startIds = start?.holderIds ?? new Map<string, string>();

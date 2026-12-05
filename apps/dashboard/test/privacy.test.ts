@@ -6,7 +6,8 @@
 // make one, nor any browser storage. The outside addresses it names are its
 // links out, which the visitor opens or not: the release-email form and the
 // repository (10h), and a new issue from the template for an export that won't
-// open, shown where an import is refused (10l). The page requests nothing from any of them.
+// open, shown where an import is refused (10l). The page requests nothing from any of them. The export to OCF (11n) is
+// among the scripts checked: its .zip is made in memory and downloaded as a file.
 
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -71,6 +72,11 @@ describe("the built page", () => {
     }
     const policy = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)![1]!.replaceAll("&#39;", "'");
     expect(policy).toContain("img-src 'self'");
+  });
+
+  it("covers the export to OCF (11n): its code is in the scripts these checks read, its .zip made in memory", () => {
+    const all = scripts.map(({ text }) => text).join("\n");
+    for (const words of ["Export to OCF", "Download the OCF package", "application/zip"]) expect(all, words).toContain(words);
   });
 
   it("contains no way to send anything, and keeps nothing in browser storage", () => {

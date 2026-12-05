@@ -378,7 +378,7 @@ As of 2023-12-31, after grant:
 `writeOcf(ledger, date)` writes the ledger as of a date as an [Open Cap Format](https://open-cap-table-coalition.github.io/Open-Cap-Format-OCF/) 1.2.0 package, the files another cap table tool reads: the manifest, with the company's name, incorporation date and state; each holder; each class of stock with its authorized shares; the plan; every lot as an issuance; and every event up to the date as its transactions, from the first issuance on.
 
 - **What it gives:** each file's JSON (`content`) and its `text`, which the manifest's checksum is of, ready to zip. `readOcf` reads the files back to the ledger's table as of the date, with its issue order.
-- **What OCF has no field for** is listed in `notes`, as an import lists it: anti-dilution, cumulative dividends, series that must convert together, a series participating without a cap, a note's maturity, a SAFE's amendment (its terms are written as amended). So is each choice the export makes, under [`OcfExportNoteCode`](#ocfexportnotecode).
+- **What OCF has no field for** is listed in `notes`, as an import lists it: anti-dilution, cumulative dividends, series that must convert together, a series participating without a cap, a note's maturity, a SAFE's amendment (its terms are written as amended). So is each choice the export makes, under [`OcfExportNoteCode`](#ocfexportnotecode). Each note also says it in words, its `text`, naming holders and classes by name and events by their ids.
 - **What OCF asks for and the ledger doesn't record** is never guessed. Votes per share, a price paid that wasn't entered, a holder's kind, how a conversion rounds and the like are left out and listed in `toFill`, each by its file, its object's id and its field. Give them as `writeOcf(ledger, date, { fill })`, each with its `value`, and they're written in, with the checksums to match. Until each is filled in the package isn't complete OCF.
 - **Numbers** are written to OCF's 10 decimal places at most: a price with more is rounded half up, and noted.
 - **As OCF 1.2.0 has it:** a SAFE's and a note's exit multiple is a ratio, and a grant repriced by the date is written at its new exercise price, its earlier one and the repricing's date in its comments, since 1.2.0 has no repricing transaction. `readOcf` reads an exit multiple written either way, and a repricing transaction from a later OCF.
@@ -977,7 +977,7 @@ What a ledger's warning, `warnings[i].code`, is about *(1.1.0)*. Each warning al
 
 ### `OcfExportNoteCode`
 
-What a line of an OCF export's `notes`, `notes[i].code`, says *(1.1.0)*. Each also has its `subject`, an id, and sometimes a `field`. What OCF has no field for:
+What a line of an OCF export's `notes`, `notes[i].code`, says *(1.1.0)*. Each also has its `subject`, an id, sometimes a `field`, and its `text`, the note in words. What OCF has no field for:
 - `no_anti_dilution_field`: a series' anti-dilution. Its conversion price after each adjustment is written.
 - `no_dividend_field`: a series' cumulative dividends.
 - `no_conversion_group_field`: a series that must convert with others.

@@ -27,6 +27,31 @@ const errorFor = (problem: RoundsProblem | null, id: string) => problemAt(proble
 const names = (problem: RoundsProblem | null, card: "company" | "plan") =>
   (problem?.fields.some((f) => f.startsWith(`${card}-`)) ?? false) || (problem?.blanks?.some((b) => b.fields.some((f) => f.startsWith(`${card}-`))) ?? false);
 
+/**
+ * The record with one company field changed (L1): blank is left out, in the certificate's order, and a record with
+ * nothing in it is no record. The Company card's, and the OCF export's for an answer whose home it is (11n).
+ */
+export function companyWith(draft: RoundsDraft, field: (typeof COMPANY_FIELDS)[number], value: unknown): RoundsDraft {
+  const next: Json = { ...(draft.company ?? {}), [field]: value };
+  if (value === "" || value == null || (Array.isArray(value) && value.length === 0)) delete next[field];
+  // In the certificate's order, so a saved file reads the same however it was typed.
+  const ordered = Object.fromEntries([...COMPANY_FIELDS.filter((k) => k in next).map((k) => [k, next[k]]), ...Object.entries(next).filter(([k]) => !(COMPANY_FIELDS as readonly string[]).includes(k))]);
+  const { company: _was, ...rest } = draft;
+  return Object.keys(ordered).length === 0 ? rest : { ...rest, company: ordered };
+}
+
+/** The record with one holder's kind given, or left out (L20): the Holders card's, and the OCF export's (11n). */
+export function holderKindWith(draft: RoundsDraft, holderKey: string, kind: string): RoundsDraft {
+  return {
+    ...draft,
+    holders: draft.holders.map((h) => {
+      if (h.key !== holderKey) return h;
+      const { kind: _was, ...rest } = h;
+      return kind ? { ...rest, kind } : rest;
+    }),
+  };
+}
+
 /** A class the company can authorize shares of: its common stock and each series, as last built. */
 export interface ClassOption {
   id: string;
@@ -112,14 +137,7 @@ export function CompanyFields({ draft, onDraft, problem, classes }: { draft: Rou
   const nameOf = (id: string) => classes.find((c) => c.id === id)?.name ?? id;
   const text = (v: unknown) => (v == null ? "" : String(v));
   /** The record with one field changed: blank is left out, and a record with nothing in it is no record. */
-  const set = (field: (typeof COMPANY_FIELDS)[number], value: unknown) => {
-    const next: Json = { ...(company ?? {}), [field]: value };
-    if (value === "" || value == null || (Array.isArray(value) && value.length === 0)) delete next[field];
-    // In the certificate's order, so a saved file reads the same however it was typed.
-    const ordered = Object.fromEntries([...COMPANY_FIELDS.filter((k) => k in next).map((k) => [k, next[k]]), ...Object.entries(next).filter(([k]) => !(COMPANY_FIELDS as readonly string[]).includes(k))]);
-    const { company: _was, ...rest } = draft;
-    onDraft(Object.keys(ordered).length === 0 ? rest : { ...rest, company: ordered });
-  };
+  const set = (field: (typeof COMPANY_FIELDS)[number], value: unknown) => onDraft(companyWith(draft, field, value));
   const row = (i: number, change: Json) => set("authorized", authorized.map((a, j) => (j === i ? { ...a, ...change } : a)));
   const unlisted = classes.filter((c) => !authorized.some((a) => a.class === c.id));
   // 11k1: the certificate's mark, kept apart from the events' papers.
@@ -299,15 +317,7 @@ export const KINDS = [
 export function HolderKind({ draft, onDraft, holderKey, name }: { draft: RoundsDraft; onDraft: (d: RoundsDraft) => void; holderKey: string; name: string }) {
   const holder = draft.holders.find((h) => h.key === holderKey);
   const value = typeof holder?.kind === "string" ? holder.kind : "";
-  const choose = (v: string) =>
-    onDraft({
-      ...draft,
-      holders: draft.holders.map((h) => {
-        if (h.key !== holderKey) return h;
-        const { kind: _was, ...rest } = h;
-        return v ? { ...rest, kind: v } : rest;
-      }),
-    });
+  const choose = (v: string) => onDraft(holderKindWith(draft, holderKey, v));
   return (
     <select className="edit-row__kind" aria-label={`${name || "This holder"}: a person or an organization`} value={value} onChange={(e) => choose(e.target.value)}>
       {KINDS.map((k) => (
