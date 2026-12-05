@@ -18,6 +18,13 @@ export const EXPORT_LINE = "Opens Carta's OCX report (an Excel file) or an OCF e
 export const PAPERS_LINE = "Goes through your company's papers a step at a time, from the certificate of incorporation on. Nothing you enter leaves this browser.";
 
 /**
+ * 11l3 review, item 2: the two lines on a phone, under 640px, a line each so the headline reaches the first screen,
+ * still saying which file to bring and that nothing leaves the browser.
+ */
+export const EXPORT_LINE_SHORT = "Carta's OCX report or an OCF export, never uploaded.";
+export const PAPERS_LINE_SHORT = "A step at a time. Nothing leaves this browser.";
+
+/**
  * Beside "Copy a summary to share" when an import is refused: that the summary is safe to post (O15's rule: counts and
  * codes, never a name, an amount or a date), and where to post it. `link` is the link to a new issue on GitHub.
  */

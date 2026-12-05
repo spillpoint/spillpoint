@@ -194,6 +194,57 @@ On spillpoint.io once merged, or `pnpm --filter @spillpoint/dashboard dev`, on M
 4. **Every class select starts unchosen, item 1,** even with one choice: a split's class on a company with only Common Stock, a warrant's "It buys". Say if one with a single choice should start on it.
 5. **A blank the page can't stand in for ends the list there.** A founder's stock added before any holder lists "holder 1" alone: with no holder yet, nothing can stand in, so the engine isn't asked past it. Once there's a holder, the list is whole.
 
+## After your review
+
+A second commit on the same branch: the two things from your review, and your answers.
+
+**1. Notes from before a held change** (`App.tsx` `heldEvents`, `WorthChecking.tsx`; P17).
+- **The bug:** while the record's last change is held, its notes come from the last build, before the change. Event 7 dated 2022-01-01 kept "This event has no date…" on its card, beside a date field with a date in it.
+- **Now, while a change is held:**
+  - The events it changed keep their own notes off their cards. They're the events whose entry differs from the last build's, so a change that makes another event's problem still hides only the changed event's notes.
+  - "Worth checking" says at its top: "These are from the record as it was before your last change, which has a problem to fix first. They're checked again once it's fixed." Where the change is only blanks: "…which isn't finished. They're checked again once it is."
+  - Its list is still the last build's, under that line.
+- **Once the change builds,** the notes are the new build's, as before. Event 7 dated Jul 15, 2022 has no note. Cleared again, its no-date note is back.
+
+**2. The phone headline** (`App.tsx` `useNarrow`, `firstVisit.ts`, `styles.css`; P17).
+- **Under 640px, on Payouts:** the notice ("The charter and the signed documents govern…") comes right after the payouts card, in full.
+  - It's one notice on the page, moved, never two copies.
+  - On every other tab it stays at the top.
+  - The page reads a phone's width with `matchMedia`, the stylesheet's own 640px.
+- **The start buttons' lines,** under 640px, are a line each, still saying which file to bring and that nothing leaves the browser:
+  - "Carta's OCX report or an OCF export, never uploaded."
+  - "A step at a time. Nothing leaves this browser."
+  - The full lines stay on wider screens.
+- **Tighter:** the gap around "or", Millrace's line under its name (0.75rem), and the tabs. Nothing leaves the page.
+- **Measured in the browser pane, Millrace on Payouts:**
+  - **390 × 844:** the headline's top is at 575px (784 before this commit), its bottom at 609. The notice follows the payouts card at 752.
+  - **375 × 667:** the top is at 575px, the headline two lines to 642, inside the window.
+  - **320 wide:** nothing scrolls sideways, on Payouts, the Ledger, the Table, Holders or Rounds.
+
+**Your answers to the five questions,** all as built, written into P17:
+1. **To** shows the full amount, "$300,000,000", with "$300M" under it: a field shows what it holds, exactly.
+2. **Naming the line** applies to any problem with one line of an event.
+3. **"A blank company, built from its rounds"** opens on the Ledger too.
+4. **A class select with one choice** starts on "Choose one" too: one rule.
+5. **"holder 1" alone,** before any holder exists, is fine: the step's "Add a holder" is beside it.
+
+**Tests for this commit** (`test-pass.test.tsx`, 4 new, 1 changed):
+- **Event 7's held change:**
+  - its no-date note off its card while held, and Worth checking's line, with the list still there
+  - built again, no note and no line
+  - undated again, the new build's note
+- **Worth checking's line** for a change that's only blanks.
+- **A phone's width,** `matchMedia` given as a phone's:
+  - one notice, right after the payouts card on Payouts, in full, and before the workspace on the Ledger
+  - the short start lines
+- **The short lines' words.**
+- **Changed:** the phone rules in the stylesheet, with this commit's.
+
+**CI's commands all pass locally after this commit,** git status clean after:
+- `pnpm typecheck` and `pnpm build`
+- `pnpm test`: the engine's 4,328, the fund's 2,115 (13 skipped), the page's 1,021 (1,017 before it) and the fund page's 838
+- `pnpm test:reference`: the reference's 139 and the fund reference's 125
+
 ## What's next
 
 11m, `writeOcf`, after this merges. I'm stopping here.

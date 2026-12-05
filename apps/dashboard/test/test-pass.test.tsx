@@ -14,6 +14,7 @@ import examples from "virtual:examples";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App.tsx";
+import { EXPORT_LINE_SHORT, PAPERS_LINE_SHORT } from "../src/firstVisit.ts";
 import { analysed } from "./analysis.ts";
 import { ledger, openTab, payouts, rounds, shown, table } from "./parts.ts";
 
@@ -220,6 +221,47 @@ describe("errors and banners", () => {
   });
 });
 
+describe("notes from before a held change (11l3 review, item 1)", () => {
+  it("leave the changed event's own off its card, and Worth checking says they're from before; once it builds, they're the new build's", () => {
+    render(<App />);
+    openTab("Ledger");
+    const event7 = () => card(/^7\. Options granted/);
+    const notes = () => [...event7().querySelectorAll(".rounds__warning")].map((w) => w.textContent);
+    const heldLine = () => ledger().querySelector(".worth-checking__held")?.textContent ?? null;
+    const listed = () => [...ledger().querySelectorAll(".worth-checking__list > li")].map((li) => li.querySelector("button")!.textContent);
+    expect(notes()).toEqual([expect.stringMatching(/^Worth checking This event has no date/)]);
+    expect(heldLine()).toBeNull();
+    fireEvent.click(within(ledger()).getAllByRole("button", { name: "Edit Options granted" })[1]!);
+    // Dated before event 6: held, as item 6 has it.
+    type(within(event7()).getByLabelText("Date"), "2022-01-01");
+    expect(within(event7()).getByRole("alert")).toBeTruthy();
+    expect(notes()).toEqual([]);
+    expect(heldLine()).toBe(
+      "These are from the record as it was before your last change, which has a problem to fix first. They're checked again once it's fixed.",
+    );
+    // Its list is still the last build's, said so above it.
+    expect(listed()).toContain("Event 7, Options granted");
+    // Dated after event 6, it builds: no note about a date it no longer lacks, and none held.
+    type(within(event7()).getByLabelText("Date"), "2022-07-15");
+    expect(within(ledger()).queryAllByRole("alert")).toEqual([]);
+    expect(notes()).toEqual([]);
+    expect(heldLine()).toBeNull();
+    expect(listed()).not.toContain("Event 7, Options granted");
+    // Undated again, its note is the new build's.
+    type(within(event7()).getByLabelText("Date"), "");
+    expect(notes()).toEqual([expect.stringMatching(/^Worth checking This event has no date/)]);
+  });
+
+  it("say what's left to finish when the held change is only blanks", () => {
+    render(<App />);
+    openTab("Ledger");
+    addEvent("Options granted");
+    expect(ledger().querySelector(".worth-checking__held")!.textContent).toBe(
+      "These are from the record as it was before your last change, which isn't finished. They're checked again once it is.",
+    );
+  });
+});
+
 describe("payouts", () => {
   it("12. at a $0 exit, each share of the proceeds is a dash, the total's and the headline's too", () => {
     render(<App />);
@@ -267,16 +309,53 @@ describe("first look", () => {
   });
 
   it("17. sets the masthead, the notice and the tabs tighter on a phone, and the headline a size down", () => {
+    // jsdom lays nothing out: the browser's measurements are in notes/review-11l3.md. These are the rules they come of.
     const css = readFileSync(resolve(import.meta.dirname, "../src/styles.css"), "utf8");
     const phone = css.slice(css.indexOf("@media (max-width: 640px)"), css.indexOf("@media (max-width: 360px)"));
     for (const rule of [
       ".notice { padding: 8px 12px; margin-bottom: 12px; font-size: 0.8125rem;",
       ".masthead__example { flex-direction: row;",
+      ".start { row-gap: 6px; }",
+      ".example-label__note { font-size: 0.75rem;",
       ".founder__headline { font-size: 1.75rem;",
-      ".tabs [role=\"tab\"] { padding: 6px 12px; }",
+      ".tabs [role=\"tab\"] { padding: 5px 12px; }",
+      ".founder + .notice, .card--quiet + .notice, .nothing-yet + .notice { margin-top: 12px; }",
     ]) {
       expect(phone).toContain(rule);
     }
+  });
+
+  describe("17, after review: on a phone's width", () => {
+    // The page reads a phone's width as the stylesheet does, under 640px, by matchMedia, which jsdom hasn't.
+    beforeEach(() => {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: (query: string) => ({ matches: query === "(max-width: 640px)", media: query, addEventListener: () => {}, removeEventListener: () => {} }),
+      });
+    });
+    afterEach(() => {
+      delete (window as { matchMedia?: unknown }).matchMedia;
+    });
+    const notice = () => screen.getByRole("complementary", { name: "Before you rely on this" });
+
+    it("puts the notice after the payouts card on Payouts, in full, and at the top elsewhere; the start lines are a line each", () => {
+      render(<App />);
+      expect([...document.querySelectorAll(".start__line")].map((p) => p.textContent)).toEqual([EXPORT_LINE_SHORT, PAPERS_LINE_SHORT]);
+      // On Payouts, the first thing after the payouts card, and only there: one notice on the page.
+      expect(screen.getAllByRole("complementary", { name: "Before you rely on this" })).toHaveLength(1);
+      expect(document.querySelector(".founder")!.nextElementSibling).toBe(notice());
+      expect(notice().textContent).toBe(
+        "The charter and the signed documents govern, not this tool. spillpoint models common terms with documented defaults; where your documents differ, they win. Everything runs on this computer: nothing you enter is sent anywhere.",
+      );
+      openTab("Ledger");
+      expect(screen.getAllByRole("complementary", { name: "Before you rely on this" })).toHaveLength(1);
+      expect(notice().compareDocumentPosition(document.querySelector("main")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("says on the short lines which file to bring and that nothing leaves the browser", () => {
+      expect(EXPORT_LINE_SHORT).toBe("Carta's OCX report or an OCF export, never uploaded.");
+      expect(PAPERS_LINE_SHORT).toBe("A step at a time. Nothing leaves this browser.");
+    });
   });
 
   it("18. says why an event with no date isn't in the Table: it comes after the last event dated by then", () => {

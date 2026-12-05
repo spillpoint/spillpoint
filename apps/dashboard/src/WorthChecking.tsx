@@ -34,12 +34,17 @@ interface Props {
    */
   nameOf?: (id: string) => string | null;
   naming?: (text: string) => string;
+  /**
+   * 11l3 review, item 1: while the record's last change is held, these are from before it, the last build's: "problem"
+   * when it has one to fix, "finish" when it isn't finished.
+   */
+  held?: "problem" | "finish" | null;
 }
 
 /** The engine's words for an event's warning, without its assumption codes, as the page gives the engine's words. */
 export const warningText = (text: string) => withoutCodes(text);
 
-export function WorthChecking({ built, events, onEvent, papers = [], onPapers, onCompany = null, companyPapers = [], onCompanyPapers, nameOf, naming = (t) => t }: Props) {
+export function WorthChecking({ built, events, onEvent, papers = [], onPapers, onCompany = null, companyPapers = [], onCompanyPapers, nameOf, naming = (t) => t, held = null }: Props) {
   const name = (id: string) => {
     const typed = nameOf?.(id);
     if (typed) return typed;
@@ -55,6 +60,13 @@ export function WorthChecking({ built, events, onEvent, papers = [], onPapers, o
     <section className="card worth-checking" aria-labelledby="worth-checking-heading">
       <h2 id="worth-checking-heading">Worth checking</h2>
       <p className="card__intro">These check what's entered. They aren't legal advice, and the company's counsel's records decide.</p>
+      {held && (
+        <p className="worth-checking__held" role="note">
+          {held === "problem"
+            ? "These are from the record as it was before your last change, which has a problem to fix first. They're checked again once it's fixed."
+            : "These are from the record as it was before your last change, which isn't finished. They're checked again once it is."}
+        </p>
+      )}
       {refused && (
         <p className="worth-checking__refused">
           The ledger can't read the record yet, so nothing in it is checked

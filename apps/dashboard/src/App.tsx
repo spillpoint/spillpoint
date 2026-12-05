@@ -45,7 +45,7 @@ import { NotShownYet, buildExit, carryExitTerms, checkBuilt, fieldId, scratchDra
 import type { Built, Checked, Draft } from "./draft.ts";
 import { PAYOUTS, fileName, fileText, readFile, tableOf } from "./file.ts";
 import type { PartId, TabId, Where } from "./file.ts";
-import { EXPORT_LINE, PAPERS_LINE } from "./firstVisit.ts";
+import { EXPORT_LINE, EXPORT_LINE_SHORT, PAPERS_LINE, PAPERS_LINE_SHORT } from "./firstVisit.ts";
 import { ImportReview } from "./ImportReview.tsx";
 import { LeftFields } from "./fields.tsx";
 import { LedgerTable } from "./LedgerTable.tsx";
@@ -368,6 +368,23 @@ function download(name: string, text: string, type = "application/json") {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** A phone's width, the stylesheet's own (under 640px): where the page lays out for one (11l3 review, item 2). */
+const NARROW = "(max-width: 640px)";
+
+/** Whether the window is a phone's width, kept as it changes. Without matchMedia, as in the tests' simulated browser, it isn't. */
+function useNarrow(): boolean {
+  const supported = typeof window !== "undefined" && typeof window.matchMedia === "function";
+  const [narrow, setNarrow] = useState(() => supported && window.matchMedia(NARROW).matches);
+  useEffect(() => {
+    if (!supported) return;
+    const query = window.matchMedia(NARROW);
+    const changed = () => setNarrow(query.matches);
+    query.addEventListener("change", changed);
+    return () => query.removeEventListener("change", changed);
+  }, [supported]);
+  return narrow;
+}
+
 /** Leaving or reloading the page with unsaved changes asks first (M3 plan, answer 4). */
 function useUnsavedWarning(unsaved: boolean) {
   useEffect(() => {
@@ -391,6 +408,9 @@ export function App() {
   // An import being reviewed, OCF or OCX: its report and questions come before its cap table is used (M6 plan, answer 9).
   const [importing, setImporting] = useState<ImportSource | null>(null);
   useUnsavedWarning(unsaved);
+  // 11l3 review, item 2: on a phone, the start buttons' lines are shorter and, on Payouts, the notice follows the payouts card.
+  const narrow = useNarrow();
+  const noticeBelow = narrow && !importing && session.where.tab === "payouts";
 
   const built = useMemo(() => buildExit(session.draft), [session.draft]);
   const checked = useMemo(() => checkBuilt(built), [built]);
@@ -703,7 +723,7 @@ export function App() {
                 }}
               />
               <p id="start-export-line" className="start__line">
-                {EXPORT_LINE}
+                {narrow ? EXPORT_LINE_SHORT : EXPORT_LINE}
               </p>
             </div>
             {/* 11k1: the other way to start your own, as prominent: from the company's papers, a step at a time. */}
@@ -712,7 +732,7 @@ export function App() {
                 Start from your company's papers
               </button>
               <p id="start-papers-line" className="start__line">
-                {PAPERS_LINE}
+                {narrow ? PAPERS_LINE_SHORT : PAPERS_LINE}
               </p>
             </div>
             <span className="start__or">or</span>
@@ -768,7 +788,8 @@ export function App() {
           <ShareSummary lines={fileStatus.share} refused />
         </div>
       )}
-      <GovernanceNote />
+      {/* 11l3 review, item 2: on a phone's Payouts, it comes after the payouts card, in full, so the headline is on the first screen. */}
+      {!noticeBelow && <GovernanceNote />}
       {importing && (
         <ImportReview
           source={importing}
@@ -792,7 +813,7 @@ export function App() {
         onYouKey={(youKey) => setSession((s) => ({ ...s, youKey }))}
         chosenExitValue={session.exitValue}
         onExitValue={(exitValue) => setSession((s) => ({ ...s, exitValue }))}
-        record={record ? { rounds: record, onRounds: changeRecord, problem: session.recordProblem, tables: recordBuilt?.tables ?? null, events: recordEvents, built: recordBuilt } : null}
+        record={record ? { rounds: record, onRounds: changeRecord, problem: session.recordProblem, tables: recordBuilt?.tables ?? null, events: recordEvents, built: recordBuilt, good: recordGood } : null}
         asOfRecord={asOfRecord}
         onModelFrom={record && recordBuilt?.ledger ? modelFrom : null}
         trials={{ rounds: trials, onRounds: changeTrials, problem: session.trialsProblem, tables: trialsTables, events: trialsEvents }}
@@ -805,6 +826,7 @@ export function App() {
         opening={session.opening}
         where={session.where}
         onWhere={(where) => setSession((s) => ({ ...s, where }))}
+        notice={noticeBelow ? <GovernanceNote /> : null}
       />}
       {/* Which engine made these numbers: the page runs the engine as of this commit, which can be ahead of the published version. */}
       <footer className="page-footer">
@@ -903,6 +925,8 @@ interface PartRounds<R extends RoundsDraft | null = RoundsDraft | null> {
   events: ReturnType<typeof eventViews> | null;
   /** The record's: whether the engine's ledger built it, and what it refused of an earlier file's rounds (11j2a). */
   built?: RecordTables | null;
+  /** The record's, as last built: what its notes are from while a change is held (11l3 review, item 1). */
+  good?: Rounds | null;
 }
 
 /** The record the Table reads (11l1), and whether it's a cap table entered directly or imported. */
@@ -950,11 +974,13 @@ interface WorkspaceProps {
   asOfRecord: AsOfRecord | null;
   /** "Model from this date": Modeling's date set to it; null where Modeling starts from a cap table whatever the date. */
   onModelFrom: ((date: string) => void) | null;
+  /** 11l3 review, item 2: the governance notice, on a phone's Payouts, after the payouts card; null where it's at the top. */
+  notice: React.ReactNode;
 }
 
 function Workspace(props: WorkspaceProps) {
   const { start, draft, name, built, checked, edited, unsaved, onDraft, onName, youKey, onYouKey, chosenExitValue, onExitValue: setExitValue } = props;
-  const { record, trials, onEditDirectly, onAddRound, onBackToTable, onRecordTrial, imported, tableDate, opening, where, onWhere, asOfRecord, onModelFrom } = props;
+  const { record, trials, onEditDirectly, onAddRound, onBackToTable, onRecordTrial, imported, tableDate, opening, where, onWhere, asOfRecord, onModelFrom, notice } = props;
   // The rounds' problem the payouts mention: the record's first, as the trial rounds start from it.
   const roundsProblem = record?.problem ?? trials.problem;
   const lastGood = useRef<Good | null>(null);
@@ -1142,7 +1168,20 @@ function Workspace(props: WorkspaceProps) {
       : `In Modeling, with ${trialNames.length === 1 ? "its trial event" : `its ${trialNames.length} trial events`}, ${listOf(trialNames)}: at ${pays}`;
   // The record's warnings by event, and an earlier file's event the ledger won't read (11j2a).
   const recordBuilt = record?.built ?? null;
-  const warnings = useMemo(() => new Map((recordBuilt?.ledger ? (recordBuilt.tables as LedgerTableT[]) : []).map((t) => [t.event, t.warnings])), [built]);
+  // 11l3 review, item 1: while the record's last change is held, its notes are the last build's, from before it. The
+  // events it changed, by id, keep theirs off their cards: a note about a date the event no longer has would read as
+  // about the change. Once it builds, every note is the new build's.
+  const heldEvents = useMemo((): ReadonlySet<string> => {
+    if (!record?.problem || !record.good) return new Set();
+    const before = new Map(record.good.events.map((e) => [String(e.id), JSON.stringify(e)]));
+    return new Set(buildRounds(record.rounds).events.filter((e) => before.get(String(e.id)) !== JSON.stringify(e)).map((e) => String(e.id)));
+  }, [record?.problem, record?.rounds, record?.good]);
+  const warnings = useMemo(
+    () => new Map((recordBuilt?.ledger ? (recordBuilt.tables as LedgerTableT[]) : []).filter((t) => !heldEvents.has(t.event)).map((t) => [t.event, t.warnings])),
+    [recordBuilt, heldEvents],
+  );
+  /** Whether "Worth checking" is from before a held change: one with a problem, or one not finished. */
+  const held = record?.problem ? (onlyBlanks(record.problem) ? ("finish" as const) : ("problem" as const)) : null;
   const refused = recordBuilt?.refusal && record?.events ? refusedEvent(recordBuilt.refusal, record.events) : null;
   /** An event on the Ledger, by id: its card, from the "Worth checking" list. */
   const toEvent = (id: string) => {
@@ -1384,6 +1423,7 @@ function Workspace(props: WorkspaceProps) {
                             onCompanyPapers={() => leaveSetup(toCompany)}
                             nameOf={eventName}
                             naming={(t) => namingEvents(record.rounds, t)}
+                            held={held}
                           />
                         )
                       }
@@ -1405,6 +1445,7 @@ function Workspace(props: WorkspaceProps) {
                 onCompanyPapers={toCompany}
                 nameOf={eventName}
                 naming={(t) => namingEvents(record.rounds, t)}
+                held={held}
               />
             )}
             {record && !setup && (
@@ -1510,7 +1551,10 @@ function Workspace(props: WorkspaceProps) {
 
         <div role="tabpanel" id="panel-payouts" data-tab="payouts" aria-labelledby="tab-payouts" hidden={tab !== "payouts"}>
           {nothingToPay ? (
-            <NothingYet what="pay out" onLedger={() => go("ledger")} />
+            <>
+              <NothingYet what="pay out" onLedger={() => go("ledger")} />
+              {notice}
+            </>
           ) : good && exit && pc ? (
             <>
             {roundsProblem && (
@@ -1560,6 +1604,7 @@ function Workspace(props: WorkspaceProps) {
                 The engine couldn't settle on an answer at {shortDollars(exitValue)}: {solved.message}
               </p>
             )}
+            {notice}
             <ExitSlider range={exit.range} value={exitValue} onChange={setExitValue} breakpoints={ready ? ready.breakpoints : []} onRange={(high) => toField(high ? fieldId.rangeHigh : fieldId.rangeLow)} />
             {analysis.status === "computing" && <p className="card card--quiet">Working out the curves and breakpoints…</p>}
             {analysis.status === "error" && <p className="card card--quiet">Couldn't work out the curves and breakpoints: {withoutCodes(analysis.message)}</p>}
@@ -1582,7 +1627,10 @@ function Workspace(props: WorkspaceProps) {
             {ready && <BreakpointList breakpoints={ready.breakpoints} changes={changes} yourName={yourName} exitValue={exitValue} onExitValue={setExitValue} />}
             </>
           ) : (
-            <NoPayoutsYet problem={(!checked.ok && saleLimitText(checked.error, built.json.cap_table)) || (draftError?.message ?? "")} rounds={roundsProblem} onFixRounds={fixRounds} />
+            <>
+              <NoPayoutsYet problem={(!checked.ok && saleLimitText(checked.error, built.json.cap_table)) || (draftError?.message ?? "")} rounds={roundsProblem} onFixRounds={fixRounds} />
+              {notice}
+            </>
           )}
           {/* The sale's terms are Modeling's (11j1b): its date, carve-out and payment schedules, and the range, beside the payouts. */}
           <SaleTerms draft={draft} onDraft={onDraft} error={draftError} />
