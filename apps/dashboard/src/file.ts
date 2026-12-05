@@ -70,6 +70,11 @@
 // Modeling starts after no event, {"after_event": null} when it has none, and with nothing to pay out it keeps no
 // view: it opens on the Ledger.
 //
+// Since 11n the answers to what an export to OCF asks, those with no home in the record, are kept in a field of their
+// own beside the company's papers, each by the blank it fills (O17), its value as OCF writes it, so the next export
+// doesn't ask again. No payout reads them: {"ocf_answers": [{"file", "id", "field", "value"}]}. They go with any record,
+// a cap table entered directly or imported among them, and a save keeps only those an export still asks for.
+//
 // Since 11l1 Modeling can start as of a date, set by "Model from this date" on the Table: {"from": {"as_of":
 // "2024-03-01"}}, the record as of that date (L2), on a record of events with one dated on or before it.
 //
@@ -85,6 +90,8 @@ import { NotShownYet, buildExit, checkShown, draftFromExit, scratchDraft, withou
 import type { Draft } from "./draft.ts";
 import { shortDollars, withoutCodes } from "./format.ts";
 import { recordBase, tableRecord, trialPart, trialsOn } from "./modeling.ts";
+import { readAnswers } from "./ocfExport.ts";
+import type { OcfAnswer } from "./ocfExport.ts";
 import { readDocuments, readPaperList } from "./papers.ts";
 import { fromRecord, fromRounds, lastOnOrBefore, stockIssuedIn } from "./rounds.ts";
 import type { ExitTerms, Rounds } from "./rounds.ts";
@@ -99,7 +106,7 @@ const FIELDS_7 = [
   "payment_schedules", "view",
 ];
 /** Version 8's (11j1a): since 11j2a a ledger's `company` and `plan` too, and since 11j2b2 the papers, `documents`. */
-const FIELDS_8 = ["format", "version", "name", "company", "holders", "plan", "events", "documents", "company_documents", "modeling", "view"];
+const FIELDS_8 = ["format", "version", "name", "company", "holders", "plan", "events", "documents", "company_documents", "ocf_answers", "modeling", "view"];
 const MODELING_FIELDS = ["from", "holders", "rounds", "range", "exit_date", "carve_out", "payment_schedules"];
 const VIEW_FIELDS = ["exit_value", "you"];
 /** Version 8's view: where you were, the part and its tab (11j1b), before the exit value and the holder you are. */
@@ -133,7 +140,7 @@ export interface View {
  * - **Modeling:** the trial rounds, `trials`, a company of their own whose first event is the record's table where
  *   Modeling starts. Only what's theirs is saved: their events after it, and the holders only they name.
  */
-export function fileText(name: string, draft: Draft, view?: View, record?: Rounds | null, origin?: Origin | null, trials?: Rounds | null): string {
+export function fileText(name: string, draft: Draft, view?: View, record?: Rounds | null, origin?: Origin | null, trials?: Rounds | null, ocfAnswers: readonly OcfAnswer[] = []): string {
   const { json } = buildExit(draft);
   const kept: Rounds = record ?? (trials ? tableOf(trials) : tableRecord(json.cap_table as Json, origin ?? null));
   const tried = trials ? trialPart(trials) : { holders: [], events: [] };
@@ -150,6 +157,8 @@ export function fileText(name: string, draft: Draft, view?: View, record?: Round
     ...(kept.documents ? { documents: kept.documents } : {}),
     // The company's own papers (11k1), apart from the events', marked the same way.
     ...(kept.companyDocuments ? { company_documents: kept.companyDocuments } : {}),
+    // An export to OCF's answers with no home in the record (11n), only when there are any.
+    ...(ocfAnswers.length > 0 ? { ocf_answers: ocfAnswers } : {}),
     modeling: {
       // 11k1: a record with no events yet starts Modeling after none. 11l1: as of Modeling's date, when it has one.
       from: kept.asOf ? { as_of: kept.asOf } : { after_event: kept.events.length > 0 ? kept.after : null },
@@ -187,7 +196,7 @@ export function fileName(name: string): string {
  * `trials` is Modeling's trial rounds on the record, null when there are none. `draft` is the cap table the payouts use.
  */
 export type Opened =
-  | { ok: true; name: string; draft: Draft; view: View | null; rounds: Rounds | null; origin: Origin | null; trials: Rounds | null }
+  | { ok: true; name: string; draft: Draft; view: View | null; rounds: Rounds | null; origin: Origin | null; trials: Rounds | null; ocfAnswers: OcfAnswer[] }
   | { ok: false; message: string };
 
 /**
@@ -292,11 +301,14 @@ export function readFile(text: string): Opened {
     return { ok: false, message: `It has ${unknown.length === 1 ? "a field" : "fields"} spillpoint doesn't read: ${unknown.join(", ")}.` };
   }
   const name = typeof file.name === "string" && file.name.trim() ? file.name.trim() : "Untitled cap table";
+  // 11n: an export's answers, in a field of their own.
+  const ocfAnswers = file.ocf_answers == null ? [] : readAnswers(file.ocf_answers);
+  if (typeof ocfAnswers === "string") return { ok: false, message: ocfAnswers };
   const opened = version === 8 ? openRecord(file) : openVersion7(file);
   if ("message" in opened) return { ok: false, message: opened.message };
   const view = file.view == null || opened.read == null ? null : readView(file.view, opened.read, version === 8 ? VIEW_FIELDS_8 : VIEW_FIELDS);
   if (typeof view === "string") return { ok: false, message: view };
-  return { ok: true, name, draft: opened.draft, view, rounds: opened.rounds, origin: opened.origin, trials: opened.trials };
+  return { ok: true, name, draft: opened.draft, view, rounds: opened.rounds, origin: opened.origin, trials: opened.trials, ocfAnswers };
 }
 
 /** `read` is null for a record with no stock yet (11k1), which has no cap table to pay out, and keeps no view. */

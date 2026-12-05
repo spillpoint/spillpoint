@@ -296,7 +296,7 @@ describe("a ledger", () => {
 const EXPORT = fieldsOf<OcfExport>()(["asOf", "files", "notes", "toFill"]);
 const WRITTEN_FILE = fieldsOf<OcfWrittenFile>()(["name", "content", "text"]);
 const EXPORT_BLANK = fieldsOf<OcfBlank>()(["file", "id", "field"]);
-const EXPORT_NOTE = fieldsOf<OcfExportNote>()(["code", "subject", "field"]);
+const EXPORT_NOTE = fieldsOf<OcfExportNote>()(["code", "subject", "field", "text"]);
 
 describe("an export", () => {
   it("writes Quillfern's ledger, and Millrace's rounds read as a ledger, to exactly an export's fields", () => {

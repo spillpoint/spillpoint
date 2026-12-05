@@ -5,6 +5,9 @@
 // the classic format, is refused by name. Inflating uses the browser's own
 // DecompressionStream. Each entry's checksum is checked, so a damaged zip is
 // refused rather than read wrong.
+//
+// Since 11n it writes one too, for "Export to OCF": stored entries, uncompressed, each with its CRC-32, which every unzip
+// tool reads, and this reader too.
 
 export interface ZipEntry {
   /** The entry's path in the zip, with "/" between folders, whichever system made it. */
@@ -153,4 +156,73 @@ export function crc32(bytes: Uint8Array): number {
   let crc = 0xffffffff;
   for (const b of bytes) crc = table[(crc ^ b) & 0xff]! ^ (crc >>> 8);
   return (crc ^ 0xffffffff) >>> 0;
+}
+
+// ---------- writing ----------
+
+/** The zip format's date and time, in the computer's own time, to two seconds: what a zip records for each entry. */
+function dosTime(when: Date): { time: number; date: number } {
+  return {
+    time: (when.getHours() << 11) | (when.getMinutes() << 5) | Math.floor(when.getSeconds() / 2),
+    date: ((Math.max(1980, when.getFullYear()) - 1980) << 9) | ((when.getMonth() + 1) << 5) | when.getDate(),
+  };
+}
+
+/**
+ * A .zip of stored entries (11n): each file as it is, uncompressed, with its CRC-32, the method every unzip tool and
+ * this page's own reader read. An OCF export is a few small files of JSON, so the classic format's sizes are plenty.
+ * `when` is each entry's date and time, as a zip records them.
+ */
+export function writeZip(entries: readonly ZipEntry[], when: Date): Uint8Array<ArrayBuffer> {
+  const { time, date } = dosTime(when);
+  const locals: Uint8Array[] = [];
+  const centrals: Uint8Array[] = [];
+  let offset = 0;
+  for (const e of entries) {
+    const name = new TextEncoder().encode(e.name);
+    const crc = crc32(e.bytes);
+    // Version 2.0 is enough to extract a stored entry; no flags, method 0 (stored).
+    const local = new Uint8Array(30 + name.length);
+    const l = new DataView(local.buffer);
+    l.setUint32(0, LOCAL, true);
+    l.setUint16(4, 20, true);
+    l.setUint16(10, time, true);
+    l.setUint16(12, date, true);
+    l.setUint32(14, crc, true);
+    l.setUint32(18, e.bytes.length, true);
+    l.setUint32(22, e.bytes.length, true);
+    l.setUint16(26, name.length, true);
+    local.set(name, 30);
+    const central = new Uint8Array(46 + name.length);
+    const c = new DataView(central.buffer);
+    c.setUint32(0, CENTRAL, true);
+    c.setUint16(4, 20, true);
+    c.setUint16(6, 20, true);
+    c.setUint16(12, time, true);
+    c.setUint16(14, date, true);
+    c.setUint32(16, crc, true);
+    c.setUint32(20, e.bytes.length, true);
+    c.setUint32(24, e.bytes.length, true);
+    c.setUint16(28, name.length, true);
+    c.setUint32(42, offset, true);
+    central.set(name, 46);
+    locals.push(local, e.bytes);
+    centrals.push(central);
+    offset += local.length + e.bytes.length;
+  }
+  const directory = centrals.reduce((n, x) => n + x.length, 0);
+  const end = new Uint8Array(22);
+  const v = new DataView(end.buffer);
+  v.setUint32(0, END, true);
+  v.setUint16(8, entries.length, true);
+  v.setUint16(10, entries.length, true);
+  v.setUint32(12, directory, true);
+  v.setUint32(16, offset, true);
+  const out = new Uint8Array(offset + directory + end.length);
+  let at = 0;
+  for (const part of [...locals, ...centrals, end]) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
 }

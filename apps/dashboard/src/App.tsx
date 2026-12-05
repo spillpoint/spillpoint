@@ -57,6 +57,9 @@ import { companyPapersFor, firstPlanAt, missingPapers, papersFor } from "./paper
 import { ModelingStart } from "./ModelingStart.tsx";
 import { recordBase, startsAfter, tableRecord, trialsDraft } from "./modeling.ts";
 import { CapTableAsOf, isDate, today } from "./CapTableAsOf.tsx";
+import { OcfExportPanel } from "./OcfExport.tsx";
+import { answersToKeep, packageOf, zipName, zipOf } from "./ocfExport.ts";
+import type { OcfAnswer } from "./ocfExport.ts";
 import type { AsOfProblem } from "./CapTableAsOf.tsx";
 import { asOfCsv, asOfView, csvName, slugOf } from "./asOfTable.ts";
 import { Holders } from "./Holders.tsx";
@@ -109,6 +112,8 @@ interface Start {
   where?: Where;
   /** 11k1: opens with the guided setup, "Start from your company's papers". */
   setup?: boolean;
+  /** 11n: the answers an export to OCF asked for, kept in the file. */
+  ocfAnswers?: OcfAnswer[];
 }
 
 function startFrom(id: string): Start {
@@ -196,6 +201,8 @@ interface Session {
    * by `refusalKey`. Only it pays out on the rounds as before; a refusal an edit causes is that edit's problem.
    */
   fileRefusal: string | null;
+  /** 11n: the answers to what an export to OCF asks that have no home in the record, which a save keeps (C13). */
+  ocfAnswers: OcfAnswer[];
 }
 
 /** The refusal a record opens with, if the ledger won't read it (11j2a), by `refusalKey`. */
@@ -223,6 +230,7 @@ function newSession(start: Start, n: number): Session {
     opening: null,
     where: start.where ?? PAYOUTS,
     fileRefusal: openedRefusal(start.rounds),
+    ocfAnswers: start.ocfAnswers ?? [],
   };
 }
 
@@ -359,8 +367,8 @@ const insideRange = (x: D, [lo, hi]: readonly [D, D]) => D.min(hi, D.max(lo, x))
 type FileStatus = { kind: "done" | "problem"; text: string; share?: string[] } | null;
 
 /** Saving means downloading the file; nothing leaves the computer, and the link is let go straight after. */
-function download(name: string, text: string, type = "application/json") {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+function download(name: string, content: string | Uint8Array<ArrayBuffer>, type = "application/json") {
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
@@ -588,7 +596,10 @@ export function App() {
     // keeps no view: it opens on the Ledger (11k1).
     const noStock = session.recordGood != null && !recordHasStock(session.recordGood);
     const view = noStock ? undefined : { exitValue: insideRange(session.exitValue, checked.exit.range).toString(), you: youIn(built, checked.exit.capTable, session.youKey), where: session.where };
-    download(name, fileText(session.name, session.draft, view, session.recordGood, session.origin, session.trialsGood));
+    // 11n: an export's answers, but for any whose blank an export no longer lists.
+    const answers = answersToKeep(asOfRecord ? ledgerInput(asOfRecord.rounds) : null, session.ocfAnswers);
+    download(name, fileText(session.name, session.draft, view, session.recordGood, session.origin, session.trialsGood, answers));
+    setSession((s) => ({ ...s, ocfAnswers: answers }));
     setUnsaved(false);
     setFileStatus({ kind: "done", text: `Saved as ${name}, in your downloads.` });
   };
@@ -614,6 +625,7 @@ export function App() {
       trials: result.trials,
       ...(result.origin ? { origin: result.origin } : {}),
       ...(result.view?.where ? { where: result.view.where } : {}),
+      ...(result.ocfAnswers.length > 0 ? { ocfAnswers: result.ocfAnswers } : {}),
       // 11k1: a record with no stock yet opens on the Ledger, where it's entered.
       ...(result.rounds && !recordHasStock(result.rounds) ? { where: LEDGER } : {}),
     };
@@ -827,6 +839,11 @@ export function App() {
         where={session.where}
         onWhere={(where) => setSession((s) => ({ ...s, where }))}
         notice={noticeBelow ? <GovernanceNote /> : null}
+        ocfAnswers={session.ocfAnswers}
+        onOcfAnswers={(ocfAnswers) => {
+          setSession((s) => ({ ...s, ocfAnswers }));
+          edit();
+        }}
       />}
       {/* Which engine made these numbers: the page runs the engine as of this commit, which can be ahead of the published version. */}
       <footer className="page-footer">
@@ -976,11 +993,14 @@ interface WorkspaceProps {
   onModelFrom: ((date: string) => void) | null;
   /** 11l3 review, item 2: the governance notice, on a phone's Payouts, after the payouts card; null where it's at the top. */
   notice: React.ReactNode;
+  /** 11n: an export to OCF's answers kept in the file, and the way to change them. */
+  ocfAnswers: OcfAnswer[];
+  onOcfAnswers: (next: OcfAnswer[]) => void;
 }
 
 function Workspace(props: WorkspaceProps) {
   const { start, draft, name, built, checked, edited, unsaved, onDraft, onName, youKey, onYouKey, chosenExitValue, onExitValue: setExitValue } = props;
-  const { record, trials, onEditDirectly, onAddRound, onBackToTable, onRecordTrial, imported, tableDate, opening, where, onWhere, asOfRecord, onModelFrom, notice } = props;
+  const { record, trials, onEditDirectly, onAddRound, onBackToTable, onRecordTrial, imported, tableDate, opening, where, onWhere, asOfRecord, onModelFrom, notice, ocfAnswers, onOcfAnswers } = props;
   // The rounds' problem the payouts mention: the record's first, as the trial rounds start from it.
   const roundsProblem = record?.problem ?? trials.problem;
   const lastGood = useRef<Good | null>(null);
@@ -1291,6 +1311,40 @@ function Workspace(props: WorkspaceProps) {
     download(csvName(name, "cap-table", tableAsOf), asOfCsv(tableView, heading), "text/csv");
   };
 
+  // 11n: "Export to OCF", the record as of the Table's date as an OCF package, a .zip made here (notes/plan-2.0.md,
+  // section 4). With a problem in the record or a change held, it says why and waits, as Save does.
+  const [exporting, setExporting] = useState(false);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [downloaded, setDownloaded] = useState<string | null>(null);
+  const exportLedger = useMemo(() => (asOfRounds ? ledgerInput(asOfRounds) : null), [asOfRounds]);
+  const waitsFor = (lead: string): string | null => {
+    const p = problemFirst(fixRounds);
+    if (!p) return null;
+    if (p.finish) return `${lead}: the record isn't finished. Left to fill in: ${p.finish}.`;
+    return `${lead}: the record has a problem to fix first. ${/[.!?]$/.test(p.message) ? p.message : `${p.message}.`}`;
+  };
+  const exportWaits = waitsFor("The download waits");
+  const toggleExport = () => {
+    const waits = waitsFor("Not exported");
+    setDownloaded(null);
+    if (waits && !exporting) {
+      setExportStatus(waits);
+      return;
+    }
+    setExportStatus(null);
+    setExporting(!exporting);
+    if (!exporting) setTimeout(() => document.getElementById("ocf-export-heading")?.focus(), 0);
+  };
+  const exportOcf = () => {
+    if (!exportLedger || exportWaits) return;
+    const now = new Date();
+    const out = packageOf(exportLedger, tableAsOf, ocfAnswers, now);
+    if (!out) return;
+    const file = zipName(name, tableAsOf);
+    download(file, zipOf(out, now), "application/zip");
+    setDownloaded(`Exported as ${file}, in your downloads.`);
+  };
+
   // 11l2: Holders, each holder's history, the record's alone, from the engine's ledger: the record the Table reads.
   const [holderShown, setHolderShown] = useState("");
   const histories = useMemo((): HolderHistory[] | { message: string } | null => {
@@ -1494,7 +1548,30 @@ function Workspace(props: WorkspaceProps) {
               onModelFrom={onModelFrom ? modelFromTable : null}
               modelingAsOf={record?.rounds.asOf ?? null}
               onCsv={tableCsv}
-            />
+              onExport={toggleExport}
+              exporting={exporting}
+              exportStatus={exportStatus}
+            >
+              {exportLedger && (
+                <OcfExportPanel
+                  // Its questions are the date's: a new date asks afresh.
+                  key={tableAsOf}
+                  ledger={exportLedger}
+                  asOf={tableAsOf}
+                  answers={ocfAnswers}
+                  onAnswers={onOcfAnswers}
+                  record={record ? { draft: record.rounds, onDraft: record.onRounds } : null}
+                  waits={exportWaits}
+                  onDownload={exportOcf}
+                  status={downloaded}
+                  onClose={() => {
+                    setExporting(false);
+                    setDownloaded(null);
+                    setTimeout(() => document.getElementById("as-of-export")?.focus(), 0);
+                  }}
+                />
+              )}
+            </CapTableAsOf>
           )}
         </div>
         {/* 11l2: each holder's history. */}
