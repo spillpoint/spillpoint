@@ -28,6 +28,7 @@ it("exports exactly the public API", () => {
     "solve",
     "toCents",
     "workOutRecordedRound",
+    "writeOcf",
   ]);
 });
 

@@ -10,11 +10,11 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { D, buildCapTables, buildLedger, findBreakpoints, ledgerAsOf, paySchedule, prepare, readOcf, readOcx, solve, workOutRecordedRound } from "../src/index.ts";
+import { D, buildCapTables, buildLedger, findBreakpoints, ledgerAsOf, paySchedule, prepare, readOcf, readOcx, solve, workOutRecordedRound, writeOcf } from "../src/index.ts";
 import type {
   AntiDilutionAdjustment, AntiDilutionPiece, Answer, Breakpoint, CapTable, CapTableAfterEvent, CapTableImport, CarveOut, CarveOutHere, CommonStock,
   ConversionGroup, CumulativeDividend, Decisions, EventDetails, ExitInput, Holder, ImportBlank, ImportNote, ImportReport, LedgerAsOf, LedgerTable, LedgerWarning,
-  LotMovement, Note, NoteConversion, NoteHere, NoteMovement, SafeMovement,
+  LotMovement, Note, NoteConversion, NoteHere, NoteMovement, OcfBlank, OcfExport, OcfExportNote, OcfWrittenFile, SafeMovement,
   OcxWorkbook, OptionClass, PaymentSchedule, PaymentTake, PayToPlay, PayToPlayHolder, PayToPlaySeries, Payout, PayoutLine, Position, PreferredSeries,
   PreparedCapTable, ProRata, Reason, Safe, SafeConversion, SafeHere, SeriesHere, Solution, TierPayment, WarrantClass, WorkedOutRound,
 } from "../src/index.ts";
@@ -288,6 +288,30 @@ describe("a ledger", () => {
   it.each(ROUND_CASES)("builds %s, read as a ledger, to tables with exactly a ledger table's fields", (name) => {
     const { holders, events } = readCaseFile(name, "inputs.json") as { holders: unknown; events: unknown };
     for (const t of buildLedger({ holders, events })) expectLedgerTable(t, `${name} after ${t.event}`);
+  });
+});
+
+// ---------- an export (11m) ----------
+
+const EXPORT = fieldsOf<OcfExport>()(["asOf", "files", "notes", "toFill"]);
+const WRITTEN_FILE = fieldsOf<OcfWrittenFile>()(["name", "content", "text"]);
+const EXPORT_BLANK = fieldsOf<OcfBlank>()(["file", "id", "field"]);
+const EXPORT_NOTE = fieldsOf<OcfExportNote>()(["code", "subject", "field"]);
+
+describe("an export", () => {
+  it("writes Quillfern's ledger, and Millrace's rounds read as a ledger, to exactly an export's fields", () => {
+    const quillfern = readLedgerCase("ledger-01-quillfern", "inputs.json");
+    const { holders, events } = readCaseFile("millrace", "inputs.json") as { holders: unknown; events: unknown };
+    for (const [what, ledger, date] of [
+      ["Quillfern", { company: quillfern.company, holders: quillfern.holders, plan: quillfern.plan, events: quillfern.events }, "2025-12-31"],
+      ["Millrace", { holders, events }, "2025-03-31"],
+    ] as const) {
+      const out = writeOcf(ledger, date);
+      expectFields(out, EXPORT, what);
+      for (const f of out.files) expectFields(f, WRITTEN_FILE, `${what}: ${f.name}`);
+      for (const b of out.toFill) expectFields(b, EXPORT_BLANK, `${what}: a blank`);
+      for (const n of out.notes) expectFields(n, EXPORT_NOTE, `${what}: a note ${n.code}`, ["subject", "field"]);
+    }
   });
 });
 

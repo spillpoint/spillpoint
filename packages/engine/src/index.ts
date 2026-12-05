@@ -54,5 +54,9 @@ export { buildLedger, ledgerAsOf, workOutRecordedRound } from "./ledger.ts";
 export type { WorkedOutRound } from "./ledger-check.ts";
 export type { LedgerAsOf, LedgerDetails, LedgerMovement, LedgerTable, LedgerWarning, LotMovement, NoteMovement, SafeMovement } from "./ledger.ts";
 export type { LedgerWarningCode } from "./stable-names.ts";
+// The ledger as of a date, written as an Open Cap Format package (11m, O16–O21).
+export { writeOcf } from "./ocf-write.ts";
+export type { OcfBlank, OcfExport, OcfExportNote, OcfFill, OcfWrittenFile, WriteOcfOptions } from "./ocf-write.ts";
+export type { OcfExportNoteCode } from "./stable-names.ts";
 export type { Breakpoint } from "./breakpoints.ts";
 export type { Reason, ReasonCode } from "./reasons.ts";

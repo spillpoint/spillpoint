@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 
 import { expect, it } from "vitest";
 
-import { IMPORT_NOTE_CODES, LEDGER_WARNING_CODES, OCF_TERMS, OCX_TERMS, REASON_CODES, UNSUPPORTED_TERMS } from "../src/stable-names.ts";
+import { IMPORT_NOTE_CODES, LEDGER_WARNING_CODES, OCF_EXPORT_NOTE_CODES, OCF_TERMS, OCX_TERMS, REASON_CODES, UNSUPPORTED_TERMS } from "../src/stable-names.ts";
 import { ALL_CASES, CASES_DIR } from "./support/cases.ts";
 
 const readme = readFileSync(resolve(import.meta.dirname, "../README.md"), "utf8");
@@ -32,6 +32,7 @@ const LISTS: [string, readonly string[]][] = [
   ["An import's report-note codes", IMPORT_NOTE_CODES],
   ["`ReasonCode`", REASON_CODES],
   ["`LedgerWarningCode`", LEDGER_WARNING_CODES],
+  ["`OcfExportNoteCode`", OCF_EXPORT_NOTE_CODES],
 ];
 
 it.each(LISTS)("the README's %s are exactly the names the engine can raise", (heading, names) => {
