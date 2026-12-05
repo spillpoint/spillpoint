@@ -380,7 +380,11 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .worth-checking__list { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 8px; }
 .worth-checking__list ul { margin: 4px 0 0; padding-left: 20px; }
 .worth-checking__event { font-weight: 600; }
-.worth-checking__rounding { margin-left: 8px; }
+/* 11n2, item 1: differences within the rounding of a stated price, after the rest: information, not something to fix. */
+.worth-checking__rounding-notes { margin-top: 16px; }
+.worth-checking__rounding-notes .worth-checking__list { color: var(--muted); }
+/* 11n2, item 6: an event's link opens its form; a long name wraps from the left. */
+.worth-checking__event { text-align: left; }
 /* 11l3 review, item 1: notes from before a held change, said so at the top. */
 .worth-checking__held { margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid var(--warn); color: var(--text); }
 .event-form .recorded__intro, .event-form .recorded__note { max-width: 64ch; margin: 8px 0 0; }
@@ -453,6 +457,7 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .papers__note { flex: 1 1 12em; min-width: 0; max-width: 100%; }
 .rounds__warning { margin: 8px 0 0; }
 .rounds__warning .tag { margin-right: 6px; }
+.rounds__info { color: var(--muted); }
 .rounds__refused { margin: 8px 0 0; padding: 8px 12px; border-left: 4px solid var(--muted); background: var(--surface); }
 .rounds__start-trials { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; }
 .rounds__start-trials > * { max-width: 100%; }

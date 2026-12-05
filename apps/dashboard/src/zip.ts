@@ -9,6 +9,8 @@
 // Since 11n it writes one too, for "Export to OCF": stored entries, uncompressed, each with its CRC-32, which every unzip
 // tool reads, and this reader too.
 
+import { possessive } from "./format.ts";
+
 export interface ZipEntry {
   /** The entry's path in the zip, with "/" between folders, whichever system made it. */
   name: string;
@@ -90,7 +92,7 @@ export async function readZip(data: Uint8Array): Promise<ZipEntry[]> {
     if (method !== 0 && method !== 8) {
       throw new ZipError(`compression_${(METHODS[method] ?? `method_${method}`).replace(/\W+/g, "_")}`, `${name} is compressed with ${METHODS[method] ?? `method ${method}`}, which this page doesn't read. Zips made by macOS, Windows or the zip command use methods it reads.`);
     }
-    if (local + 30 > data.length || view.getUint32(local, true) !== LOCAL) throw new ZipError("damaged", `${name}'s place in the zip is damaged.`);
+    if (local + 30 > data.length || view.getUint32(local, true) !== LOCAL) throw new ZipError("damaged", `${possessive(name)} place in the zip is damaged.`);
     // The local header repeats the name and has its own extra field; the sizes come from the directory, which a
     // streaming zip (macOS's, for one) fills in only there.
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);

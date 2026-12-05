@@ -11,6 +11,7 @@ import { Book } from "./ocf-book.ts";
 import type { OcfClass } from "./ocf-classes.ts";
 import type { Notes } from "./ocf-notes.ts";
 import { type Json, date, malformed, money, numeric, shares, shown, text, unsupported } from "./ocf-read.ts";
+import { possessive } from "./words.ts";
 
 interface GrantTerms {
   plan: string | null;
@@ -67,7 +68,7 @@ export class Grants {
     for (const p of planObjects) {
       const id = p.id as string;
       const behavior = p.default_cancellation_behavior == null ? null : text(p, "default_cancellation_behavior", id);
-      if (behavior != null && !BEHAVIORS.includes(behavior)) throw malformed("bad_value", id, `${id}'s cancellation behavior, ${behavior}, isn't one OCF has`);
+      if (behavior != null && !BEHAVIORS.includes(behavior)) throw malformed("bad_value", id, `${possessive(id)} cancellation behavior, ${behavior}, isn't one OCF has`);
       const classIds = [...(Array.isArray(p.stock_class_ids) ? p.stock_class_ids : []), ...(p.stock_class_id == null ? [] : [p.stock_class_id])];
       for (const c of classIds) this.commonOnly(p, String(c));
       this.plans.set(id, { id, reserved: whole(p, "initial_shares_reserved"), behavior, delivered: ZERO, cancelled: ZERO, returned: ZERO });
@@ -167,7 +168,7 @@ export class Grants {
       if (left.isNegative()) {
         throw malformed(
           "pool_overdrawn", plan.id,
-          `${plan.id}'s pool is overdrawn: ${shown(plan.reserved)} reserved − ${shown(granted)} outstanding − ${shown(plan.delivered)} delivered` +
+          `${possessive(plan.id)} pool is overdrawn: ${shown(plan.reserved)} reserved − ${shown(granted)} outstanding − ${shown(plan.delivered)} delivered` +
             (kept.isZero() ? "" : ` − ${shown(kept)} cancelled and not returned`) + ` is ${shown(left)}`,
         );
       }
@@ -224,7 +225,7 @@ function both(suffix: string, step: (tx: Json) => void): Record<string, (tx: Jso
 function whole(o: Json, field: string): Decimal {
   const id = o.id as string;
   const n = numeric(o, field, id);
-  if (n.isNegative() || !n.isInteger()) throw malformed("bad_value", id, `${id}'s ${field} should be a whole number of shares`);
+  if (n.isNegative() || !n.isInteger()) throw malformed("bad_value", id, `${possessive(id)} ${field} should be a whole number of shares`);
   return n;
 }
 

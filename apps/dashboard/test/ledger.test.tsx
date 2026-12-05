@@ -102,8 +102,10 @@ describe("Quillfern's ledger, opened as a version 8 file", () => {
     // On each event's card too.
     expect(card(/^7\. Seed Preferred/).querySelector(".rounds__warning")!.textContent).toBe(`Worth checking ${withoutCodes(warned[0]!.warnings[0]!.text)}`);
     // Its link goes to the event.
+    // 11n2, item 6: the link opens the event's form, at the field the note is about: Seed's recorded conversion price.
     fireEvent.click(within(warningList()).getByRole("button", { name: "Event 15, Series A Preferred, recorded as issued" }));
-    expect(document.activeElement).toBe(within(ledger()).getByRole("heading", { level: 3, name: /^15\. Series A Preferred/ }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.activeElement).toBe(within(card(/^15\. Series A Preferred/)).getByLabelText("Seed Preferred's conversion price ($)"));
     // The cap table after its last event, beside them (answer 5).
     expect(within(ledger()).getByRole("region", { name: /^The cap table after event 18, Transferred$/ })).toBeTruthy();
   });
@@ -376,8 +378,9 @@ describe("a refused event", () => {
     }
     expect(refusal).toBeInstanceOf(LedgerRefusal);
     type(within(card(/^2\. Common Stock issued/)).getByLabelText("Date"), "2021-01-01");
+    // 11n2, item 7: the engine's words, its dates as the page writes them.
     expect(within(card(/^2\. Common Stock issued/)).getByRole("alert").textContent).toBe(
-      `This event has a problem, so the payouts can't update: ${withoutCodes(refusal!.message)}`,
+      "This event has a problem, so the payouts can't update: Jan 1, 2021 is before the company's incorporation on Jan 15, 2021",
     );
     expect(withoutCodes(refusal!.message)).toBe("2021-01-01 is before the company's incorporation on 2021-01-15");
     openTab("Payouts");
@@ -399,7 +402,7 @@ describe("a refused event", () => {
     openTab("Ledger");
     expect(within(ledger()).queryAllByRole("alert")).toEqual([]);
     expect(card(/^6\. Seed Preferred/).querySelector(".rounds__refused")!.textContent).toBe(
-      "The ledger can't read this event yet: 2022-06-30 is before 2023-01-01, the date of event 5, Options granted, above it: a ledger's events are in date order. " +
+      "The ledger can't read this event yet: Jun 30, 2022 is before Jan 1, 2023, the date of event 5, Options granted, above it: a ledger's events are in date order. " +
         "The payouts still use the events as they did, but nothing in them is checked until it's fixed.",
     );
     expect(worth().querySelector(".worth-checking__refused")!.textContent).toBe(
@@ -425,7 +428,7 @@ describe("a refused event", () => {
     fireEvent.click(within(ledger()).getAllByRole("button", { name: "Edit Options granted" })[1]!);
     const date = () => within(card(/^7\. Options granted/)).getByLabelText("Date");
     type(date(), "2022-01-01");
-    const words = "2022-01-01 is before 2022-06-30, the date of event 6, Seed Preferred, a priced round, above it: a ledger's events are in date order";
+    const words = "Jan 1, 2022 is before Jun 30, 2022, the date of event 6, Seed Preferred, a priced round, above it: a ledger's events are in date order";
     expect(document.getElementById(`${date().id}-error`)!.textContent).toBe(words);
     expect(within(card(/^7\. Options granted/)).getByRole("alert").textContent).toBe(`This event has a problem, so the payouts can't update: ${words}`);
     // Said once: no "can't read" note beside it, on its card or any other.

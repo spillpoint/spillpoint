@@ -18,7 +18,7 @@ import { NotShownYet, checkShown, draftFromExit } from "./draft.ts";
 import type { Paper } from "./papers.ts";
 import type { Draft } from "./draft.ts";
 import { conversionLines, conversionRows } from "./conversions.ts";
-import { dateText, dollars, dollarsAndCents, halfUp, percent, sharePrice, strikeText, withoutCodes } from "./format.ts";
+import { dateText, dollars, dollarsAndCents, halfUp, percent, possessive, sharePrice, strikeText, withoutCodes } from "./format.ts";
 import { safesOwnCompanyText } from "./saleLimits.ts";
 
 type Decimal = D;
@@ -435,6 +435,7 @@ export function eventViews(rounds: Rounds, tables: TableAfter[]): EventView[] {
         order: Array.isArray(first!.issue_order) ? (first!.issue_order as string[]) : null,
       }
     : null;
+  const papersLots = lotsNamed(rounds.events);
   return tables.map((t, i) => {
     const ev = rounds.events[i]!;
     const ct = t.capTable;
@@ -449,7 +450,7 @@ export function eventViews(rounds: Rounds, tables: TableAfter[]): EventView[] {
     };
     const total = ct.positions.reduce((sum, p) => sum.plus(asConverted(p.security, p.shares)), ct.unissuedPool);
     const share = (n: Decimal) => (total.isZero() ? ZERO : n.div(total));
-    const described = describe(ev, t, holder, security, i > 0 ? tables[i - 1]! : null, starting);
+    const described = describe(ev, t, holder, security, i > 0 ? tables[i - 1]! : null, starting, papersLots);
     const lines = described.lines;
     // 11k2: the record's first plan's reserve is the plan's adoption (L4).
     const title = ev.type === "plan_increase" && rounds.events.findIndex((e) => e.type === "plan_increase") === i ? "Plan adopted" : described.title;
@@ -464,8 +465,8 @@ export function eventViews(rounds: Rounds, tables: TableAfter[]): EventView[] {
       pool: { shares: ct.unissuedPool, fullyDiluted: share(ct.unissuedPool) },
       stakes,
       outstanding: [
-        ...(ct.unconvertedSafes ?? []).map((f) => `${holder(f.holder)}'s SAFE, ${dollars(f.purchaseAmount)}`),
-        ...(ct.unconvertedNotes ?? []).map((n) => `${holder(n.holder)}'s convertible note, ${dollars(n.principal)} plus interest`),
+        ...(ct.unconvertedSafes ?? []).map((f) => `${possessive(holder(f.holder))} SAFE, ${dollars(f.purchaseAmount)}`),
+        ...(ct.unconvertedNotes ?? []).map((n) => `${possessive(holder(n.holder))} convertible note, ${dollars(n.principal)} plus interest`),
       ],
     };
   });
@@ -476,12 +477,33 @@ type Name = (id: unknown) => string;
 /** ", with a 20% discount", or nothing without one. */
 const discountText = (discount: unknown) => (discount != null && !new D(String(discount)).isZero() ? `, with a ${pct(new D(String(discount)))} discount` : "");
 
-function describe(ev: Json, after: TableAfter, holder: Name, security: Name, previous: TableAfter | null, starting: Starting | null): { title: string; lines: Line[] } {
+/**
+ * 11n2, item 4: the lots the record's papers name, certificate numbers: each `lot` and `new_lot` an event gives. A lot
+ * spillpoint names after its event and holder, where the papers give none, isn't shown on a card.
+ */
+function lotsNamed(events: Json[]): Set<string> {
+  const found = new Set<string>();
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") {
+      for (const [k, x] of Object.entries(v)) {
+        if ((k === "lot" || k === "new_lot") && typeof x === "string" && x.trim()) found.add(x.trim());
+        else walk(x);
+      }
+    }
+  };
+  walk(events);
+  return found;
+}
+
+function describe(
+  ev: Json, after: TableAfter, holder: Name, security: Name, previous: TableAfter | null, starting: Starting | null, papersLots: ReadonlySet<string> = new Set(),
+): { title: string; lines: Line[] } {
   // A round's own events are as buildCapTables gives them, in the ledger as out of it.
   const t = after as CapTableAfterEvent;
   const before = previous as CapTableAfterEvent | null;
   const d = after.details;
-  if ("movements" in after && !ROUND_EVENTS.has(d.kind)) return { title: ledgerTitle(ev, security), lines: movementLines(after, holder, security) };
+  if ("movements" in after && !ROUND_EVENTS.has(d.kind)) return { title: ledgerTitle(ev, security), lines: movementLines(after, holder, security, papersLots) };
   const items = (key: string) => (ev[key] as Json[] | undefined) ?? [];
   switch (d.kind) {
     case "start":
@@ -580,13 +602,14 @@ function ledgerTitle(ev: Json, security: Name): string {
 /**
  * What a ledger's own event moved (L22), one line each: a lot's change in its class and what it holds after, a SAFE's
  * or note's amount, and the pool's change. The ledger's words for each kind come with its event's own form (11j2b).
+ * 11n2, item 4: a lot is named only where the papers name it, a certificate number; a SAFE or note by its holder.
  */
-function movementLines(t: LedgerTable, holder: Name, security: Name): string[] {
+function movementLines(t: LedgerTable, holder: Name, security: Name, papersLots: ReadonlySet<string>): string[] {
   const signed = (n: Decimal, text: (abs: Decimal) => string) => `${n.isNegative() ? "less" : "plus"} ${text(n.abs())}`;
   const lines = t.movements.map((m) => {
-    if (m.kind === "lot") return `${holder(m.holder)}, lot ${m.lot}: ${signed(m.shares, count)} ${security(m.security)}, ${count(m.after)} after.`;
-    if (m.kind === "safe") return `${holder(m.holder)}'s SAFE ${m.safe}: ${signed(m.amount, dollars)}, ${dollars(m.after)} after.`;
-    return `${holder(m.holder)}'s note ${m.note}: ${signed(m.principal, dollars)} of principal, ${dollars(m.after)} after.`;
+    if (m.kind === "lot") return `${holder(m.holder)}${papersLots.has(m.lot) ? `, lot ${m.lot}` : ""}: ${signed(m.shares, count)} ${security(m.security)}, ${count(m.after)} after.`;
+    if (m.kind === "safe") return `${possessive(holder(m.holder))} SAFE: ${signed(m.amount, dollars)}, ${dollars(m.after)} after.`;
+    return `${possessive(holder(m.holder))} note: ${signed(m.principal, dollars)} of principal, ${dollars(m.after)} after.`;
   });
   if (!t.poolChange.isZero()) lines.push(`The unissued pool: ${signed(t.poolChange, count)} shares, ${count(t.capTable.unissuedPool)} after.`);
   return lines.length > 0 ? lines : ["Nothing held changed."];
@@ -639,13 +662,13 @@ function roundLines(
     return r ? { text, details: conversionLines(r, d.price, t.date, security(r.series)), fold: "How it converts" } : text;
   };
   for (const c of d.safeConversions) {
-    lines.push(explained(c.safe, `${holder(c.holder)}'s SAFE converts at its ${c.method} price, ${price(c.conversionPrice)} a share, into ${count(c.shares)} shares of ${security(c.series)}.`));
+    lines.push(explained(c.safe, `${possessive(holder(c.holder))} SAFE converts at its ${c.method} price, ${price(c.conversionPrice)} a share, into ${count(c.shares)} shares of ${security(c.series)}.`));
   }
   for (const c of d.noteConversions) {
     lines.push(
       explained(
         c.note,
-        `${holder(c.holder)}'s note converts ${dollarsAndCents(c.amountConverting)} (${dollarsAndCents(c.principal)} and ${dollarsAndCents(c.interest)} interest) ` +
+        `${possessive(holder(c.holder))} note converts ${dollarsAndCents(c.amountConverting)} (${dollarsAndCents(c.principal)} and ${dollarsAndCents(c.interest)} interest) ` +
           `at its ${c.method} price, ${price(c.conversionPrice)} a share, into ${count(c.shares)} shares of ${security(c.series)}.`,
       ),
     );
@@ -677,7 +700,7 @@ function roundLines(
   }
   for (const a of d.antiDilution) {
     const text =
-      `${security(a.series)}'s anti-dilution (${RULES[a.rule]}) lowers its conversion price from ${price(a.cp1)} to ${price(a.cp2)}, ` +
+      `${possessive(security(a.series))} anti-dilution (${RULES[a.rule]}) lowers its conversion price from ${price(a.cp1)} to ${price(a.cp2)}, ` +
       `so each share converts into ${halfUp(a.newConversionRatio, 6).toFixed(6)} common. Its preference doesn't change.`;
     // With conversions, each piece's line goes under it, as its explanation; and for a starting series, how the
     // order its SAFEs and notes were issued in was read (R31).
@@ -765,9 +788,9 @@ function pieceLines(a: AntiDilutionAdjustment, ev: Json, d: RoundDetails, holder
   const series = security(a.series);
   const owner = (id: string) => {
     const safe = d.safeConversions.find((c) => c.safe === id);
-    if (safe) return `${holder(safe.holder)}'s SAFE`;
+    if (safe) return `${possessive(holder(safe.holder))} SAFE`;
     const note = d.noteConversions.find((c) => c.note === id);
-    return note ? `${holder(note.holder)}'s note` : id;
+    return note ? `${possessive(holder(note.holder))} note` : id;
   };
   return (a.pieces ?? []).map((p) => {
     if (p.inA) {
@@ -780,7 +803,7 @@ function pieceLines(a: AntiDilutionAdjustment, ev: Json, d: RoundDetails, holder
     const where = p.price.lt(a.cp1) ? "below" : p.price.eq(a.cp1) ? "at" : "above";
     const verdict = p.counted ? `so it counts against ${series}` : "so it doesn't count";
     return p.kind === "new_money"
-      ? `New money at ${show(p.price)} a share: ${where} ${series}'s ${show(a.cp1)}, ${verdict}.`
+      ? `New money at ${show(p.price)} a share: ${where} ${possessive(series)} ${show(a.cp1)}, ${verdict}.`
       : `${owner(p.id!)} converts at ${show(p.price)} a share: ${where} ${show(a.cp1)}, ${verdict}.`;
   });
 }

@@ -88,7 +88,7 @@ import type { ExitInput } from "spillpoint";
 
 import { NotShownYet, buildExit, checkShown, draftFromExit, scratchDraft, withoutStock } from "./draft.ts";
 import type { Draft } from "./draft.ts";
-import { shortDollars, withoutCodes } from "./format.ts";
+import { possessive, shortDollars, withoutCodes } from "./format.ts";
 import { recordBase, tableRecord, trialPart, trialsOn } from "./modeling.ts";
 import { readAnswers } from "./ocfExport.ts";
 import type { OcfAnswer } from "./ocfExport.ts";
@@ -547,6 +547,6 @@ function readView(value: unknown, exit: ExitInput, fields: string[]): View | str
   if (v.part == null || v.tab == null) return "Its view needs both the part and the tab it was saved on, or neither.";
   if (typeof v.part !== "string" || !(v.part in TABS_OF)) return `Its view's part, ${JSON.stringify(v.part)}, isn't one of the page's: cap_table or modeling.`;
   const tabs = TABS_OF[v.part as PartId];
-  if (typeof v.tab !== "string" || !tabs.includes(v.tab as TabId)) return `Its view's tab, ${JSON.stringify(v.tab)}, isn't one of ${v.part}'s: ${tabs.length > 2 ? `${tabs.slice(0, -1).join(", ")} or ${tabs.at(-1)}` : tabs.join(" or ")}.`;
+  if (typeof v.tab !== "string" || !tabs.includes(v.tab as TabId)) return `Its view's tab, ${JSON.stringify(v.tab)}, isn't one of ${possessive(v.part)}: ${tabs.length > 2 ? `${tabs.slice(0, -1).join(", ")} or ${tabs.at(-1)}` : tabs.join(" or ")}.`;
   return { exitValue: x.toString(), you: v.you, where: { part: v.part as PartId, tab: v.tab as TabId } };
 }

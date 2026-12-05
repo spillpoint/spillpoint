@@ -22,7 +22,7 @@ import { D, InputError, UnsupportedTermError, parseExact, prepare, readExit } fr
 import type { ExitInput, Participation, PreparedCapTable } from "spillpoint";
 
 import { blankMessage, exitFieldName } from "./blankNames.ts";
-import { amountText, parseDollars, priceText, withoutCodes } from "./format.ts";
+import { amountText, parseDollars, possessive, priceText, withoutCodes } from "./format.ts";
 
 export interface DraftHolder {
   /** The editor's own handle, stable while names change. */
@@ -274,7 +274,7 @@ export function checkShown(capTable: unknown): void {
     for (const x of ct[list] as Json[]) {
       if (x == null || typeof x !== "object") continue;
       const extra = Object.keys(x).find((f) => !SHOWN_OUTSTANDING_FIELDS[list].includes(f) && x[f] != null);
-      if (extra) refuse(`"${extra}" on ${holderName(x.holder)}'s ${list === "unconverted_safes" ? "SAFE" : "convertible note"}`, false);
+      if (extra) refuse(`"${extra}" on ${possessive(holderName(x.holder))} ${list === "unconverted_safes" ? "SAFE" : "convertible note"}`, false);
     }
   }
   checkShownCarveOut(ct.carve_out);
@@ -1154,7 +1154,7 @@ export function checkBuilt(b: Built): Checked {
     // Said plainly, without the note's id.
     if (e instanceof InputError && e.path === "exit.exit_date" && b.json.exit_date === undefined) {
       const series = /^exit\.exit_date: (.+) accrues cumulative dividends/.exec(e.message)?.[1];
-      const what = series ? `${series}'s cumulative dividends accrue` : "a convertible note accrues interest";
+      const what = series ? `${possessive(series)} cumulative dividends accrue` : "a convertible note accrues interest";
       // 11l3, item 2: a blank too, the sale's date, so it's what's left to finish.
       const blanks = [{ field: fieldId.exitDate, name: "the date of the sale" }];
       return { ok: false, field: fieldId.exitDate, message: `Fill this in: ${what} up to the date of the sale.`, error, blank: true, blanks, where: "sale" };

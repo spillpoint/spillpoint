@@ -48,12 +48,14 @@ interface Props {
 export function namingEvents(text: string, events: Json[]): string {
   const titles = titlesOf(events);
   const at = new Map(events.map((e, i) => [String(e.id ?? ""), i] as const).filter(([id]) => id !== ""));
-  if (at.size === 0) return text;
+  if (at.size === 0) return text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => dateText(iso) ?? iso);
   const ids = [...at.keys()].sort((a, b) => b.length - a.length).map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  return text.replace(new RegExp(`\\b([Ee])vent (${ids.join("|")})(?=['\\s,.:;]|$)( (?=[a-z]))?`, "g"), (_, e: string, id: string, more: string | undefined) => {
+  const named = text.replace(new RegExp(`\\b([Ee])vent (${ids.join("|")})(?=['\\s,.:;]|$)( (?=[a-z]))?`, "g"), (_, e: string, id: string, more: string | undefined) => {
     const i = at.get(id)!;
     return `${e}vent ${i + 1}, ${titles[i]}${more ? ", " : ""}`;
   });
+  // 11n2, item 7: dates as the page writes them.
+  return named.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => dateText(iso) ?? iso);
 }
 
 /** The engine's notes in its words, with numbers rounded to OCF's 10 places apart: there can be many of those. */

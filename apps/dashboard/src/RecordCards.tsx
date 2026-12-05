@@ -8,8 +8,9 @@
 
 import { useState } from "react";
 
+import { isBlankMessage } from "./blankNames.ts";
 import { Field, SelectField } from "./fields.tsx";
-import { dateText } from "./format.ts";
+import { dateText, possessive } from "./format.ts";
 import { companyPapersFor, markIn, markPaper, papersFor } from "./papers.ts";
 import type { Paper } from "./papers.ts";
 import { asTypedAll, problemAt, recordFieldId } from "./roundsDraft.ts";
@@ -174,7 +175,7 @@ export function CompanyFields({ draft, onDraft, problem, classes }: { draft: Rou
                   onChange={(v) => row(i, { shares: v.trim() === "" ? null : v })}
                   error={errorFor(problem, recordFieldId("company", `authorized[${i}].shares`))}
                 />
-                <button type="button" className="remove" aria-label={cls ? `Remove ${nameOf(cls)}'s authorized shares` : `Remove row ${i + 1} of the shares authorized`} onClick={() => set("authorized", authorized.filter((_, j) => j !== i))}>
+                <button type="button" className="remove" aria-label={cls ? `Remove ${possessive(nameOf(cls))} authorized shares` : `Remove row ${i + 1} of the shares authorized`} onClick={() => set("authorized", authorized.filter((_, j) => j !== i))}>
                   Remove
                 </button>
               </li>
@@ -276,7 +277,9 @@ export function PlanFields({ draft, onDraft, problem }: { draft: RoundsDraft; on
   };
   const returns = plan?.returns_to_pool;
   const returnsId = recordFieldId("plan", "returns_to_pool");
-  const returnsError = errorFor(problem, returnsId);
+  // A blank is listed as what's left to finish, on the event that adopts the plan (11n2, item 3), not said here.
+  const asked = errorFor(problem, returnsId);
+  const returnsError = asked && !isBlankMessage(asked) ? asked : null;
   return (
     <>
       <Field

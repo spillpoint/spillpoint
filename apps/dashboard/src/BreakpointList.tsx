@@ -7,7 +7,7 @@ import { D } from "spillpoint";
 
 import type { BreakpointView } from "./analysis.ts";
 import type { Change } from "./curves.ts";
-import { dollars, dollarsAndCents, halfUp, shortDollars } from "./format.ts";
+import { dollars, dollarsAndCents, halfUp, possessive, shortDollars } from "./format.ts";
 
 type Decimal = D;
 
@@ -26,7 +26,7 @@ export function BreakpointList({ breakpoints, changes, yourName, exitValue, onEx
       <h2 id="breakpoints-heading">Breakpoints</h2>
       <p className="card__intro">
         A breakpoint is an exit value where someone's payout bends or jumps. The ones marked "Changes your payout" are where{" "}
-        {yourName}'s payout bends or jumps. Choose one to move the exit value there.
+        {possessive(yourName)} payout bends or jumps. Choose one to move the exit value there.
       </p>
       {breakpoints.length === 0 ? (
         <p>No breakpoints in this range: every payout is a straight line.</p>

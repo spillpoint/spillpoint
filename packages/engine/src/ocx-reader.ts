@@ -15,6 +15,7 @@ import { Draft } from "./ocx-import.ts";
 import { NO_FIELD } from "./ocx-notes.ts";
 import type { CapTableImport } from "./imports.ts";
 import type { OcxWorkbook } from "./ocx.ts";
+import { possessive } from "./words.ts";
 
 const SEVEN = ["Summary View", "Stakeholder View"];
 const FIVE = ["Summary Snapshot", "Stakeholder Snapshot"];
@@ -38,7 +39,7 @@ export function readOcx(workbook: OcxWorkbook): CapTableImport {
   if (!layout) return unsupported("ocx_layout", version ?? "", "the workbook has none of the tabs an OCX layout spillpoint reads has");
   const others = layout === "0.7" ? [...FIVE, "Detailed Snapshot"] : [...SEVEN, "Detailed Snapshot"];
   const stray = names.find((n) => others.includes(n));
-  if (stray) malformed("mixed_layout", stray, `a tab of another OCX layout beside ${layout}'s`);
+  if (stray) malformed("mixed_layout", stray, `a tab of another OCX layout beside ${possessive(layout)}`);
 
   const draft = new Draft();
   if (version) draft.notes.add("version_label", undefined, version);

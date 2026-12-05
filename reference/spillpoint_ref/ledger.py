@@ -224,11 +224,15 @@ def check_recorded_round(before, ev, holders, recorded_pool_after, later_closing
     # Each purchase's shares: its amount ÷ the price, rounded down (R3). They need no round worked out.
     warnings += check_purchases(ev, p_text, holders)
     # L14: an earlier series with no anti-dilution whose recorded conversion price changed is its own warning, on the
-    # round (L15). It needs no round worked out either.
+    # round (L15). It needs no round worked out either. A price recorded within the rounding of the one before, as it's
+    # written (the band), is no change (11n2, item 9).
     given = ev.get("conversion_prices", {})
     for sid in before.preferred_ids():
         sec = before.securities[sid]
-        if sec["anti_dilution"] != "none" or sid not in given or parse(given[sid]) == sec["conversion_price"]:
+        if sec["anti_dilution"] != "none" or sid not in given:
+            continue
+        cp_lo, cp_hi, _ = band(given[sid])
+        if cp_lo <= sec["conversion_price"] <= cp_hi:
             continue
         rec = parse(given[sid])
         warnings.append({"code": "conversion_price_without_anti_dilution", "event": ev["id"], "subject": sid,

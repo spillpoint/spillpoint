@@ -38,6 +38,7 @@ import type { Draft, DraftHolder } from "./draft.ts";
 import type { Paper } from "./papers.ts";
 import { lastOnOrBefore, ledgerInput } from "./rounds.ts";
 import type { Rounds } from "./rounds.ts";
+import { dateText, dollars, parseDollars, possessive } from "./format.ts";
 
 type Json = Record<string, unknown>;
 
@@ -915,7 +916,7 @@ function recordFieldName(d: RoundsDraft, card: string, path: string): string | n
   const row = /^authorized\[(\d+)\]\.shares$/.exec(path);
   if (card === "company" && row) {
     const cls = classNameIn(d, String(((d.company?.authorized as Json[] | undefined)?.[Number(row[1])] ?? {}).class ?? ""));
-    if (cls) return `${cls.endsWith("s") ? `${cls}'` : `${cls}'s`} shares authorized`;
+    if (cls) return `${possessive(cls)} shares authorized`;
   }
   const field = path.replace(/\[\d+\]/g, "[]");
   const names: Record<string, string> = {
@@ -991,11 +992,15 @@ export function locate(d: RoundsDraft, path: string, message: string): RoundsPro
   const card = /^inputs\.(company|plan)(?:\.(.+))?$/.exec(path);
   if (card) {
     const at = card[2] ?? "";
+    // 11n2, item 3: where the record adopts the plan in an event, what the plan still needs is listed together, as
+    // what's left to finish. On the Equity plan card alone, its question's words show until it's answered (11j2b2).
+    const adopting = card[1] === "plan" && (blank || at === "returns_to_pool") ? planBlanks(d) : null;
+    if (adopting && adopting.length > 0) return listed(adopting);
     return { ...said(() => recordFieldName(d, card[1]!, at)), event: null, fields: at ? [recordFieldId(card[1] as "company" | "plan", at)] : [] };
   }
   const holder = /^inputs\.holders\[(\d+)\]/.exec(path);
   if (holder) {
-    return { ...said(() => `holder ${Number(holder[1]) + 1}'s name`), event: null, fields: [holderFieldId(d.holders[Number(holder[1])]?.key ?? "")] };
+    return { ...said(() => `holder ${possessive(Number(holder[1]) + 1)} name`), event: null, fields: [holderFieldId(d.holders[Number(holder[1])]?.key ?? "")] };
   }
   // R31: the starting table's fields are the Cap table tab's, found as that tab finds its own.
   const table = /^inputs\.events\[(\d+)\]\.cap_table(.*)$/.exec(path);
@@ -1011,8 +1016,9 @@ export function locate(d: RoundsDraft, path: string, message: string): RoundsPro
   const event = m ? d.events[Number(m[1])] : undefined;
   // L4 (from the 11k1c review): a plan's reserve with no plan yet is asked for the plan on its own form, or in the
   // setup's step 3, so the page says that, in its words, rather than the engine's.
+  // 11n2, item 3: they're blanks, listed as what's left to finish (11l3, item 2): the plan's name, its question and its shares.
   if (event?.json.type === "plan_increase" && /needs the ledger's plan, and none is given/.test(detail)) {
-    return { message: "Enter the plan's name and its question first: a plan's reserve needs the plan.", event: event.key, fields: [recordFieldId("plan", "name")] };
+    return listed(planBlanks(d, event) ?? [{ event: event.key, fields: [recordFieldId("plan", "name")], name: "the plan's name" }]);
   }
   if (!m || !event) {
     const s = said(() => null);
@@ -1047,7 +1053,7 @@ export function locate(d: RoundsDraft, path: string, message: string): RoundsPro
  * does, "event 18, Transferred", on the event's card, on the Table and in step 8 alike. Only where the engine's words
  * name an event (L1, L2, L3, L4, L12): an id that's also a class's, as Quillfern's "seed" is, is left alone elsewhere.
  */
-export function namingEvents(d: Pick<RoundsDraft, "events">, text: string): string {
+export function namingEvents(d: Pick<RoundsDraft, "events"> & { holders?: RoundsHolder[] }, text: string): string {
   let out = text;
   d.events.forEach((e, i) => {
     const id = String(e.json.id ?? "");
@@ -1060,7 +1066,7 @@ export function namingEvents(d: Pick<RoundsDraft, "events">, text: string): stri
       .replace(new RegExp(`the date of ${at} above it`, "g"), `the date of ${named}, above it`)
       // L4: "the plan's shares are reserved by plan_adopted:", "the pool is set by option_pool's create_pool:".
       .replace(new RegExp(`reserved by ${at}${end}`, "g"), `reserved by ${named}`)
-      .replace(new RegExp(`set by ${at}'s create_pool`, "g"), `set by ${named}`)
+      .replace(new RegExp(`set by ${possessive(at)} create_pool`, "g"), `set by ${named}`)
       // L3: "… is already a lot in this ledger, from first_grants:".
       .replace(new RegExp(`in this ledger, from ${at}${end}`, "g"), `in this ledger, from ${named}`)
       // L1: "… is no longer outstanding: it converted in seed", "it was repaid in repay_n".
@@ -1068,7 +1074,115 @@ export function namingEvents(d: Pick<RoundsDraft, "events">, text: string): stri
       // L12: "series_a isn't a recorded round".
       .replace(new RegExp(`^${at} isn't a recorded round`), `${named} isn't a recorded round`);
   });
-  return out;
+  // 11n2, item 4: a SAFE or note named by its id, named as the page names one, "Angel S's SAFE, $100,000".
+  for (const c of convertibleNames(d)) {
+    const at = c.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const end = "(?=[\\s,.:;)']|$)( (?=[a-z]))?";
+    out = out
+      // "Noteholder N's note n1 is still outstanding" → "Noteholder N's note, $250,000, is still outstanding".
+      .replace(new RegExp(`\\b${c.kind} ${at}${end}`, "g"), (_, more: string | undefined) => `${c.kind}${c.tail}${more ? ", " : ""}`)
+      // "the amendment gives safe-1 a …", "safe-1 has a …", "safe-1 is no longer outstanding: …".
+      .replace(new RegExp(`(^|gives )${at}${end}`, "g"), (_, lead: string, more: string | undefined) => `${lead}${c.label}${more ? ", " : ""}`);
+  }
+  // 11n2, item 7: dates as the page writes them, "Sep 30, 2023", as it names events for their ids.
+  return out.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => dateText(iso) ?? iso);
+}
+
+/**
+ * The record's SAFEs and notes as the page names them (11n2, item 4; P15, item 7): "Angel S's SAFE, $100,000", with its
+ * id only where two would otherwise read the same. `tail` is what follows the kind: ", $100,000".
+ */
+function convertibleNames(d: Pick<RoundsDraft, "events"> & { holders?: RoundsHolder[] }): { id: string; kind: "SAFE" | "note"; label: string; tail: string }[] {
+  if (!d.holders) return [];
+  const holders = d.holders;
+  const all = d.events.flatMap((e) => {
+    const type = e.json.type;
+    if (type !== "safes" && type !== "notes") return [];
+    return ((e.json[type] as Json[] | undefined) ?? []).flatMap((row) => {
+      const id = String(row.id ?? "");
+      if (!id) return [];
+      const kind: "SAFE" | "note" = type === "safes" ? "SAFE" : "note";
+      const amount = parseDollars(String((type === "safes" ? row.purchase_amount : row.principal) ?? ""));
+      const holder = holders.find((h) => h.key === row.holder)?.name ?? String(row.holder ?? "");
+      return [{ id, kind, holder, amount: amount ? `, ${dollars(amount)}` : "" }];
+    });
+  });
+  const same = (c: (typeof all)[number]) => all.filter((x) => x.kind === c.kind && x.holder === c.holder && x.amount === c.amount).length > 1;
+  return all.map((c) => {
+    const tail = `${c.amount}${same(c) ? ` (${c.id})` : ""}`;
+    return { id: c.id, kind: c.kind, tail, label: `${possessive(c.holder)} ${c.kind}${tail}` };
+  });
+}
+
+/**
+ * 11n2, item 6: the field on its event's form a "Worth checking" note is about, by its DOM id, where there is one: a
+ * recorded count by its lot, the plan's new total for the pool, an earlier series' recorded conversion price, the price
+ * for the pre-money, a grant's shares past the pool, an undated event's date. Null where none is.
+ */
+export function warningFieldId(d: RoundsDraft, eventKey: string, w: { code: string; subject: string | null }): string | null {
+  const ev = d.events.find((e) => e.key === eventKey);
+  if (!ev) return null;
+  const j = ev.json;
+  const id = (path: string) => eventFieldId(eventKey, path);
+  const keys = holderKeyById(d);
+  // A line by its lot: the one the papers name, or spillpoint's, after the event and the holder, SAFE or note (L3).
+  const lineOf = (list: string, by: (row: Json, rest: string) => boolean): number => {
+    const rows = (j[list] as Json[] | undefined) ?? [];
+    const named = rows.findIndex((r) => String(r.lot ?? "").trim() === w.subject);
+    if (named >= 0) return named;
+    const prefix = `${String(j.id)}:`;
+    return w.subject?.startsWith(prefix) ? rows.findIndex((r) => !String(r.lot ?? "").trim() && by(r, w.subject!.slice(prefix.length))) : -1;
+  };
+  const byHolder = (r: Json, rest: string) => r.holder === keys.get(rest) || r.holder === rest;
+  const byConvertible = (r: Json, rest: string) => String(r.safe ?? r.note ?? "") === rest;
+  switch (w.code) {
+    case "undated_event":
+    case "later_closing_past_90_days":
+      return id("date");
+    case "conversion_price_without_anti_dilution":
+      return w.subject ? id(`conversion_prices.${w.subject}`) : null;
+    case "over_pool": {
+      const g = lineOf("grants", byHolder);
+      if (g >= 0) return id(`grants[${g}].shares`);
+      const i = lineOf("issues", byHolder);
+      return i >= 0 ? id(`issues[${i}].shares`) : null;
+    }
+    case "recorded_differs":
+    case "conversion_preference_above_price": {
+      if (w.subject === "pool") return id("plan_shares_reserved");
+      const p = lineOf("purchases", byHolder);
+      if (p >= 0) return id(`purchases[${p}].shares`);
+      const c = lineOf("conversions", byConvertible);
+      if (c >= 0) return id(`conversions[${c}].shares`);
+      // The round's own series: its pre-money, which its price implies. An earlier series: its conversion price.
+      if (w.subject && w.subject === (j.series as Json | undefined)?.id) return id("price_per_share");
+      return w.subject ? id(`conversion_prices.${w.subject}`) : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * 11n2, item 3: what a plan its adoption needs still lacks, each a blank on the adoption's card: the plan's name and its
+ * question, on the Equity plan card's fields, and the adoption's shares. `adoption` is the event that adopts it, or the
+ * record's first plan's reserve (L4); null where the record adopts no plan in an event.
+ */
+function planBlanks(d: RoundsDraft, adoption?: EventDraft): Blank[] | null {
+  const event = adoption ?? d.events.find((e) => e.json.type === "plan_increase");
+  if (!event) return null;
+  const plan = d.plan as Json | undefined;
+  const blanks: Blank[] = [];
+  if (!String(plan?.name ?? "").trim()) blanks.push({ event: event.key, fields: [recordFieldId("plan", "name")], name: "the plan's name" });
+  if (typeof plan?.returns_to_pool !== "boolean") blanks.push({ event: event.key, fields: [recordFieldId("plan", "returns_to_pool")], name: "whether cancelled grants go back to the pool" });
+  if (String(event.json.shares_reserved ?? "").trim() === "") blanks.push({ event: event.key, fields: [eventFieldId(event.key, "shares_reserved")], name: "the plan's shares" });
+  return blanks;
+}
+
+/** Blanks the page lists itself, as a problem: the first named in its message, every one listed (11l3, item 2). */
+function listed(blanks: Blank[]): RoundsProblem {
+  const first = blanks[0]!;
+  return { message: blankMessage(first.name), event: first.event, fields: first.fields, blank: true, name: first.name, blanks };
 }
 
 /** A message that names no field keeps its path, so it can still be found. */

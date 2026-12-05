@@ -7,6 +7,7 @@ import type { Decimal } from "decimal.js";
 import { D } from "./decimal.ts";
 import { ImportRefusal } from "./errors.ts";
 import type { OcfTerm } from "./stable-names.ts";
+import { possessive } from "./words.ts";
 
 export type Json = Record<string, unknown>;
 
@@ -27,13 +28,13 @@ export function required(o: Json, field: string, subject: string): unknown {
 
 export function text(o: Json, field: string, subject: string): string {
   const v = required(o, field, subject);
-  if (typeof v !== "string" || v === "") throw malformed("bad_value", subject, `${subject}'s ${field} should be text`);
+  if (typeof v !== "string" || v === "") throw malformed("bad_value", subject, `${possessive(subject)} ${field} should be text`);
   return v;
 }
 
 export function ids(o: Json, field: string, subject: string): string[] {
   const v = required(o, field, subject);
-  if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) throw malformed("bad_value", subject, `${subject}'s ${field} should be a list of ids`);
+  if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) throw malformed("bad_value", subject, `${possessive(subject)} ${field} should be a list of ids`);
   return v as string[];
 }
 
@@ -43,7 +44,7 @@ export function date(o: Json, field: string, subject: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
   const ms = m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : NaN;
   if (!m || Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 10) !== v) {
-    throw malformed("bad_value", subject, `${subject}'s ${field}, "${v}", isn't a date written YYYY-MM-DD`);
+    throw malformed("bad_value", subject, `${possessive(subject)} ${field}, "${v}", isn't a date written YYYY-MM-DD`);
   }
   return v;
 }
@@ -55,7 +56,7 @@ export function numericText(value: unknown, field: string, subject: string): str
   // Some OCF integers (a convertible's seniority) are JSON numbers; a whole JSON number is exact.
   if (typeof value === "number" && Number.isSafeInteger(value)) return String(value);
   if (typeof value !== "string" || !NUMERIC.test(value)) {
-    throw malformed("bad_value", subject, `${subject}'s ${field}, ${JSON.stringify(value)}, isn't a number written as OCF writes one`);
+    throw malformed("bad_value", subject, `${possessive(subject)} ${field}, ${JSON.stringify(value)}, isn't a number written as OCF writes one`);
   }
   return value;
 }
@@ -71,7 +72,7 @@ export function optionalNumeric(o: Json, field: string, subject: string): Decima
 /** A share count: OCF allows fractions, but a cap table holds whole shares, so a fraction is refused (O5). */
 export function shares(o: Json, field: string, subject: string): Decimal {
   const n = numeric(o, field, subject);
-  if (n.isNegative() || n.isZero()) throw malformed("bad_value", subject, `${subject}'s ${field} should be more than zero`);
+  if (n.isNegative() || n.isZero()) throw malformed("bad_value", subject, `${possessive(subject)} ${field} should be more than zero`);
   if (!n.isInteger()) throw unsupported("fractional_shares", subject, `${subject} has ${shown(n)} shares; spillpoint holds whole shares only`);
   return n;
 }
@@ -79,7 +80,7 @@ export function shares(o: Json, field: string, subject: string): Decimal {
 /** OCF's Monetary, `{amount, currency}`. Every currency has already been checked as US dollars (O2). */
 export function money(o: Json, field: string, subject: string): { amount: Decimal; written: string } {
   const m = required(o, field, subject);
-  if (!isObject(m)) throw malformed("bad_value", subject, `${subject}'s ${field} should be an amount and a currency`);
+  if (!isObject(m)) throw malformed("bad_value", subject, `${possessive(subject)} ${field} should be an amount and a currency`);
   const written = numericText(m.amount, `${field}.amount`, subject);
   return { amount: new D(written), written };
 }

@@ -387,7 +387,8 @@ describe("a refusal naming an event as the Ledger does (11l1 review, item 4)", (
     click("Add it at the end");
     const added = within(ledger()).getAllByRole("listitem").filter((li) => li.classList.contains("rounds__event")).at(-1)!;
     type(within(added).getByLabelText("Date"), "2025-01-01");
-    const words = "2025-01-01 is before 2025-03-01, the date of event 18, Transferred, above it: a ledger's events are in date order";
+    // 11n2, item 7: its dates as the page writes them.
+    const words = "Jan 1, 2025 is before Mar 1, 2025, the date of event 18, Transferred, above it: a ledger's events are in date order";
     expect(added.querySelector(".rounds__problem")!.textContent).toBe(`This event has a problem, so the payouts can't update: ${words}`);
     expect(added.textContent).not.toContain("transfer_t_u");
     openTab("Table");
@@ -410,7 +411,10 @@ describe("a refusal naming an event as the Ledger does (11l1 review, item 4)", (
     expect(namingEvents(d, "opt-c1 is already a lot in this ledger, from first_grants: lot ids are unique (L3)")).toBe(
       "opt-c1 is already a lot in this ledger, from event 5, Options granted: lot ids are unique (L3)",
     );
-    expect(namingEvents(d, "safe-s1 is no longer outstanding: it converted in seed (L1)")).toBe("safe-s1 is no longer outstanding: it converted in event 7, Seed Preferred, recorded as issued (L1)");
+    // 11n2, item 4: the SAFE named as the page names one.
+    expect(namingEvents(d, "safe-s1 is no longer outstanding: it converted in seed (L1)")).toBe(
+      "Angel S's SAFE, $250,000, is no longer outstanding: it converted in event 7, Seed Preferred, recorded as issued (L1)",
+    );
     // "seed" is the Seed's event and its series: the series is left as it is.
     expect(namingEvents(d, "seed isn't a class in this ledger")).toBe("seed isn't a class in this ledger");
     expect(namingEvents(d, "seed_2 is the date of seed_2 above it")).toBe("seed_2 is the date of seed_2 above it");

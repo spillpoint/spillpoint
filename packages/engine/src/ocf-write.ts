@@ -24,6 +24,7 @@ import { md5 } from "./md5.ts";
 import type { Note, PreferredSeries, Safe, Security } from "./model.ts";
 import type { OcfFile } from "./ocf.ts";
 import type { OcfExportNoteCode } from "./stable-names.ts";
+import { possessive } from "./words.ts";
 
 type Json = Record<string, unknown>;
 
@@ -154,7 +155,7 @@ class Writer {
   fill(fills: readonly OcfFill[]): OcfBlank[] {
     fills.forEach((f, i) => {
       const k = this.blanks.findIndex((b) => b.file === f.file && b.id === f.id && b.field === f.field);
-      if (k < 0) throw new InputError(`options.fill[${i}]`, `${f.file}'s ${f.id ?? "manifest"} has no blank ${f.field} to fill in (O17)`);
+      if (k < 0) throw new InputError(`options.fill[${i}]`, `${possessive(f.file)} ${f.id ?? "manifest"} has no blank ${f.field} to fill in (O17)`);
       if (f.value === undefined || f.value === null) throw new InputError(`options.fill[${i}].value`, "a blank is filled in with a value");
       const [b] = this.blanks.splice(k, 1);
       b!.target[b!.key] = f.value;
@@ -283,9 +284,9 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
     const written = w.written.get(subject);
     const lot = builder.lots.get(subject);
     const holder = written?.holder ?? lot?.holder;
-    if (holder) return `${holderName(holder)}'s ${className(written?.terms.stock_class_id ?? written?.terms.cls ?? lot?.security ?? subject)}`;
+    if (holder) return `${possessive(holderName(holder))} ${className(written?.terms.stock_class_id ?? written?.terms.cls ?? lot?.security ?? subject)}`;
     const c = convertibleTerms.get(subject) ?? [...builder.company.safes, ...builder.company.notes].find((x) => x.id === subject);
-    if (c) return `${holderName(c.holder)}'s ${"purchaseAmount" in c ? "SAFE" : "note"}`;
+    if (c) return `${possessive(holderName(c.holder))} ${"purchaseAmount" in c ? "SAFE" : "note"}`;
     const tx = /^tx:(.*):\d+$/.exec(subject);
     if (tx) {
       const adjusted = w.transactions.find((t) => t.id === subject)?.stock_class_id;
@@ -616,7 +617,7 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
       case "amend_safe":
         if (type === "amend_safe") {
           const f = builder.company.safes.find((x) => x.id === ev.safe);
-          w.note("no_amendment_field", `OCF has no transaction for amending ${f ? `${holderName(f.holder)}'s SAFE` : `SAFE ${String(ev.safe)}`}: it's written with its terms as amended.`, ev.safe as string);
+          w.note("no_amendment_field", `OCF has no transaction for amending ${f ? `${possessive(holderName(f.holder))} SAFE` : `SAFE ${String(ev.safe)}`}: it's written with its terms as amended.`, ev.safe as string);
         }
         return;
       case "exercise": {
@@ -654,7 +655,7 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
             const rest = issueWarrant(i, out.lot, out.holder, terms.cls as string, terms.strike as Decimal, out.after, w.securityId(out.lot, false));
             w.note(
               "warrant_rest_issued",
-              `What ${holderName(out.holder)}'s warrant exercise left, ${grouped(out.after)} shares, is written as a warrant of its own, ${rest}, since OCF's exercise closes a warrant.`,
+              `What ${possessive(holderName(out.holder))} warrant exercise left, ${grouped(out.after)} shares, is written as a warrant of its own, ${rest}, since OCF's exercise closes a warrant.`,
               rest,
             );
           }
@@ -688,7 +689,7 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
         w.written.get(sec)!.terms.exercise_price = issued.exercise_price;
         w.note(
           "repricing_written_as_issued",
-          `${holderName(out.holder)}'s grant ${sec} is written at its new exercise price, $${strikeInName(strike)}, with its earlier one, $${strikeInName(new D(was))}, and the repricing's date in its comments, since OCF 1.2.0 has no repricing transaction.`,
+          `${possessive(holderName(out.holder))} grant ${sec} is written at its new exercise price, $${strikeInName(strike)}, with its earlier one, $${strikeInName(new D(was))}, and the repricing's date in its comments, since OCF 1.2.0 has no repricing transaction.`,
           sec,
         );
         return;
@@ -701,7 +702,7 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
         if (lot.planStock && ledger.plan?.returnsToPool) {
           w.note(
             "repurchase_return_left_out",
-            `${holderName(lot.holder)}'s repurchased plan stock, ${m.lot}, went back to the plan's pool, which OCF's repurchase can't say as spillpoint's import reads it: the pool reads back that much smaller.`,
+            `${possessive(holderName(lot.holder))} repurchased plan stock, ${m.lot}, went back to the plan's pool, which OCF's repurchase can't say as spillpoint's import reads it: the pool reads back that much smaller.`,
             m.lot,
           );
         }
@@ -813,7 +814,7 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
           const sec = issueStock(i, m.lot, m.holder, m.security, m.shares, at);
           w.push({
             object_type: "TX_CONVERTIBLE_CONVERSION", id: w.txId(event), date: dates[i]!, security_id: currentLink(id), trigger_id: FINANCING,
-            resulting_security_ids: [sec], reason_text: `Converted in ${s?.name ?? m.security}'s financing.`,
+            resulting_security_ids: [sec], reason_text: `Converted in ${possessive(s?.name ?? m.security)} financing.`,
           });
           return;
         }
@@ -877,7 +878,7 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
 
   function safeMechanism(f: Safe): Json {
     const cap = f.postMoneyCap ?? f.preMoneyCap;
-    if (f.cashOutRanksWith != null) w.note("no_cash_out_rank_field", `OCF has no field for the series ${holderName(f.holder)}'s SAFE's Cash-Out Amount ranks with at a sale.`, f.id);
+    if (f.cashOutRanksWith != null) w.note("no_cash_out_rank_field", `OCF has no field for the series ${possessive(holderName(f.holder))} SAFE's Cash-Out Amount ranks with at a sale.`, f.id);
     return {
       type: "SAFE_CONVERSION",
       conversion_mfn: mfn.has(f.id),
@@ -902,8 +903,8 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
             include_additional_option_pool_topup: false,
             include_new_money: false,
           };
-    if (base == null) w.note("no_note_base_field", `OCF has no field for ${holderName(n.holder)}'s note's cap dividing by common stock alone, so it's written with no capitalization rules.`, n.id);
-    if (noteMaturities.has(n.id)) w.note("no_maturity_field", `OCF has no field for ${holderName(n.holder)}'s note's maturity.`, n.id);
+    if (base == null) w.note("no_note_base_field", `OCF has no field for ${possessive(holderName(n.holder))} note's cap dividing by common stock alone, so it's written with no capitalization rules.`, n.id);
+    if (noteMaturities.has(n.id)) w.note("no_maturity_field", `OCF has no field for ${possessive(holderName(n.holder))} note's maturity.`, n.id);
     return {
       type: "CONVERTIBLE_NOTE_CONVERSION",
       // R23, X3: simple interest, Actual/365, accruing daily, deferred to conversion, from its issue date.
@@ -996,8 +997,8 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
     o.conversion_rights = [{ type: "STOCK_CLASS_CONVERSION_RIGHT", ...(common ? { converts_to_stock_class_id: common } : {}), conversion_mechanism: {} as Json }];
     (o.conversion_rights as Json[])[0]!.conversion_mechanism = ratioMechanism(s, { file: OCF_FILES.classes, id: s.id, field: "conversion_rights[0].conversion_mechanism.rounding_type" });
     const now = builder.company.security(s.id) as PreferredSeries;
-    if (now.antiDilution !== "none") w.note("no_anti_dilution_field", `OCF has no field for ${s.name}'s anti-dilution: its conversion price after each adjustment is written.`, s.id);
-    if (now.cumulativeDividend) w.note("no_dividend_field", `OCF has no field for ${s.name}'s cumulative dividends.`, s.id);
+    if (now.antiDilution !== "none") w.note("no_anti_dilution_field", `OCF has no field for ${possessive(s.name)} anti-dilution: its conversion price after each adjustment is written.`, s.id);
+    if (now.cumulativeDividend) w.note("no_dividend_field", `OCF has no field for ${possessive(s.name)} cumulative dividends.`, s.id);
     return o;
   });
   for (const g of finalTable.conversionGroups) {

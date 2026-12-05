@@ -5,7 +5,7 @@
 import { D, ImportRefusal, readOcx } from "spillpoint";
 import type { CapTableImport, OcxWorkbook } from "spillpoint";
 
-import { shortDollars } from "./format.ts";
+import { possessive, shortDollars } from "./format.ts";
 import { exactAmount, longDate, price } from "./ocfImport.ts";
 import type { Picked, Question } from "./ocfImport.ts";
 import { XlsxError, readXlsx } from "./xlsx.ts";
@@ -124,22 +124,22 @@ export function ocxReportLines(result: CapTableImport, workbook: OcxWorkbook): s
           : `The workbook's Financing History has no "${subject}" column. It has no preferred stock, so nothing depends on it.`;
       case "issue_price_from_ledger": {
         const s = security(subject);
-        return `${named(subject)}'s issue price${typeof s?.original_issue_price === "string" ? `, ${price(new D(s.original_issue_price))},` : ""} comes from its ledger: every certificate there was issued at it.`;
+        return `${possessive(named(subject))} issue price${typeof s?.original_issue_price === "string" ? `, ${price(new D(s.original_issue_price))},` : ""} comes from its ledger: every certificate there was issued at it.`;
       }
       case "conversion_ratio_rounded":
-        return `${named(subject)}'s conversion ratio agrees with its prices only to the digits they're written to. spillpoint uses its conversion price, the charter's defined term.`;
+        return `${possessive(named(subject))} conversion ratio agrees with its prices only to the digits they're written to. spillpoint uses its conversion price, the charter's defined term.`;
       case "participation_cap_includes_preference": {
         const s = security(subject);
         if (s?.participation === "participating_capped") {
-          return `${named(subject)}'s participation cap is read as including its preference, so it gets at most ${String(s.cap_multiple)}x its issue price in all. OCX doesn't say which.`;
+          return `${possessive(named(subject))} participation cap is read as including its preference, so it gets at most ${String(s.cap_multiple)}x its issue price in all. OCX doesn't say which.`;
         }
         if (s?.participation === "non_participating") {
-          return `${named(subject)}'s participation cap equals its preference, so it's read as non-participating. OCX doesn't say whether a cap includes the preference.`;
+          return `${possessive(named(subject))} participation cap equals its preference, so it's read as non-participating. OCX doesn't say whether a cap includes the preference.`;
         }
-        return `${named(subject)}'s participation cap is read as including its preference. OCX doesn't say which.`;
+        return `${possessive(named(subject))} participation cap is read as including its preference. OCX doesn't say which.`;
       }
       case "no_anti_dilution_field":
-        return `OCX has no field for ${named(subject)}'s anti-dilution, so it's read as none. A sale doesn't need it: any adjustment is already in the conversion price.`;
+        return `OCX has no field for ${possessive(named(subject))} anti-dilution, so it's read as none. A sale doesn't need it: any adjustment is already in the conversion price.`;
       case "rsu_as_option":
         return `Grant ${subject} is RSUs, read as options with no strike: each delivers a share for nothing.`;
       case "expired_option_left_out":
@@ -162,7 +162,7 @@ export function ocxReportLines(result: CapTableImport, workbook: OcxWorkbook): s
         return "The note's cap is read as pre-money, the only kind spillpoint models for a note. OCX doesn't say which.";
       case "issue_order_default": {
         const f = convertible(subject);
-        const what = f ? `${holders.get(String(f.holder)) ?? subject}'s ${String(f.id).startsWith("note_") ? "note" : "SAFE"}` : named(subject);
+        const what = f ? `${possessive(holders.get(String(f.holder)) ?? subject)} ${String(f.id).startsWith("note_") ? "note" : "SAFE"}` : named(subject);
         return `The workbook gives no issue date for ${what}, so it's taken as issued after every series, the usual order.`;
       }
       case "left_out_stakeholder":
@@ -253,13 +253,13 @@ export function ocxQuestions(result: CapTableImport, workbook: OcxWorkbook): Que
       }
       switch (blank.field) {
         case "original_issue_price":
-          asked.push({ key, blank, label: `${name}'s original issue price, a share`, hint: "The price its investors paid for each share. The workbook doesn't give one." });
+          asked.push({ key, blank, label: `${possessive(name)} original issue price, a share`, hint: "The price its investors paid for each share. The workbook doesn't give one." });
           break;
         case "conversion_price": {
           const oip = typeof s.original_issue_price === "string" ? s.original_issue_price : null;
           asked.push({
             key, blank,
-            label: `${name}'s conversion price, a share`,
+            label: `${possessive(name)} conversion price, a share`,
             hint: "It's usually the issue price, unless anti-dilution lowered it.",
             shortcuts: [
               {
@@ -274,7 +274,7 @@ export function ocxQuestions(result: CapTableImport, workbook: OcxWorkbook): Que
           break;
         }
         case "preference_multiple":
-          asked.push({ key, blank, label: `${name}'s liquidation preference, as a multiple of its issue price`, hint: "1 means 1x: its issue price back, a share." });
+          asked.push({ key, blank, label: `${possessive(name)} liquidation preference, as a multiple of its issue price`, hint: "1 means 1x: its issue price back, a share." });
           break;
         case "participation": {
           const multipleKey = keyOf({ security: id, field: "preference_multiple" });
@@ -297,7 +297,7 @@ export function ocxQuestions(result: CapTableImport, workbook: OcxWorkbook): Que
           });
           asked.push({
             key: capKey(id), blank: { security: id, field: "cap_multiple" }, showWhen: { key, value: "participating_capped" },
-            label: `${name}'s participation cap, as a multiple of its issue price`,
+            label: `${possessive(name)} participation cap, as a multiple of its issue price`,
             hint: "Read as including its preference: 3 means it gets at most 3x its issue price in all.",
           });
           break;
@@ -310,7 +310,7 @@ export function ocxQuestions(result: CapTableImport, workbook: OcxWorkbook): Que
       asked.push({
         key, blank,
         label: "Is this SAFE's cap pre-money or post-money?",
-        hint: `${holders.get(String(f.holder)) ?? String(f.holder)}'s ${shortDollars(new D(String(f.purchase_amount)))} SAFE, capped at ${shortDollars(new D(String(f.valuation_cap)))}. The workbook doesn't say which.`,
+        hint: `${possessive(holders.get(String(f.holder)) ?? String(f.holder))} ${shortDollars(new D(String(f.purchase_amount)))} SAFE, capped at ${shortDollars(new D(String(f.valuation_cap)))}. The workbook doesn't say which.`,
         choices: [
           { value: "post_money", label: "Post-money" },
           { value: "pre_money", label: "Pre-money" },

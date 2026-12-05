@@ -10,6 +10,7 @@ import type { Decimal } from "decimal.js";
 
 import { ZERO } from "./decimal.ts";
 import { type Json, malformed, shown, text } from "./ocf-read.ts";
+import { possessive } from "./words.ts";
 
 export interface Held<T> {
   id: string;
@@ -76,7 +77,7 @@ export class Book<T> {
 
   /** O5: takes part of a security, closing it when a balance security holds the rest. */
   take(tx: Json, s: Held<T>, q: Decimal): void {
-    reconciles(tx, q.lte(s.quantity), `it takes ${this.unit(q)} of ${s.id}'s ${this.unit(s.quantity)}`);
+    reconciles(tx, q.lte(s.quantity), `it takes ${this.unit(q)} of ${possessive(s.id)} ${this.unit(s.quantity)}`);
     if (tx.balance_security_id != null) {
       const balance = text(tx, "balance_security_id", tx.id as string);
       const b = this.issued(tx, balance);

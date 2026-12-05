@@ -30,6 +30,7 @@ import type {
   Safe,
   Security,
 } from "./model.ts";
+import { possessive } from "./words.ts";
 
 type Json = Record<string, unknown>;
 
@@ -430,7 +431,7 @@ export function refuseSafesOwningTheCompany(safes: readonly Safe[], holders: rea
   if (!ownWholeCompany(safes)) return;
   const nameOf = (id: string) => holders.find((h) => h.id === id)?.name ?? id;
   const counted = safes.filter((f) => f.postMoneyCap).map((f) => ({ f, share: f.purchaseAmount.div(f.postMoneyCap!) }));
-  const each = counted.map(({ f, share }) => `${nameOf(f.holder)}'s SAFE, $${grouped(f.purchaseAmount)} at a cap of $${grouped(f.postMoneyCap!)} (${percent(share)})`);
+  const each = counted.map(({ f, share }) => `${possessive(nameOf(f.holder))} SAFE, $${grouped(f.purchaseAmount)} at a cap of $${grouped(f.postMoneyCap!)} (${percent(share)})`);
   const total = counted.reduce((sum, { share }) => sum.plus(share), ZERO);
   throw new InputError(path, `the post-money SAFEs would own the whole company at their caps: ${each.join("; ")}. That's ${percent(total)} in all, so a cap may be mistyped`);
 }
@@ -642,7 +643,7 @@ export function readExitOn(value: unknown, tableAfter: (eventId: string, path: s
     if (s.kind !== "preferred" || !s.cumulativeDividend) continue;
     if (exitDate == null) throw new InputError(`${path}.exit_date`, `${s.name} accrues cumulative dividends, so the exit needs an exit_date`);
     if (dayNumber(exitDate, `${path}.exit_date`) < dayNumber(s.cumulativeDividend.accrualStart, "accrual_start")) {
-      throw new InputError(`${path}.exit_date`, `${exitDate} is before ${s.name}'s dividends start to accrue, ${s.cumulativeDividend.accrualStart}`);
+      throw new InputError(`${path}.exit_date`, `${exitDate} is before ${possessive(s.name)} dividends start to accrue, ${s.cumulativeDividend.accrualStart}`);
     }
   }
 

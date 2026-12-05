@@ -1,7 +1,9 @@
 // "Worth checking" (11j2a; notes/plan-2.0.md, section 2): every warning the engine's ledger gives on the record (L15),
-// in its words, by event, each linking to its event on the Ledger. A recorded number that differs from the one worked
-// out is listed with the others, both numbers in its words, and marked when the stated price's own rounding explains it
-// (L14): never collapsed or hidden. An earlier file's rounds the ledger won't read are said here too, since nothing in
+// in its words, by event, each linking to its event's form on the Ledger, at the field it's about (11n2, item 6). A
+// recorded number that differs from the one worked out is listed, both numbers in its words. One the stated price's own
+// rounding explains (L14) isn't something to fix: since 11n2 (item 1) those are under a heading of their own, after the
+// rest, saying the record matches its papers to the places they're written, and they're in no count of what's worth
+// checking. Never hidden. An earlier file's rounds the ledger won't read are said here too, since nothing in
 // them is checked until they're fixed.
 //
 // Since 11j2b2 the papers each event usually comes from that the founder hasn't marked as had are listed too, event by
@@ -9,7 +11,7 @@
 // leaves unchecked. Neither is one of the engine's warnings: the checks that read the company say nothing until it's
 // entered (L16).
 
-import type { LedgerTable } from "spillpoint";
+import type { LedgerTable, LedgerWarning } from "spillpoint";
 
 import { withoutCodes } from "./format.ts";
 import type { EventView, RecordTables } from "./rounds.ts";
@@ -18,8 +20,8 @@ interface Props {
   built: RecordTables;
   /** What each event is called, as last built. */
   events: EventView[];
-  /** Opens an event's card on the Ledger, by its id. */
-  onEvent: (id: string) => void;
+  /** Opens an event's form on the Ledger, by its id, at the field the first of its notes that names one is about (11n2, item 6). */
+  onEvent: (id: string, warnings?: LedgerWarning[]) => void;
   /** The papers not marked as had, event by event, and opening an event's form at them (11j2b2). */
   papers?: { id: string; papers: string[] }[];
   onPapers?: (id: string) => void;
@@ -52,8 +54,28 @@ export function WorthChecking({ built, events, onEvent, papers = [], onPapers, o
     return at < 0 ? id : `event ${at + 1}, ${events[at]!.title}`;
   };
   const tables = built.ledger ? (built.tables as LedgerTable[]) : [];
-  const byEvent = tables.filter((t) => t.warnings.length > 0);
+  // 11n2, item 1: a difference within the rounding of a stated price apart, and in no count.
+  const split = (rounding: boolean) =>
+    tables.map((t) => ({ event: t.event, warnings: t.warnings.filter((w) => (w.withinRounding === true) === rounding) })).filter((t) => t.warnings.length > 0);
+  const byEvent = split(false);
+  const rounding = split(true);
   const count = byEvent.reduce((n, t) => n + t.warnings.length, 0);
+  const list = (groups: { event: string; warnings: LedgerWarning[] }[]) => (
+    <ul className="worth-checking__list">
+      {groups.map((t) => (
+        <li key={t.event}>
+          <button type="button" className="link-button worth-checking__event" onClick={() => onEvent(t.event, t.warnings)}>
+            {name(t.event).replace(/^e/, "E")}
+          </button>
+          <ul>
+            {t.warnings.map((w, i) => (
+              <li key={i}>{naming(warningText(w.text))}</li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  );
   const refused = built.refusal;
   const refusedAt = refused ? refusedEvent(refused, events) : null;
   return (
@@ -84,25 +106,7 @@ export function WorthChecking({ built, events, onEvent, papers = [], onPapers, o
         </p>
       )}
       {!refused && count === 0 && papers.length === 0 && companyPapers.length === 0 && <p>Nothing to check.</p>}
-      {byEvent.length > 0 && (
-        <ul className="worth-checking__list">
-          {byEvent.map((t) => (
-            <li key={t.event}>
-              <button type="button" className="link-button worth-checking__event" onClick={() => onEvent(t.event)}>
-                {name(t.event).replace(/^e/, "E")}
-              </button>
-              <ul>
-                {t.warnings.map((w, i) => (
-                  <li key={i}>
-                    {warningText(w.text)}
-                    {w.withinRounding && <span className="tag worth-checking__rounding">Within the price's rounding</span>}
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
-      )}
+      {byEvent.length > 0 && list(byEvent)}
       {(papers.length > 0 || companyPapers.length > 0) && (
         <>
           {/* Not a heading: the Ledger's third-level headings are its events. */}
@@ -137,6 +141,19 @@ export function WorthChecking({ built, events, onEvent, papers = [], onPapers, o
             Enter it
           </button>
         </p>
+      )}
+      {rounding.length > 0 && (
+        <div className="worth-checking__rounding-notes">
+          {/* Not a heading: the Ledger's third-level headings are its events. */}
+          <p className="worth-checking__subhead">
+            <strong>Within the rounding of the papers' prices</strong>
+          </p>
+          <p className="field__hint">
+            The record matches its papers to the places they're written. Each of these differs from spillpoint's working only by the rounding of a price the
+            papers state, so nothing needs doing.
+          </p>
+          {list(rounding)}
+        </div>
       )}
     </section>
   );
