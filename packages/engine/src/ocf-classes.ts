@@ -8,6 +8,7 @@ import type { Decimal } from "decimal.js";
 import { D, ZERO } from "./decimal.ts";
 import type { Notes } from "./ocf-notes.ts";
 import { type Json, isObject, malformed, money, numeric, numericText, decimalPlaces, optionalNumeric, required, text, unsupported } from "./ocf-read.ts";
+import { possessive } from "./words.ts";
 
 export type OcfParticipation = "non_participating" | "participating_capped";
 
@@ -32,7 +33,7 @@ export function readStockClasses(objects: readonly Json[], notes: Notes): Map<st
   for (const o of objects) {
     const id = o.id as string;
     const type = text(o, "class_type", id);
-    if (type !== "COMMON" && type !== "PREFERRED") throw malformed("bad_value", id, `${id}'s class_type is ${type}; OCF has COMMON and PREFERRED`);
+    if (type !== "COMMON" && type !== "PREFERRED") throw malformed("bad_value", id, `${possessive(id)} class_type is ${type}; OCF has COMMON and PREFERRED`);
     kinds.set(id, type === "COMMON");
   }
   const classes = new Map<string, OcfClass>();
@@ -40,7 +41,7 @@ export function readStockClasses(objects: readonly Json[], notes: Notes): Map<st
     const id = o.id as string;
     const name = text(o, "name", id);
     const rights = o.conversion_rights == null ? [] : (o.conversion_rights as unknown);
-    if (!Array.isArray(rights)) throw malformed("bad_value", id, `${id}'s conversion_rights should be a list`);
+    if (!Array.isArray(rights)) throw malformed("bad_value", id, `${possessive(id)} conversion_rights should be a list`);
     const seniority = numeric(o, "seniority", id);
 
     if (kinds.get(id)) {
@@ -63,7 +64,7 @@ export function readStockClasses(objects: readonly Json[], notes: Notes): Map<st
         if (cap.lt(preferenceMultiple)) {
           throw unsupported(
             "cap_below_preference", id,
-            `${name}'s participation cap (${cap.toString()}x) is below its preference (${preferenceMultiple.toString()}x). OCF doesn't say whether a cap includes the preference. ` +
+            `${possessive(name)} participation cap (${cap.toString()}x) is below its preference (${preferenceMultiple.toString()}x). OCF doesn't say whether a cap includes the preference. ` +
               "This class only makes sense if it excludes it, and spillpoint reads caps as including it, so it can't be read without a guess",
           );
         }
@@ -78,7 +79,7 @@ export function readStockClasses(objects: readonly Json[], notes: Notes): Map<st
     if (rights.length > 1) throw unsupported("several_conversion_rights", id, `${name} has ${rights.length} conversion rights; spillpoint reads one`);
     if (rights.length === 1) {
       const right = rights[0];
-      if (!isObject(right)) throw malformed("bad_value", id, `${id}'s conversion right should be an object`);
+      if (!isObject(right)) throw malformed("bad_value", id, `${possessive(id)} conversion right should be an object`);
       const into = text(right, "converts_to_stock_class_id", id);
       if (!kinds.has(into)) throw malformed("unknown_stock_class", id, `${name} converts into ${into}, which isn't a stock class in the package`);
       if (!kinds.get(into)) throw unsupported("conversion_into_preferred", id, `${name} converts into another preferred class, ${into}; spillpoint converts preferred into common only`);
@@ -110,9 +111,9 @@ export function ratioConversionPrice(
   mechanism: Json, cls: Pick<OcfClass, "id" | "name" | "issuePrice">, subject: string, notes: Notes,
 ): Decimal {
   const price = money(mechanism, "conversion_price", subject);
-  if (!price.amount.isPositive() || price.amount.isZero()) throw malformed("bad_value", subject, `${subject}'s conversion price should be more than zero`);
+  if (!price.amount.isPositive() || price.amount.isZero()) throw malformed("bad_value", subject, `${possessive(subject)} conversion price should be more than zero`);
   const ratio = required(mechanism, "ratio", subject);
-  if (!isObject(ratio)) throw malformed("bad_value", subject, `${subject}'s ratio should be a numerator and a denominator`);
+  if (!isObject(ratio)) throw malformed("bad_value", subject, `${possessive(subject)} ratio should be a numerator and a denominator`);
   const numerator = numericText(required(ratio, "numerator", subject), "ratio.numerator", subject);
   const denominator = numericText(required(ratio, "denominator", subject), "ratio.denominator", subject);
   // The right's rounding of converted shares (OCF's rounding_type): the engine converts without rounding.
@@ -125,14 +126,14 @@ export function ratioConversionPrice(
     const [c, ca] = [price.amount, priceAllowance(price.written)];
     const [n, na] = [new D(numerator), ratioAllowance(numerator)];
     const [d, da] = [new D(denominator), ratioAllowance(denominator)];
-    if (!d.minus(da).isPositive() || !n.isPositive()) throw malformed("bad_value", subject, `${subject}'s ratio should be more than zero`);
+    if (!d.minus(da).isPositive() || !n.isPositive()) throw malformed("bad_value", subject, `${possessive(subject)} ratio should be more than zero`);
     // The lowest and highest each quotient can be within its numbers' allowances.
     const quotient = { lo: p.minus(pa).div(c.plus(ca)), hi: p.plus(pa).div(c.minus(ca)) };
     const stated = { lo: n.minus(na).div(d.plus(da)), hi: n.plus(na).div(d.minus(da)) };
     if (quotient.hi.lt(stated.lo) || stated.hi.lt(quotient.lo)) {
       throw malformed(
         "conversion_ratio_mismatch", subject,
-        `${cls.name}'s conversion ratio (${numerator} for ${denominator}) doesn't agree with its issue price ÷ conversion price ` +
+        `${possessive(cls.name)} conversion ratio (${numerator} for ${denominator}) doesn't agree with its issue price ÷ conversion price ` +
           `($${cls.issuePrice.written} ÷ $${price.written}), even allowing for how the numbers are written`,
       );
     }

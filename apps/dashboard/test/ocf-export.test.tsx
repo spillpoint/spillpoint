@@ -380,7 +380,7 @@ describe("the download waits", () => {
     const incorporated = questions().find((q) => q.label === "Its date of incorporation")!.el;
     type(incorporated, "2030-01-01");
     const waits = within(exportPanel()!).getByText(/^The download waits: the record has a problem to fix first\./);
-    expect(waits.textContent).toBe("The download waits: the record has a problem to fix first. 2021-01-15 is before the company's incorporation on 2030-01-01.");
+    expect(waits.textContent).toBe("The download waits: the record has a problem to fix first. Jan 15, 2021 is before the company's incorporation on Jan 1, 2030.");
     expect(downloadButton().disabled).toBe(true);
     fireEvent.click(downloadButton());
     expect(downloads).toEqual([]);
@@ -399,8 +399,8 @@ describe("the notes, in the engine's words", () => {
     click("Export to OCF");
     const notes = exportPanel()!.querySelector(".ocf-export__notes")!;
     expect([...notes.querySelectorAll(":scope > li")].map((li) => li.querySelector("summary")?.textContent ?? li.textContent)).toEqual([
-      "Event 7, Options granted, has no date, so it's written on 2022-06-30, the date of the event above it.",
-      "Event 9, Options granted, has no date, so it's written on 2023-09-30, the date of the event above it.",
+      "Event 7, Options granted, has no date, so it's written on Jun 30, 2022, the date of the event above it.",
+      "Event 9, Options granted, has no date, so it's written on Sep 30, 2023, the date of the event above it.",
       "The option pool has no plan, so it's written as a plan of its own, pool, its name to fill in.",
       "OCF has no field for Series A Preferred's anti-dilution: its conversion price after each adjustment is written.",
       "OCF has no field for Series B Preferred participating with no cap: it's written with no participation cap, and an import asks whether it participates.",

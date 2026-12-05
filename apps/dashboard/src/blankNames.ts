@@ -2,6 +2,8 @@
 // The message shows beside the field, and also away from it, on the Payouts tab and in a save's status, so it says
 // which field. Where the page can't name one, as a holder not yet chosen, it says what it said before.
 
+import { possessive } from "./format.ts";
+
 type Json = Record<string, unknown>;
 
 /** What the page says for a blank field it can't name. */
@@ -54,8 +56,6 @@ const FIELD: Record<string, string> = {
 const DIVIDEND: Record<string, string> = { rate: "cumulative dividend rate", accrual_start: "dividend accrual date" };
 
 const named = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
-/** A name's possessive: one ending in "s" takes a bare apostrophe, "Harbor Lane Partners' investment" (Jordan, 05e review). */
-const possessive = (name: string) => (name.endsWith("s") ? `${name}'` : `${name}'s`);
 const rows = (v: unknown) => (Array.isArray(v) ? (v as Json[]) : []);
 
 /** A field in a cap table, by its path inside the table ("securities[2].cap_multiple"). */
@@ -63,8 +63,8 @@ export function capTableFieldName(table: Json, path: string): string | null {
   const holder = (id: unknown) => named(rows(table.holders).find((h) => h.id === id)?.name);
   const security = (id: unknown) => named(rows(table.securities).find((s) => s.id === id)?.name);
   let m: RegExpExecArray | null;
-  if ((m = /^holders\[(\d+)\](?:\.name)?$/.exec(path))) return `holder ${Number(m[1]) + 1}'s name`;
-  if ((m = /^securities\[(\d+)\](?:\.name)?$/.exec(path))) return `class ${Number(m[1]) + 1}'s name`;
+  if ((m = /^holders\[(\d+)\](?:\.name)?$/.exec(path))) return `holder ${possessive(Number(m[1]) + 1)} name`;
+  if ((m = /^securities\[(\d+)\](?:\.name)?$/.exec(path))) return `class ${possessive(Number(m[1]) + 1)} name`;
   if ((m = /^securities\[(\d+)\]\.cumulative_dividend\.(\w+)$/.exec(path))) {
     const name = named(rows(table.securities)[Number(m[1])]?.name);
     return name && DIVIDEND[m[2]!] ? `${possessive(name)} ${DIVIDEND[m[2]!]}` : null;
@@ -85,7 +85,7 @@ export function capTableFieldName(table: Json, path: string): string | null {
   if (path === "unissued_pool") return "the unissued option pool";
   if ((m = /^unconverted_(safes|notes)\[(\d+)\]\.(\w+)$/.exec(path))) {
     const noun = m[1] === "safes" ? "SAFE" : "note";
-    if (m[3] === "holder") return `${noun} ${Number(m[2]) + 1}'s holder`;
+    if (m[3] === "holder") return `${noun} ${possessive(Number(m[2]) + 1)} holder`;
     const h = holder(rows(table[`unconverted_${m[1]}`])[Number(m[2])]?.holder);
     return h && FIELD[m[3]!] ? `${possessive(h)} ${noun} ${FIELD[m[3]!]}` : null;
   }
@@ -99,15 +99,15 @@ function carveOutFieldName(carve: Json | undefined, holder: (id: unknown) => str
   let m: RegExpExecArray | null;
   if ((m = /^tiers\[(\d+)\]\.(from|to|percent)$/.exec(path))) {
     const n = Number(m[1]) + 1;
-    if (m[2] === "percent") return `carve-out tier ${n}'s percentage`;
+    if (m[2] === "percent") return `carve-out tier ${possessive(n)} percentage`;
     // A tier's start is the end of the one before it, which is where it's typed.
-    return m[2] === "to" ? `carve-out tier ${n}'s upper end` : n > 1 ? `carve-out tier ${n - 1}'s upper end` : null;
+    return m[2] === "to" ? `carve-out tier ${possessive(n)} upper end` : n > 1 ? `carve-out tier ${possessive(n - 1)} upper end` : null;
   }
   if ((m = /^allocation\[(\d+)\]\.(holder|percent)$/.exec(path))) {
     const n = Number(m[1]) + 1;
     if (m[2] === "holder") return `carve-out recipient ${n}`;
     const h = holder(rows(carve?.allocation)[n - 1]?.holder);
-    return h ? `${possessive(h)} share of the carve-out` : `carve-out recipient ${n}'s share`;
+    return h ? `${possessive(h)} share of the carve-out` : `carve-out recipient ${possessive(n)} share`;
   }
   return null;
 }
@@ -123,9 +123,9 @@ export function exitFieldName(json: Json, path: string): string | null {
   const m = /^exit\.payment_schedules\[(\d+)\]\.payments\[(\d+)\]\.(label|amount)$/.exec(path);
   if (m) {
     const n = Number(m[2]) + 1;
-    if (m[3] === "label") return `payment ${n}'s label`;
+    if (m[3] === "label") return `payment ${possessive(n)} label`;
     const label = named(rows(rows(json.payment_schedules)[Number(m[1])]?.payments)[n - 1]?.label);
-    return label ? `the ${label} payment's amount` : `payment ${n}'s amount`;
+    return label ? `the ${label} payment's amount` : `payment ${possessive(n)} amount`;
   }
   return null;
 }
@@ -170,7 +170,7 @@ export function eventFieldName(holders: readonly { key: string; name: string }[]
     if ((m = /^investments\[(\d+)\]\.holder$/.exec(path))) return `investor ${Number(m[1]) + 1}`;
     if ((m = /^investments\[(\d+)\]\.amount$/.exec(path))) {
       const h = holder(rows(ev.investments)[Number(m[1])]?.holder);
-      return `${h ? possessive(h) : `investor ${Number(m[1]) + 1}'s`} investment in ${series}`;
+      return `${h ? possessive(h) : `investor ${possessive(Number(m[1]) + 1)}`} investment in ${series}`;
     }
     if (path === "pay_to_play.offered_amount") return `${possessive(series)} pay-to-play amount`;
     const key = path.replace(/^series\./, "");
@@ -180,14 +180,14 @@ export function eventFieldName(holders: readonly { key: string; name: string }[]
   if (ev.type === "recorded_round" || ev.type === "later_closing") {
     const series = ev.type === "recorded_round" ? (named((ev.series as Json | undefined)?.name) ?? "the new series") : "the later closing";
     if (path === "series.name") return "the new series' name";
-    if ((m = /^purchases\[(\d+)\]\.holder$/.exec(path))) return `purchase ${Number(m[1]) + 1}'s investor`;
+    if ((m = /^purchases\[(\d+)\]\.holder$/.exec(path))) return `purchase ${possessive(Number(m[1]) + 1)} investor`;
     if (ev.type === "later_closing" && path === "round") return "the round it's a later closing of";
     if ((m = /^purchases\[(\d+)\]\.(amount|shares)$/.exec(path))) {
       const h = holder(rows(ev.purchases)[Number(m[1])]?.holder);
-      return h ? `${possessive(h)} ${m[2] === "amount" ? "amount" : "shares issued"} in ${series}` : `purchase ${Number(m[1]) + 1}'s ${m[2] === "amount" ? "amount" : "shares issued"}`;
+      return h ? `${possessive(h)} ${m[2] === "amount" ? "amount" : "shares issued"} in ${series}` : `purchase ${possessive(Number(m[1]) + 1)} ${m[2] === "amount" ? "amount" : "shares issued"}`;
     }
-    if ((m = /^conversions\[(\d+)\]\.shares$/.exec(path))) return `conversion ${Number(m[1]) + 1}'s shares issued`;
-    if ((m = /^conversions\[(\d+)\]\.series\.original_issue_price$/.exec(path))) return `conversion ${Number(m[1]) + 1}'s series' issue price`;
+    if ((m = /^conversions\[(\d+)\]\.shares$/.exec(path))) return `conversion ${possessive(Number(m[1]) + 1)} shares issued`;
+    if ((m = /^conversions\[(\d+)\]\.series\.original_issue_price$/.exec(path))) return `conversion ${possessive(Number(m[1]) + 1)} series' issue price`;
     if (path === "plan_shares_reserved") return "the plan's new total";
     const key = path.replace(/^series\./, "");
     return /^[a-z_]+$/.test(key) && FIELD[key] ? `${possessive(series)} ${FIELD[key]}` : null;
@@ -196,7 +196,7 @@ export function eventFieldName(holders: readonly { key: string; name: string }[]
     const h = holder(rows(ev[m[1]!])[Number(m[2])]?.holder);
     // 11l3, item 1: a line whose holder isn't chosen yet is named by its number, as its form's legend numbers it.
     const line = `${{ issues: "holder", grants: "grant", warrants: "warrant", safes: "SAFE", notes: "note" }[m[1]!]} ${Number(m[2]) + 1}`;
-    if (m[3] === "holder") return m[1] === "issues" ? line : `${line}'s holder`;
+    if (m[3] === "holder") return m[1] === "issues" ? line : `${possessive(line)} holder`;
     if (m[3] === "underlying") return h ? `what ${possessive(h)} warrants buy` : `what ${line} buys`;
     const what: Record<string, Record<string, string>> = {
       issues: { shares: "shares" },
@@ -207,7 +207,7 @@ export function eventFieldName(holders: readonly { key: string; name: string }[]
     };
     const field = what[m[1]!]![m[3]!];
     if (!field) return null;
-    return h ? `${possessive(h)} ${field}` : `${line}'s ${field.replace(/^(SAFE|note|warrant|option) /, "")}`;
+    return h ? `${possessive(h)} ${field}` : `${possessive(line)} ${field.replace(/^(SAFE|note|warrant|option) /, "")}`;
   }
   // 11l3, item 2: the ledger's own events' fields (L4 to L11), named as their forms label them.
   const own = LEDGER_FIELDS[String(ev.type)]?.[path];

@@ -21,7 +21,7 @@ import type { CurvePoint } from "./analysis.ts";
 import { CARVE_OUT, CARVE_OUT_NAME, outstandingNames } from "./capTable.ts";
 import { chartRows, curvedAt, niceScale, seriesNodes, valueAt } from "./curves.ts";
 import type { Node, SeriesKind } from "./curves.ts";
-import { dollars, parseDollars, shortDollars } from "./format.ts";
+import { dollars, parseDollars, possessive, shortDollars } from "./format.ts";
 
 type Decimal = D;
 
@@ -236,7 +236,7 @@ export function PayoffChart({ pc, curve, breakpoints, yours, range, exitValue, o
       </div>
       <p className="card__intro">
         What each {kind === "holder" ? "holder" : "class"} gets at every exit value.{" "}
-        {kind === "holder" ? `${yourName}'s curve is blue.` : "The classes you hold are blue."} Numbered marks are breakpoints, listed below.
+        {kind === "holder" ? `${possessive(yourName)} curve is blue.` : "The classes you hold are blue."} Numbered marks are breakpoints, listed below.
       </p>
 
       <ZoomControls range={range} domain={domain} onDomain={setDomain} />
@@ -348,7 +348,7 @@ export function PayoffChart({ pc, curve, breakpoints, yours, range, exitValue, o
       </div>
       <p className="chart__hint">
         {/* 11l3, item 14: what a mark's fill says, as the breakpoint list says it. */}
-        A filled number marks a breakpoint where {yourName}'s payout bends or jumps; a hollow one, where only others' payouts do. Drag across the
+        A filled number marks a breakpoint where {possessive(yourName)} payout bends or jumps; a hollow one, where only others' payouts do. Drag across the
         chart to zoom in. Click it to set the exit value there.
         {hiddenNumbers > 0 && ` Where marks crowd together, ${hiddenNumbers === 1 ? "one number is" : `${hiddenNumbers} numbers are`} left off; zoom in to see them.`}
       </p>

@@ -171,3 +171,12 @@ export function withoutCodes(message: string): string {
     .replace(new RegExp(String.raw`\(${CODES}:\s*`, "g"), "(")
     .replace(new RegExp(String.raw`[;,]\s*${CODES}\)`, "g"), ")");
 }
+
+/**
+ * A name's possessive (Jordan, 05e review; 11n2, item 5): "Founder A's", "Angel S's", and for a name ending in s after a
+ * lowercase letter the apostrophe alone, "Other employees'", "Harbor Lane Partners'". The engine's words write it the same.
+ */
+export function possessive(name: unknown): string {
+  const text = String(name);
+  return /[a-z]s$/.test(text) ? `${text}'` : `${text}'s`;
+}

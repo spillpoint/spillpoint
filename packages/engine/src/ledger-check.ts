@@ -17,6 +17,7 @@ import { pricedRoundEvent, roundDownShares } from "./rounds.ts";
 import type { Company, RoundDetails } from "./rounds.ts";
 import type { PreferredSeries } from "./model.ts";
 import type { LedgerWarningCode } from "./stable-names.ts";
+import { possessive } from "./words.ts";
 
 type Json = Record<string, unknown>;
 
@@ -343,7 +344,7 @@ export function checkPurchase(p: RecordedPurchase, price: Decimal, written: stri
   const half = halfUnit(written);
   const [lo, hi] = [price.minus(half), price.plus(half)];
   const within = between(p.shares, roundDownShares(p.amount.div(hi)), roundDownShares(p.amount.div(lo)));
-  const head = `${name}'s purchase is recorded as ${count(p.shares)} shares. At ${asWritten(written)}, its ${dollars(p.amount)} usually buys ${count(terms)}, rounded down`;
+  const head = `${possessive(name)} purchase is recorded as ${count(p.shares)} shares. At ${asWritten(written)}, its ${dollars(p.amount)} usually buys ${count(terms)}, rounded down`;
   if (!within) return { code: "recorded_differs", event: p.event, subject: p.lot, text: `${head}. If the papers give a different price or amount, record those.` };
   const example = suchAs(p.amount, p.shares, lo, hi);
   return {
@@ -384,14 +385,16 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
     if (w) round.push(w);
   }
   // L14: an earlier series with no anti-dilution whose recorded conversion price changed is its own warning, on the round.
+  // A price recorded within the rounding of the one before, as it's written (L14's band), is no change (11n2, item 9):
+  // "$0.384930" recorded for $0.3849300316... is the same price, written to the papers' places.
   for (const cp of r.conversionPrices) {
-    if (cp.series.antiDilution !== "none" || cp.after.eq(cp.before)) continue;
+    if (cp.series.antiDilution !== "none" || cp.after.minus(cp.before).abs().lte(halfUnit(cp.written))) continue;
     round.push({
       code: "conversion_price_without_anti_dilution",
       event: r.event,
       subject: cp.series.id,
       text:
-        `${cp.series.name}'s conversion price is recorded as ${cp.after.lt(cp.before) ? "falling" : "rising"} from ${perShare(cp.before)} to ${asWritten(cp.written)} in this round, ` +
+        `${possessive(cp.series.name)} conversion price is recorded as ${cp.after.lt(cp.before) ? "falling" : "rising"} from ${perShare(cp.before)} to ${asWritten(cp.written)} in this round, ` +
         `but ${cp.series.name} has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it.`,
     });
   }
@@ -453,7 +456,7 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
     const sharesDiffer = !c.shares.eq(at.shares);
     if (sharesDiffer) {
       const within = between(c.shares, atLo.shares, atHi.shares);
-      const head = `${holder}'s ${what} is recorded as converting into ${count(c.shares)} ${c.into.name}. At ${asWritten(r.priceWritten)} it converts ${convertsAt(at.method, capped, perShare(at.conversionPrice))}, and ${amountWords} usually gives ${count(at.shares)}, rounded down`;
+      const head = `${possessive(holder)} ${what} is recorded as converting into ${count(c.shares)} ${c.into.name}. At ${asWritten(r.priceWritten)} it converts ${convertsAt(at.method, capped, perShare(at.conversionPrice))}, and ${amountWords} usually gives ${count(at.shares)}, rounded down`;
       round.push(
         within
           ? {
@@ -474,7 +477,7 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
     const withinPrice = !exactFraction(c.into.written) && to20(oip).gte(to20(cpLow.minus(halfOip))) && to20(oip).lte(to20(cpHigh.plus(halfOip)));
     const above = !withinPrice && to20(oip).gt(to20(at.conversionPrice));
     if (c.into.own && !sameTo20(oip, at.conversionPrice) && !above) {
-      const head = `${holder}'s ${what} converts into ${c.into.name}, recorded at ${asWritten(c.into.written)} a share. At ${asWritten(r.priceWritten)} it converts`;
+      const head = `${possessive(holder)} ${what} converts into ${c.into.name}, recorded at ${asWritten(c.into.written)} a share. At ${asWritten(r.priceWritten)} it converts`;
       round.push(
         withinPrice
           ? {
@@ -490,8 +493,8 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
       const of = c.kind === "safe" ? "A SAFE's" : "A note's";
       // L15 (11i0): at another count than its terms give, the shares weren't issued at its price, so the words don't say they were.
       const first = sharesDiffer
-        ? `${holder}'s ${count(c.shares)} ${c.into.name}, from ${from}, carry ${c.into.name}'s ${preference} preference, but by its terms the ${c.kind === "safe" ? "SAFE" : "note"} converts at ${perShare(at.conversionPrice)} a share.`
-        : `${holder}'s ${count(c.shares)} ${c.into.name}, from ${from}, were issued at ${perShare(at.conversionPrice)} a share but carry ${c.into.name}'s ${preference} preference.`;
+        ? `${possessive(holder)} ${count(c.shares)} ${c.into.name}, from ${from}, carry ${possessive(c.into.name)} ${preference} preference, but by its terms the ${c.kind === "safe" ? "SAFE" : "note"} converts at ${perShare(at.conversionPrice)} a share.`
+        : `${possessive(holder)} ${count(c.shares)} ${c.into.name}, from ${from}, were issued at ${perShare(at.conversionPrice)} a share but carry ${possessive(c.into.name)} ${preference} preference.`;
       round.push({
         code: "conversion_preference_above_price", event: r.event, subject: c.lot,
         text: `${first} ${of} shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round.`,
@@ -560,14 +563,14 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
     if (!cp.given) {
       onLast({
         code: "recorded_differs", event: last, subject: cp.series.id,
-        text: `${cp.series.name}'s conversion price isn't recorded as changing in ${after.replace(/^after /, "")}. At ${asWritten(r.priceWritten)}${nearWords}, its ${rule} anti-dilution usually ${moves(perShare(terms))}. If it changed, record the new price.`,
+        text: `${possessive(cp.series.name)} conversion price isn't recorded as changing in ${after.replace(/^after /, "")}. At ${asWritten(r.priceWritten)}${nearWords}, its ${rule} anti-dilution usually ${moves(perShare(terms))}. If it changed, record the new price.`,
       });
       continue;
     }
     const halfCp = halfUnit(cp.written);
     const [a, b] = [workedCp(near.lo, cp.series.id), workedCp(near.hi, cp.series.id)];
     const within = !exactFraction(cp.written) && to20(cp.after).gte(to20(D.min(a, b).minus(halfCp))) && to20(cp.after).lte(to20(D.max(a, b).plus(halfCp)));
-    const head = `${cp.series.name}'s conversion price is recorded as ${asWritten(cp.written)} ${after}. At ${asWritten(r.priceWritten)}${nearWords}, its ${rule} anti-dilution`;
+    const head = `${possessive(cp.series.name)} conversion price is recorded as ${asWritten(cp.written)} ${after}. At ${asWritten(r.priceWritten)}${nearWords}, its ${rule} anti-dilution`;
     if (within) {
       onLast({
         code: "recorded_differs", event: last, subject: cp.series.id, withinRounding: true,
@@ -624,8 +627,8 @@ export function checkRecordedRound(r: RecordedRound): { round: CheckWarning[]; l
           code: "later_closing_past_90_days", event: c.event, subject: cp.series.id,
           text:
             `This closing, on ${dateWords(c.date!)}, is more than 90 days after the ${r.seriesName} round's first, on ${dateWords(r.date!)}. ` +
-            `A multiple-closings clause usually counts only the closings within 90 days of the first as one issuance, so this one can lower ${cp.series.name}'s conversion price again, on its own, under its ${RULES[cp.series.antiDilution]} anti-dilution. ` +
-            `That isn't worked out here, so its effect on ${cp.series.name}'s conversion price isn't checked: the price shown after it is the one recorded on the round.`,
+            `A multiple-closings clause usually counts only the closings within 90 days of the first as one issuance, so this one can lower ${possessive(cp.series.name)} conversion price again, on its own, under its ${RULES[cp.series.antiDilution]} anti-dilution. ` +
+            `That isn't worked out here, so its effect on ${possessive(cp.series.name)} conversion price isn't checked: the price shown after it is the one recorded on the round.`,
         };
         later.set(c.event, [...(later.get(c.event) ?? []), w]);
       }

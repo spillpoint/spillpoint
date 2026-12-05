@@ -250,6 +250,8 @@ function fieldsFor(event: EventDraft, draft: RoundsDraft, onDraft: (d: RoundsDra
   );
   return {
     json,
+    /** The numbers a round worked out from its terms gave, beside the blank ones once it's recorded from its papers (11k1b). */
+    trial: event.trial ?? null,
     set,
     update,
     id,

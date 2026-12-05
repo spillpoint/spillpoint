@@ -4,7 +4,7 @@
 import { D, solve } from "spillpoint";
 import type { CapTable, PreparedCapTable } from "spillpoint";
 
-import { halfUp } from "./format.ts";
+import { halfUp, possessive } from "./format.ts";
 
 /** The engine's 40-digit Decimal. */
 type Decimal = D;
@@ -66,7 +66,7 @@ export function outstandingNames(pc: PreparedCapTable): Map<string, string> {
   const name = (rows: { id: string; holder: string; amount: Decimal }[], kind: string) => {
     for (const r of rows) {
       const twice = rows.filter((x) => x.holder === r.holder).length > 1;
-      names.set(r.id, `${holder(r.holder)}'s ${kind}${twice ? ` (${money(r.amount)})` : ""}`);
+      names.set(r.id, `${possessive(holder(r.holder))} ${kind}${twice ? ` (${money(r.amount)})` : ""}`);
     }
   };
   name(unconvertedSafes.map((f) => ({ id: f.id, holder: f.holder, amount: f.purchaseAmount })), "SAFE");

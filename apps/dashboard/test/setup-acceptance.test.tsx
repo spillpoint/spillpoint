@@ -321,24 +321,34 @@ describe("the acceptance test: Quillfern's papers, step by step through all eigh
 });
 
 describe("the plan's reserve, from the 11k1c review", () => {
-  const ENTER_THE_PLAN = "Enter the plan's name and its question first: a plan's reserve needs the plan.";
+  // 11n2, item 3: the plan's name, its question and its shares are blanks, listed as what's left to finish (11l3, item 2).
+  const LEFT = "the plan's name, whether cancelled grants go back to the pool and the plan's shares";
 
-  it("asks for the plan in the page's words on Millrace's option pool recorded, and in step 3", () => {
+  it("lists what the plan needs as left to fill in, on Millrace's option pool recorded, and in step 3: no alert before anything's typed", () => {
     render(<App />);
     openTab("Ledger");
     fireEvent.click(within(within(ledger()).getByRole("heading", { level: 3, name: /^4\. Option pool created$/ }).closest("li")!).getByRole("button", { name: "Record Option pool created from its papers" }));
     const pool = within(ledger()).getByRole("heading", { level: 3, name: /^4\. Plan adopted$/ }).closest("li")!;
-    expect(within(pool).getByRole("alert").textContent).toBe(`This event has a problem, so the payouts can't update: ${ENTER_THE_PLAN}`);
-    // And on the plan's name, which it asks for, above the plan's reserve's own fields.
+    expect(within(pool).queryByRole("alert")).toBeNull();
+    expect(within(pool).getByRole("status").textContent).toBe(`Left to fill in: ${LEFT}. Until then, the payouts are from before this change.`);
+    // The plan's name, above the plan's reserve's own fields, is a blank: it says so once it's been left, not before.
     const nameField = within(pool).getByLabelText("Name");
-    expect(document.getElementById(`${nameField.id}-error`)!.textContent).toBe(ENTER_THE_PLAN);
+    expect(document.getElementById(`${nameField.id}-error`)).toBeNull();
+    fireEvent.blur(nameField);
+    expect(document.getElementById(`${nameField.id}-error`)!.textContent).toBe("The plan's name can't be blank.");
+    // Named, the plan's still to finish: its question and its shares.
+    fireEvent.change(nameField, { target: { value: "2019 Stock Plan" } });
+    expect(within(pool).getByRole("status").textContent).toBe("Left to fill in: whether cancelled grants go back to the pool and the plan's shares. Until then, the payouts are from before this change.");
     openTab("Payouts");
-    expect(screen.getByText(/Your last change to the record, on the Ledger, has a problem/).closest("div")!.textContent).toContain(ENTER_THE_PLAN);
+    expect(screen.getByText(/The record, on the Ledger, isn't finished/).closest("div")!.textContent).toContain(
+      "Left to fill in: whether cancelled grants go back to the pool and the plan's shares.",
+    );
 
     click("Start from your company's papers");
     fireEvent.click(inSetup().getByRole("button", { name: "3. The equity plan" }));
     const adoption = add("Add the plan's adoption");
-    expect(within(adoption).getByRole("alert").textContent).toBe(`This event has a problem, so the payouts can't update: ${ENTER_THE_PLAN}`);
+    expect(within(adoption).queryByRole("alert")).toBeNull();
+    expect(within(adoption).getByRole("status").textContent).toBe(`Left to fill in: ${LEFT}. Until then, the payouts are from before this change.`);
   });
 
   it("titles the first plan's reserve \"Plan adopted\", and a later one as before", async () => {

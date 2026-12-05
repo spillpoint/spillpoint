@@ -10,7 +10,7 @@ import type React from "react";
 import { D } from "spillpoint";
 import type { CapTable, LedgerTable } from "spillpoint";
 
-import { dollars, halfUp } from "./format.ts";
+import { dollars, halfUp, possessive } from "./format.ts";
 import type { Fields } from "./RoundsEditor.tsx";
 import { holderNamer } from "./roundsDraft.ts";
 import type { RoundsDraft } from "./roundsDraft.ts";
@@ -71,8 +71,8 @@ const count = (n: D) => halfUp(n, 0).toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g,
  */
 export function convertibleChoices(open: OpenBefore, name: (id: string) => string, safesOnly: boolean): { value: string; label: string }[] {
   const all = [
-    ...open.safes.map((s) => ({ value: `safe:${s.id}`, id: s.id, label: `${name(s.holder)}'s SAFE, ${dollars(s.amount)}` })),
-    ...(safesOnly ? [] : open.notes.map((n) => ({ value: `note:${n.id}`, id: n.id, label: `${name(n.holder)}'s note, ${dollars(n.principal)}` }))),
+    ...open.safes.map((s) => ({ value: `safe:${s.id}`, id: s.id, label: `${possessive(name(s.holder))} SAFE, ${dollars(s.amount)}` })),
+    ...(safesOnly ? [] : open.notes.map((n) => ({ value: `note:${n.id}`, id: n.id, label: `${possessive(name(n.holder))} note, ${dollars(n.principal)}` }))),
   ];
   const alike = (label: string) => all.filter((c) => c.label === label).length > 1;
   return all.map((c) => ({ value: c.value, label: alike(c.label) ? `${c.label} (${c.id})` : c.label }));
@@ -145,7 +145,14 @@ export function LedgerFields({ f, type, draft, open }: { f: Fields; type: string
         <>
           {lot("lot", "Grant or warrant", LOT_KINDS.cancel!)}
           {f.text("shares", "Shares cancelled", { numeric: true })}
-          {f.select("reason", "Why", CANCEL_REASONS, { fallback: "cancelled" })}
+          {/* 11n2, item 8: information (L6), so blank is no error: "Not recorded" until the papers say. */}
+          {f.select("reason", "Why", [{ value: "", label: "Not recorded" }, ...CANCEL_REASONS], {
+            onChange: (v) => {
+              const { reason: _was, ...rest } = f.json;
+              f.update(v ? { ...rest, reason: v } : rest);
+            },
+            hint: "For the record: it changes no payout.",
+          })}
         </>
       );
     case "reprice":

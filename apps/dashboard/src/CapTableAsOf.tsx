@@ -11,7 +11,7 @@ import { D } from "spillpoint";
 import type React from "react";
 
 import { Field } from "./fields.tsx";
-import { dateText, dollars, halfUp, percent, withoutCodes } from "./format.ts";
+import { dateText, dollars, halfUp, percent, possessive, withoutCodes } from "./format.ts";
 import { hasAnything } from "./asOfTable.ts";
 import type { AsOfView } from "./asOfTable.ts";
 
@@ -199,7 +199,7 @@ export function AsOfTables({ view, level }: { view: AsOfView; level: 3 | 5 }) {
           <ul>
             {view.convertibles.map((c) => (
               <li key={c.id}>
-                {c.name}'s {c.kind === "safe" ? "SAFE" : "note"}, {dollars(c.amount)}
+                {possessive(c.name)} {c.kind === "safe" ? "SAFE" : "note"}, {dollars(c.amount)}
                 {c.kind === "note" ? " of principal" : ""}: {c.terms.charAt(0).toLowerCase() + c.terms.slice(1)}.
               </li>
             ))}

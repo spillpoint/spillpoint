@@ -355,6 +355,55 @@ describe("an earlier series' conversion price the record doesn't give (L14; 11i)
   });
 });
 
+describe("a name ending in s, in the engine's words (11n2, item 5)", () => {
+  it("takes the apostrophe alone, \"Other employees'\", as the page writes it; any other name \"'s\"", () => {
+    const ledger = {
+      holders: [{ id: "f", name: "Founder F" }, { id: "o", name: "Other employees" }, { id: "s", name: "Angel S" }],
+      plan: { id: "plan", name: "Stock Plan", returns_to_pool: true },
+      events: [
+        { id: "founding", date: "2020-01-01", type: "issue", security: { id: "common", name: "Common Stock", kind: "common" }, issues: [{ holder: "f", shares: 3000000 }] },
+        { id: "plan_adopted", date: "2020-02-01", type: "plan_increase", shares_reserved: 100000 },
+        { id: "grants", date: "2020-03-01", type: "grant_options", grants: [{ holder: "o", shares: 150000, strike: "0.1" }, { holder: "s", shares: 1000, strike: "0.1" }] },
+      ],
+    };
+    const words = buildLedger(ledger)[2]!.warnings.filter((w) => w.code === "over_pool").map((w) => w.text.split(" options ")[0]);
+    expect(words).toEqual(["Other employees' grant of 150,000", "Angel S's grant of 1,000"]);
+  });
+});
+
+describe("an earlier series' conversion price recorded within the rounding of the one before (11n2, item 9)", () => {
+  // A Seed recorded at $0.333333, then a Series A recording the Seed's conversion price as its papers write it. The
+  // reference's own test is the same ledger (reference/tests/test_conversion_price_band.py).
+  const series = (id: string, name: string) => ({ id, name, kind: "preferred", preference_multiple: "1", participation: "non_participating", cap_multiple: null, anti_dilution: "none" });
+  const codes = (recorded: string) => {
+    const ledger = {
+      holders: [{ id: "f", name: "Founder F" }, { id: "i", name: "Investor I" }, { id: "j", name: "Investor J" }],
+      events: [
+        { id: "founding", date: "2020-01-01", type: "issue", security: { id: "common", name: "Common Stock", kind: "common" }, issues: [{ holder: "f", shares: 3000000 }] },
+        { id: "seed", date: "2021-01-01", type: "recorded_round", series: series("seed", "Seed Preferred"), price_per_share: "0.333333", purchases: [{ holder: "i", amount: "1000000", shares: 3000003 }], conversions: [], seniority: [["seed"]] },
+        {
+          id: "series_a", date: "2022-01-01", type: "recorded_round", series: series("series_a", "Series A Preferred"), price_per_share: "1",
+          purchases: [{ holder: "j", amount: "1000000", shares: 1000000 }], conversions: [], seniority: [["series_a"], ["seed"]], conversion_prices: { seed: recorded },
+        },
+      ],
+    };
+    return buildLedger(ledger)[2]!.warnings.filter((w) => w.code === "conversion_price_without_anti_dilution").map((w) => w.text);
+  };
+
+  it("is no change, as L14's band reads it, so no warning: the same price, or one within half a unit in its last written place", () => {
+    for (const written of ["0.333333", "0.3333330", "0.33333", "0.33"]) expect(codes(written), written).toEqual([]);
+  });
+
+  it("is a change outside it, in the words as before", () => {
+    expect(codes("0.333334")).toEqual([
+      "Seed Preferred's conversion price is recorded as rising from $0.333333 to $0.333334 in this round, but Seed Preferred has no anti-dilution recorded. " +
+        "A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it.",
+    ]);
+    expect(codes("0.3")).toHaveLength(1);
+    expect(codes("0.30")).toHaveLength(1);
+  });
+});
+
 describe("11i0's words on a conversion off only within the price's rounding (Jordan, 11i0 review)", () => {
   it("gives recorded_differs within rounding, and conversion_preference_above_price without saying the shares were issued at the price", () => {
     // At "1.2", half a cent either way: the SAFE's discount price runs $0.956 to $0.964, so its $250,000 gives 259,336 to 261,506.

@@ -310,10 +310,8 @@ const line = (xs: string[]) => xs.map(field).join(",");
 const plain = (n: Decimal) => n.toFixed();
 const when = (e: EventName) => e.date ?? "";
 
-/** "Founder A's", "Angel S's", "Other employees'": a plural ending in a lowercase s takes the apostrophe alone. */
-export function possessive(name: string): string {
-  return /[a-z]s$/.test(name) ? `${name}'` : `${name}'s`;
-}
+/** A name's possessive, `format.ts`'s, here too for what already imports it from here. */
+export { possessive } from "./format.ts";
 
 /**
  * How a conversion's price was set, in words (R4, R23). It converts at the lower of its cap price and its discount

@@ -35,10 +35,10 @@ import type { LedgerWarning } from "spillpoint";
 import type { TableAfter } from "./rounds.ts";
 
 import { EventForm, RoundsHolders } from "./RoundsEditor.tsx";
-import { halfUp, percent, withoutCodes } from "./format.ts";
+import { halfUp, percent, possessive, withoutCodes } from "./format.ts";
 import { dateText } from "./rounds.ts";
 import type { EventView } from "./rounds.ts";
-import { EVENT_TYPES, LEDGER_EVENT_TYPES, LEDGER_FORMS, addEvent, buildRounds, draftTitle, eventFieldId, eventTitle, moveEvent, onlyBlanks, outstandingAtSale, recordFieldId, removeEvent } from "./roundsDraft.ts";
+import { EVENT_TYPES, LEDGER_EVENT_TYPES, LEDGER_FORMS, addEvent, buildRounds, draftTitle, eventFieldId, eventTitle, moveEvent, namingEvents, onlyBlanks, outstandingAtSale, recordFieldId, removeEvent } from "./roundsDraft.ts";
 import { finishList } from "./blankNames.ts";
 import { workedFor } from "./RecordedForms.tsx";
 import type { Worked } from "./RecordedForms.tsx";
@@ -206,7 +206,7 @@ export function RoundsView(props: Props) {
       .filter((c) => c.event === event.key)
       .map((c) => {
         // A holder not chosen yet (11l3, item 1): the SAFE or note itself.
-        const what = c.holder ? `${holderName(c.holder)}'s ${c.kind === "safe" ? "SAFE" : "convertible note"}` : `This ${c.kind === "safe" ? "SAFE" : "convertible note"}`;
+        const what = c.holder ? `${possessive(holderName(c.holder))} ${c.kind === "safe" ? "SAFE" : "convertible note"}` : `This ${c.kind === "safe" ? "SAFE" : "convertible note"}`;
         // 11j1a: the record says what's outstanding where Modeling starts; a trial round after it may convert it. In a
         // ledger (11j2a), a round as recorded converts one and end_convertible ends one, as a priced round converts it.
         if (part === "record") {
@@ -353,12 +353,19 @@ export function RoundsView(props: Props) {
                   them is checked until it's fixed.
                 </p>
               )}
-              {(warnings?.get(id) ?? []).map((w, k) => (
-                <p key={k} className="rounds__warning">
-                  <span className="tag">Worth checking</span> {withoutCodes(w.text)}
-                  {w.withinRounding && <span className="tag worth-checking__rounding">Within the price's rounding</span>}
-                </p>
-              ))}
+              {(warnings?.get(id) ?? []).map((w, k) =>
+                // 11n2, item 1: a difference within the rounding of a stated price is information, not a problem.
+                w.withinRounding ? (
+                  <p key={k} className="rounds__warning rounds__info">
+                    <span className="tag tag--quiet">Within the price's rounding</span> {namingEvents(rounds, withoutCodes(w.text))} The record matches its papers to
+                    the places they're written: nothing needs doing.
+                  </p>
+                ) : (
+                  <p key={k} className="rounds__warning">
+                    <span className="tag">Worth checking</span> {namingEvents(rounds, withoutCodes(w.text))}
+                  </p>
+                ),
+              )}
               {problem && (problem.event === event.key || problem.blanks?.some((b) => b.event === event.key)) && (
                 <ProblemLine
                   problem={problem}

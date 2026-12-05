@@ -22,6 +22,7 @@ import { InputError, NoAnswerError, unsupportedTerm } from "./errors.ts";
 import { dayNumber } from "./dates.ts";
 import { array, notNegative, object, onlyKnownFields, ownWholeCompany, positive, readNote, readSafe, readSecurity, readStartingTable, text, wholeShares } from "./input.ts";
 import type { CapTable, ConversionGroup, Holder, Note, Position, PreferredSeries, Safe, Security } from "./model.ts";
+import { possessive } from "./words.ts";
 
 type Json = Record<string, unknown>;
 
@@ -738,7 +739,7 @@ export function pricedRoundEvent(company: Company, ev: Json, path: string): Even
     const { holder, amount } = investments[proRataLine]!;
     throw new InputError(
       `${path}.investments[${proRataLine}].pro_rata`,
-      `${company.holders.find((h) => h.id === holder)?.name ?? holder}'s ${usd(amount)} is marked pro-rata, but in a pay-to-play round the ` +
+      `${possessive(company.holders.find((h) => h.id === holder)?.name ?? holder)} ${usd(amount)} is marked pro-rata, but in a pay-to-play round the ` +
         "pay-to-play requirement takes the place of pro-rata. Enter it as an ordinary investment in the same round.",
     );
   }
@@ -791,7 +792,7 @@ export function pricedRoundEvent(company: Company, ev: Json, path: string): Even
     if (days < 0) throw new InputError(`${path}.date`, `the round is dated before ${n.id} was issued`);
     const interest = n.principal.times(n.interestRate).times(days).div(365);
     const baseShares = n.conversionBase === "with_pool" ? outstanding.plus(pool0) : n.conversionBase === "without_pool" ? outstanding : commonShares;
-    if (n.valuationCap && baseShares.isZero()) throw new InputError(`${path}.convert_notes`, `${n.id}'s ${n.conversionBase} base has no shares to divide its cap by`);
+    if (n.valuationCap && baseShares.isZero()) throw new InputError(`${path}.convert_notes`, `${possessive(n.id)} ${n.conversionBase} base has no shares to divide its cap by`);
     return { note: n, interest, amount: n.principal.plus(interest), baseShares, capPrice: n.valuationCap ? n.valuationCap.div(baseShares) : null };
   });
 
@@ -947,7 +948,7 @@ export function pricedRoundEvent(company: Company, ev: Json, path: string): Even
     if (!extraA.growing.isZero() || extraA.priced) {
       throw unsupportedTerm(
         "discounted_conversion_in_anti_dilution_a", `${path}.convert_safes`,
-        `A SAFE or note converting at its discount and counted in ${s.id}'s A (exempt from anti-dilution, or issued before ${s.id}), ` +
+        `A SAFE or note converting at its discount and counted in ${possessive(s.id)} A (exempt from anti-dilution, or issued before ${s.id}), ` +
           "in a round that adjusts it with the adjustment shares in its price: the price would not be exact (R25)",
       );
     }
@@ -1047,7 +1048,7 @@ export function pricedRoundEvent(company: Company, ev: Json, path: string): Even
     if ((s.antiDilutionA === "outstanding_common_options_preferred_and_unissued_pool") !== poolInA) {
       throw new InputError(
         `${path}.anti_dilution_include_unissued_pool_in_a`,
-        `${s.id}'s anti_dilution_a is ${s.antiDilutionA}, which ${poolInA ? "leaves the unissued pool out of" : "counts the unissued pool in"} A; this round's toggle says otherwise (C10)`,
+        `${possessive(s.id)} anti_dilution_a is ${s.antiDilutionA}, which ${poolInA ? "leaves the unissued pool out of" : "counts the unissued pool in"} A; this round's toggle says otherwise (C10)`,
       );
     }
   });
@@ -1178,7 +1179,7 @@ export function pricedRoundEvent(company: Company, ev: Json, path: string): Even
         const name = company.holders.find((h) => h.id === holder)!.name;
         throw new InputError(
           `${path}.investments[${line}]`,
-          `${name}'s pro-rata investment of ${usd(amount)} is more than its pro-rata entitlement of ${usd(allowed)} ` +
+          `${possessive(name)} pro-rata investment of ${usd(amount)} is more than its pro-rata entitlement of ${usd(allowed)} ` +
             `(${halfUp(share.times(100), 6).toFixed(6)}% of the ${usd(money)} round). Mark ${usd(allowed)} as pro-rata and enter the other ` +
             `${usd(amount.minus(allowed))} as an ordinary investment in the same round.`,
         );

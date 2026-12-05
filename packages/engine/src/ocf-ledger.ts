@@ -10,6 +10,7 @@ import type { OcfClass } from "./ocf-classes.ts";
 import { ratioConversionPrice } from "./ocf-classes.ts";
 import type { Notes } from "./ocf-notes.ts";
 import { type Json, ids, isObject, malformed, money, numeric, required, shares, shown, text, unsupported } from "./ocf-read.ts";
+import { possessive } from "./words.ts";
 
 /** Shares outstanding on the package's date, by holder, then class. */
 export type StockPositions = Map<string, Map<string, Decimal>>;
@@ -97,9 +98,9 @@ export class ShareLedger {
       const derivative = this.derivativesOn(cls);
       if (derivative) throw unsupported("split_with_derivatives", id, `${id} splits ${cls.name} while ${derivative} outstanding on it; OCF doesn't record how they adjust`);
       const ratio = required(tx, "split_ratio", id);
-      if (!isObject(ratio)) throw malformed("bad_value", id, `${id}'s split_ratio should be a numerator and a denominator`);
+      if (!isObject(ratio)) throw malformed("bad_value", id, `${possessive(id)} split_ratio should be a numerator and a denominator`);
       const [n, d] = [numeric(ratio, "numerator", id), numeric(ratio, "denominator", id)];
-      if (!n.isPositive() || !d.isPositive()) throw malformed("bad_value", id, `${id}'s split ratio should be more than zero`);
+      if (!n.isPositive() || !d.isPositive()) throw malformed("bad_value", id, `${possessive(id)} split ratio should be more than zero`);
       for (const s of this.book.open()) {
         if (s.terms !== cls.id) continue;
         const after = s.quantity.times(n).div(d);
@@ -112,7 +113,7 @@ export class ShareLedger {
       const id = tx.id as string;
       const cls = this.classOf(tx);
       if (cls.common) throw unsupported("common_conversion_right", id, `${id} adjusts a conversion of ${cls.name}, a common class; spillpoint converts preferred into common only`);
-      if (!cls.conversion) throw malformed("bad_value", id, `${id} adjusts ${cls.name}'s conversion, but it has no conversion right`);
+      if (!cls.conversion) throw malformed("bad_value", id, `${id} adjusts ${possessive(cls.name)} conversion, but it has no conversion right`);
       const mechanism = required(tx, "new_ratio_conversion_mechanism", id);
       if (!isObject(mechanism) || mechanism.type !== "RATIO_CONVERSION") {
         throw unsupported("class_conversion_mechanism", id, `${id} gives ${cls.name} a mechanism other than a ratio; spillpoint reads ratio conversions only`);

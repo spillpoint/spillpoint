@@ -11,6 +11,7 @@ import { Book } from "./ocf-book.ts";
 import type { Notes } from "./ocf-notes.ts";
 import { type Json, asWritten, date, isObject, malformed, money, numericText, required, text, unsupported } from "./ocf-read.ts";
 import type { OcfTerm } from "./stable-names.ts";
+import { possessive } from "./words.ts";
 
 interface ConvertibleTerms {
   kind: "SAFE" | "NOTE" | "CONVERTIBLE_SECURITY";
@@ -30,9 +31,9 @@ function exitMultiple(value: unknown, subject: string): Decimal {
   if (!isObject(value)) return new D(numericText(value, "exit_multiple", subject));
   const n = new D(numericText(required(value, "numerator", subject), "exit_multiple.numerator", subject));
   const d = new D(numericText(required(value, "denominator", subject), "exit_multiple.denominator", subject));
-  if (d.isZero()) throw malformed("bad_value", subject, `${subject}'s exit_multiple, ${multipleWords(value)}, divides by zero`);
+  if (d.isZero()) throw malformed("bad_value", subject, `${possessive(subject)} exit_multiple, ${multipleWords(value)}, divides by zero`);
   const q = n.div(d);
-  if (!q.times(d).eq(n)) throw malformed("bad_value", subject, `${subject}'s exit_multiple, ${multipleWords(value)}, doesn't come out to a decimal, so it can't be a repayment multiple as spillpoint reads one`);
+  if (!q.times(d).eq(n)) throw malformed("bad_value", subject, `${possessive(subject)} exit_multiple, ${multipleWords(value)}, doesn't come out to a decimal, so it can't be a repayment multiple as spillpoint reads one`);
   return q;
 }
 
@@ -64,13 +65,13 @@ export class Convertibles {
       const holder = text(tx, "stakeholder_id", id);
       if (!this.stakeholders.has(holder)) throw malformed("unknown_stakeholder", id, `${id} issues a convertible to ${holder}, who isn't a stakeholder in the package`);
       const kind = text(tx, "convertible_type", id);
-      if (kind !== "SAFE" && kind !== "NOTE" && kind !== "CONVERTIBLE_SECURITY") throw malformed("bad_value", id, `${id}'s convertible_type, ${kind}, isn't one OCF has`);
+      if (kind !== "SAFE" && kind !== "NOTE" && kind !== "CONVERTIBLE_SECURITY") throw malformed("bad_value", id, `${possessive(id)} convertible_type, ${kind}, isn't one OCF has`);
       const triggers = required(tx, "conversion_triggers", id);
       if (!Array.isArray(triggers) || triggers.length === 0) throw malformed("bad_value", id, `${id} gives no conversion trigger`);
       const mechanisms = triggers.map((t) => (isObject(t) && isObject(t.conversion_right) ? t.conversion_right.conversion_mechanism : null));
       // O8: a SAFE carries a SAFE's mechanism and a note a note's; anything else is files that disagree.
       if (kind !== "CONVERTIBLE_SECURITY" && mechanisms.some((m) => !isObject(m) || m.type !== MECHANISM[kind])) {
-        throw malformed("convertible_mechanism_mismatch", id, `${id} is a ${kind === "SAFE" ? "SAFE" : "note"} but doesn't carry a ${kind === "SAFE" ? "SAFE" : "note"}'s conversion mechanism on every trigger`);
+        throw malformed("convertible_mechanism_mismatch", id, `${id} is a ${kind === "SAFE" ? "SAFE" : "note"} but doesn't carry a ${possessive(kind === "SAFE" ? "SAFE" : "note")} conversion mechanism on every trigger`);
       }
       const seniority = tx.seniority == null ? null : numericText(tx.seniority, "seniority", id);
       this.book.issue(tx, holder, { kind, mechanisms: mechanisms as Json[], seniority });
@@ -129,7 +130,7 @@ export class Convertibles {
     const cap = m.conversion_valuation_cap == null ? null : asWritten(money(m, "conversion_valuation_cap", subject).amount);
     // The cap's kind comes from the conversion timing, which OCF makes optional; without it, the page asks (case 04).
     const timing = m.conversion_timing ?? null;
-    if (timing != null && timing !== "PRE_MONEY" && timing !== "POST_MONEY") throw malformed("bad_value", subject, `${sec}'s conversion_timing, ${String(timing)}, isn't one OCF has`);
+    if (timing != null && timing !== "PRE_MONEY" && timing !== "POST_MONEY") throw malformed("bad_value", subject, `${possessive(sec)} conversion_timing, ${String(timing)}, isn't one OCF has`);
     const capFields =
       cap == null ? {} : timing === "POST_MONEY" ? { post_money_cap: cap } : timing === "PRE_MONEY" ? { pre_money_cap: cap } : { valuation_cap: cap, cap_type: null };
     // O8: OCF gives a discount only where it applies, so an absent one is none (case 10).
@@ -152,7 +153,7 @@ export class Convertibles {
     ];
     for (const [field, read, term] of terms) {
       const given = text(m, field, subject);
-      if (given !== read) throw unsupported(term, subject, `${sec}'s ${field} is ${given}; spillpoint reads ${read} only`);
+      if (given !== read) throw unsupported(term, subject, `${possessive(sec)} ${field} is ${given}; spillpoint reads ${read} only`);
     }
     const rate = rates[0];
     const cap = m.conversion_valuation_cap == null ? null : asWritten(money(m, "conversion_valuation_cap", subject).amount);
@@ -166,7 +167,7 @@ export class Convertibles {
       if (besides > 0) {
         throw unsupported(
           "note_base_counts_other_convertibles", subject,
-          `${sec}'s cap divides by a count that includes other converting securities, and ${besides === 1 ? "another SAFE or note is" : `${besides} other SAFEs and notes are`} ` +
+          `${possessive(sec)} cap divides by a count that includes other converting securities, and ${besides === 1 ? "another SAFE or note is" : `${besides} other SAFEs and notes are`} ` +
             "outstanding beside it; spillpoint's bases, with or without the pool, don't count them",
         );
       }
@@ -209,7 +210,7 @@ export class Convertibles {
 function amount(o: Json, field: string): Decimal {
   const id = o.id as string;
   const a = money(o, field, id).amount;
-  if (!a.isPositive() || a.isZero()) throw malformed("bad_value", id, `${id}'s ${field} should be more than zero`);
+  if (!a.isPositive() || a.isZero()) throw malformed("bad_value", id, `${possessive(id)} ${field} should be more than zero`);
   return a;
 }
 

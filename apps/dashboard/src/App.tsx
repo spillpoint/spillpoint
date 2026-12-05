@@ -78,7 +78,7 @@ import { dollarsAndCents, parseDollars, shortDollars, withoutCodes } from "./for
 import { saleLimitText } from "./saleLimits.ts";
 import { dateText, eventViews, exampleContents, fromRecord, fromRounds, hasStock, lastOnOrBefore, ledgerInput, recordAsOf, recordTables, refusalKey, stockIssuedIn } from "./rounds.ts";
 import type { FromRecord, FromRounds, RecordTables, Rounds, TableAfter } from "./rounds.ts";
-import { addEvent, blankRounds, blanksText, buildRounds, draftFromRounds, draftTitle, eventFieldId, eventTitle, locate, namingEvents, onlyBlanks, otherBlanks, removeEvent, startingRounds, titlesOf, withStart } from "./roundsDraft.ts";
+import { addEvent, blankRounds, blanksText, buildRounds, draftFromRounds, draftTitle, eventFieldId, eventTitle, locate, namingEvents, onlyBlanks, otherBlanks, removeEvent, startingRounds, titlesOf, warningFieldId, withStart } from "./roundsDraft.ts";
 import { finishList } from "./blankNames.ts";
 import { recordFromTrial } from "./recordTrial.ts";
 import type { EventType, Origin, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
@@ -273,6 +273,8 @@ function problemIn(
   const path = (result.error as { path?: string }).path ?? "";
   const problem = locate(next, path, result.message);
   if (!problem.blank) return problem;
+  // 11n2, item 3: blanks the page lists itself, as a plan's reserve with no plan has them.
+  if (problem.blanks) return problem;
   const ask = (r: Rounds) => {
     const again = build(r, range);
     return again.ok ? null : { path: (again.error as { path?: string }).path ?? "", message: again.message, refusal: again.error instanceof LedgerRefusal };
@@ -1203,12 +1205,21 @@ function Workspace(props: WorkspaceProps) {
   /** Whether "Worth checking" is from before a held change: one with a problem, or one not finished. */
   const held = record?.problem ? (onlyBlanks(record.problem) ? ("finish" as const) : ("problem" as const)) : null;
   const refused = recordBuilt?.refusal && record?.events ? refusedEvent(recordBuilt.refusal, record.events) : null;
-  /** An event on the Ledger, by id: its card, from the "Worth checking" list. */
-  const toEvent = (id: string) => {
-    const key = record?.rounds.events.find((e) => String(e.json.id) === id)?.key;
-    const el = key ? document.getElementById(`round-${key}`) : null;
-    el?.scrollIntoView?.({ block: "center" });
-    el?.focus();
+  /**
+   * An event on the Ledger, by id, from the "Worth checking" list: its form opened, as "Fix it" opens one, focused on the
+   * field the first of its notes that names one is about (11n2, item 6), or else on its card. A starting table's is the
+   * Cap table tab's, so its card is shown.
+   */
+  const toEvent = (id: string, warnings: { code: string; subject: string | null }[] = []) => {
+    const event = record?.rounds.events.find((e) => String(e.json.id) === id);
+    if (!event || !record) return;
+    if (event.json.type !== "start") setEditingRecord((open) => new Set([...open, event.key]));
+    const field = warnings.map((w) => warningFieldId(record.rounds, event.key, w)).find((f) => f != null) ?? null;
+    setTimeout(() => {
+      const el = (field ? document.getElementById(field) : null) ?? document.getElementById(`round-${event.key}`);
+      el?.scrollIntoView?.({ block: "center" });
+      el?.focus();
+    }, 0);
   };
   /** 11l3, item 6: an event as its card names it, from the record as typed: "event 11, Stock split", built or not. */
   const eventName = (id: string): string | null => {
@@ -1469,7 +1480,7 @@ function Workspace(props: WorkspaceProps) {
                           <WorthChecking
                             built={recordBuilt}
                             events={record.events}
-                            onEvent={(id) => leaveSetup(() => toEvent(id))}
+                            onEvent={(id, w) => leaveSetup(() => toEvent(id, w))}
                             papers={missing}
                             onPapers={(id) => leaveSetup(() => toPapers(id))}
                             onCompany={record.rounds.company ? null : () => leaveSetup(toCompany)}

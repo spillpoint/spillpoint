@@ -224,8 +224,9 @@ describe("the checks that read the company (L1, L16)", () => {
     }
     expect([refusal?.event, refusal?.field]).toEqual(["founding", "date"]);
     expect(withoutCodes(refusal!.message)).toBe("2021-02-01 is before the company's incorporation on 2021-03-01");
+    // 11n2, item 7: on the page, its dates as the page writes them.
     expect(within(card(/^1\. Common Stock issued/)).getByRole("alert").textContent).toBe(
-      `This event has a problem, so the payouts can't update: ${withoutCodes(refusal!.message)}`,
+      "This event has a problem, so the payouts can't update: Feb 1, 2021 is before the company's incorporation on Mar 1, 2021",
     );
     expect(headline()).toBe(before);
     // Back from Payouts, the card is closed again: its Edit opens it.

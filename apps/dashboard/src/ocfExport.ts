@@ -16,6 +16,7 @@ import type { OcfBlank, OcfExport, OcfFill } from "spillpoint";
 
 import { slugOf } from "./asOfTable.ts";
 import { writeZip } from "./zip.ts";
+import { possessive } from "./format.ts";
 
 type Json = Record<string, unknown>;
 
@@ -194,29 +195,29 @@ export function questionsFor(out: OcfExport, homes: { record: boolean; state: st
     const of = issuances.get(String(tx.security_id)) ?? {};
     switch (tx.object_type) {
       case "TX_STOCK_ISSUANCE": {
-        const stock = `${holder(tx.stakeholder_id)}'s ${count(tx.quantity)} ${cls(tx.stock_class_id)}`;
+        const stock = `${possessive(holder(tx.stakeholder_id))} ${count(tx.quantity)} ${cls(tx.stock_class_id)}`;
         const left = leftBy.get(String(tx.security_id));
         if (left) return `${stock} left after ${WHAT[String(left.object_type)] ?? "a change"}`;
         const from = resultOf.get(String(tx.security_id));
         return from && FROM[String(from.object_type)] ? `${stock}, ${FROM[String(from.object_type)]}` : stock;
       }
       case "TX_STOCK_REPURCHASE":
-        return `${holder(of.stakeholder_id)}'s ${count(tx.quantity)} ${cls(of.stock_class_id)} repurchased`;
+        return `${possessive(holder(of.stakeholder_id))} ${count(tx.quantity)} ${cls(of.stock_class_id)} repurchased`;
       case "TX_WARRANT_ISSUANCE": {
         const right = (((tx.exercise_triggers as Json[] | undefined)?.[0]?.conversion_right as Json | undefined) ?? {}) as Json;
-        return `${holder(tx.stakeholder_id)}'s warrant for ${count(tx.quantity)} shares of ${cls(right.converts_to_stock_class_id)}`;
+        return `${possessive(holder(tx.stakeholder_id))} warrant for ${count(tx.quantity)} shares of ${cls(right.converts_to_stock_class_id)}`;
       }
       case "TX_WARRANT_CANCELLATION":
-        return `${holder(of.stakeholder_id)}'s warrant, ${count(tx.quantity)} shares cancelled`;
+        return `${possessive(holder(of.stakeholder_id))} warrant, ${count(tx.quantity)} shares cancelled`;
       case "TX_EQUITY_COMPENSATION_CANCELLATION":
-        return `${holder(of.stakeholder_id)}'s ${count(tx.quantity)} ${of.compensation_type === "RSU" ? "RSUs" : "options"} cancelled`;
+        return `${possessive(holder(of.stakeholder_id))} ${count(tx.quantity)} ${of.compensation_type === "RSU" ? "RSUs" : "options"} cancelled`;
       case "TX_EQUITY_COMPENSATION_RELEASE":
-        return `${holder(of.stakeholder_id)}'s ${count(tx.quantity)} RSUs released`;
+        return `${possessive(holder(of.stakeholder_id))} ${count(tx.quantity)} RSUs released`;
       case "TX_CONVERTIBLE_ISSUANCE":
-        return `${holder(tx.stakeholder_id)}'s ${tx.convertible_type === "NOTE" ? "note" : "SAFE"} of ${dollarsOf(tx.investment_amount)}`;
+        return `${possessive(holder(tx.stakeholder_id))} ${tx.convertible_type === "NOTE" ? "note" : "SAFE"} of ${dollarsOf(tx.investment_amount)}`;
       case "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": {
         const price = dollarsOf((tx.new_ratio_conversion_mechanism as Json | undefined)?.conversion_price);
-        return `${cls(tx.stock_class_id)}'s conversion price${price ? ` set to ${price}` : ""}`;
+        return `${possessive(cls(tx.stock_class_id))} conversion price${price ? ` set to ${price}` : ""}`;
       }
       default:
         return String(tx.id);

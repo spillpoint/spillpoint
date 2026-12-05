@@ -37,6 +37,7 @@ import type { EventDetails, RoundDetails } from "./rounds.ts";
 import { checkPurchase, checkRecordedRound, workedOutRound } from "./ledger-check.ts";
 import type { LaterClosing, RecordedConversion, RecordedPurchase, RoundToWorkOut, WorkedOutRound } from "./ledger-check.ts";
 import type { LedgerWarningCode } from "./stable-names.ts";
+import { possessive } from "./words.ts";
 
 type Json = Record<string, unknown>;
 
@@ -608,7 +609,7 @@ export class Builder {
       if (!isMfn && safe.postMoneyCap === null && safe.preMoneyCap === null && safe.discount.isZero()) {
         this.warn(
           ctx, "safe_without_cap_or_discount", safe.id,
-          `${this.name(safe.holder)}'s SAFE has no cap and no discount, so it converts at a round's own price. ` +
+          `${possessive(this.name(safe.holder))} SAFE has no cap and no discount, so it converts at a round's own price. ` +
             "A SAFE usually has one or both, or a most-favored-nation clause. If it's an MFN SAFE, mark it.",
         );
       }
@@ -635,7 +636,7 @@ export class Builder {
     const holder = this.name(m.holder);
     this.warn(
       ctx, "mfn_later_terms", m.id,
-      `${holder}'s SAFE is marked MFN, and ${this.name(later.holder)}'s later SAFE has ${listWords(better)}. ` +
+      `${possessive(holder)} SAFE is marked MFN, and ${possessive(this.name(later.holder))} later SAFE has ${listWords(better)}. ` +
         `Under an MFN clause, the holder usually may take a later SAFE's better terms. If ${holder} did, record the amendment.`,
     );
   }
@@ -735,11 +736,11 @@ export class Builder {
     const f = this.company.safes.find((x) => x.id === id);
     const n = this.company.notes.find((x) => x.id === id);
     if (f) {
-      this.warn(ctx, "not_converted_in_round", id, `${this.name(f.holder)}'s SAFE is still outstanding after this round. A priced round usually converts SAFEs. If it converted here, record its shares.`);
+      this.warn(ctx, "not_converted_in_round", id, `${possessive(this.name(f.holder))} SAFE is still outstanding after this round. A priced round usually converts SAFEs. If it converted here, record its shares.`);
     } else if (n) {
       this.warn(
         ctx, "not_converted_in_round", id,
-        `${this.name(n.holder)}'s note ${n.id} is still outstanding after this round. A priced round usually converts convertible notes. If it converted here, record its shares.`,
+        `${possessive(this.name(n.holder))} note ${n.id} is still outstanding after this round. A priced round usually converts convertible notes. If it converted here, record its shares.`,
       );
     }
   }
@@ -751,7 +752,7 @@ export class Builder {
   private planIncrease(value: unknown, field: string, ctx: Ctx, what: string): void {
     if (!this.ledger.plan) this.refuse(ctx, field === "shares_reserved" ? null : field, `${what} needs the ledger's plan, and none is given (L4)`);
     if (this.poolSetBy?.by === "create_pool") {
-      this.refuse(ctx, null, `the pool is set by ${this.poolSetBy.event}'s create_pool: with ${what} as well, which sets the pool would be a guess (L4)`);
+      this.refuse(ctx, null, `the pool is set by ${possessive(this.poolSetBy.event)} create_pool: with ${what} as well, which sets the pool would be a guess (L4)`);
     }
     const total = wholeShares(value, `${ctx.at}.${field}`);
     if (total.lt(this.reserved)) {
@@ -785,7 +786,7 @@ export class Builder {
     if (shares.gt(lot.shares)) this.refuse(ctx, "shares", `cancels ${grouped(shares)} of ${lot.id}, which has ${grouped(lot.shares)} outstanding (L6)`);
     if (ev.reason != null) oneOf(ev.reason, ["cancelled", "expired", "forfeited"] as const, `${ctx.at}.reason`);
     if (lot.kind === "grant") {
-      if (!this.ledger.plan) this.refuse(ctx, null, `the ledger has no plan, so whether ${lot.id}'s cancelled options go back to the pool would be a guess (L4)`);
+      if (!this.ledger.plan) this.refuse(ctx, null, `the ledger has no plan, so whether ${possessive(lot.id)} cancelled options go back to the pool would be a guess (L4)`);
       if (this.ledger.plan!.returnsToPool) this.balance = this.balance.plus(shares);
     }
     this.changeLot(ctx, lot, shares.neg());
@@ -815,7 +816,7 @@ export class Builder {
     if (shares.gt(lot.shares)) this.refuse(ctx, "shares", `repurchases ${grouped(shares)} of ${lot.id}, which holds ${grouped(lot.shares)} (L8)`);
     if (ev.price_paid != null) notNegative(ev.price_paid, `${ctx.at}.price_paid`);
     if (lot.planStock) {
-      if (!this.ledger.plan) this.refuse(ctx, null, `the ledger has no plan, so whether ${lot.id}'s repurchased shares, plan stock, go back to the pool would be a guess (L4)`);
+      if (!this.ledger.plan) this.refuse(ctx, null, `the ledger has no plan, so whether ${possessive(lot.id)} repurchased shares, plan stock, go back to the pool would be a guess (L4)`);
       if (this.ledger.plan!.returnsToPool) this.balance = this.balance.plus(shares);
     }
     this.changeLot(ctx, lot, shares.neg());
@@ -1235,7 +1236,7 @@ export class Builder {
         event: lot.event,
         subject: lot.id,
         text:
-          `${this.name(lot.holder)}'s grant ${lot.id} expired on ${dateWords(lot.expires)}, with ${grouped(lot.shares)} options outstanding, so it's out of the cap table from then. ` +
+          `${possessive(this.name(lot.holder))} grant ${lot.id} expired on ${dateWords(lot.expires)}, with ${grouped(lot.shares)} options outstanding, so it's out of the cap table from then. ` +
           "Options usually lapse when they expire unexercised. If they did, record the expiry; if the date is different, correct it.",
       });
       // L18: as cancelled, back to the pool if the plan returns them. With no plan, whether they go back would be a guess, so they don't (L23).
@@ -1250,7 +1251,7 @@ export class Builder {
         event: this.convertibleEvent.get(n.id)!,
         subject: n.id,
         text:
-          `${this.name(n.holder)}'s note ${n.id} matured on ${dateWords(m)}, and is still outstanding, with no conversion or repayment recorded. ` +
+          `${possessive(this.name(n.holder))} note ${n.id} matured on ${dateWords(m)}, and is still outstanding, with no conversion or repayment recorded. ` +
           "A note is usually converted, repaid or extended by its maturity. If it was, record that.",
       });
     }
@@ -1319,8 +1320,8 @@ export class Builder {
       const increase = this.ledger.plan ? "A plan increase" : "An increase to the pool";
       const lead =
         what === "grant"
-          ? `${this.name(holder)}'s grant of ${grouped(shares)} options is`
-          : `${this.name(holder)}'s ${grouped(shares)} shares issued under the plan are`;
+          ? `${possessive(this.name(holder))} grant of ${grouped(shares)} options is`
+          : `${possessive(this.name(holder))} ${grouped(shares)} shares issued under the plan are`;
       this.warn(
         ctx, "over_pool", lot,
         `${lead} ${grouped(shares.minus(left))} more than the ${source} had left, ${grouped(left)}. ${increase} approved before ${what === "grant" ? "a grant" : "an issue"} usually covers it. If there was one, record it.`,
@@ -1375,7 +1376,7 @@ export class Builder {
     }
     for (const p of this.company.positions) {
       const k = `${p.holder}\u0000${p.security}`;
-      if (!(sums.get(k) ?? ZERO).eq(p.shares)) throw new Error(`${at}: ${p.holder}'s ${p.security} and its lots disagree`);
+      if (!(sums.get(k) ?? ZERO).eq(p.shares)) throw new Error(`${at}: ${possessive(p.holder)} ${p.security} and its lots disagree`);
       sums.delete(k);
     }
     for (const [k, v] of sums) if (!v.isZero()) throw new Error(`${at}: lots with no position, ${k}`);
@@ -1438,7 +1439,7 @@ export class Builder {
             : "A charter usually authorizes enough of each series for every share issued in it.";
         this.warn(
           ctx, "over_authorized", s.id,
-          `${s.name}'s ${shareCount(count)} shares${counting.length ? `, counting ${listWords(counting)},` : ""} are more than its ${grouped(authorized)} authorized. ${usually} If it authorizes more, record that number.`,
+          `${possessive(s.name)} ${shareCount(count)} shares${counting.length ? `, counting ${listWords(counting)},` : ""} are more than its ${grouped(authorized)} authorized. ${usually} If it authorizes more, record that number.`,
         );
       }
       if (over) this.overNow.add(s.id);

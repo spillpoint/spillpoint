@@ -59,6 +59,7 @@ import type { Interval, Line, PayoutLines } from "./lines.ts";
 import type { ConversionGroup, OptionClass } from "./model.ts";
 import { publicPayout, settle, working } from "./waterfall.ts";
 import type { Decisions, Payout, Prepared, PreparedCapTable, Settlement } from "./waterfall.ts";
+import { possessive } from "./words.ts";
 
 /** One stable answer: the decisions and what they pay. */
 export interface Answer {
@@ -749,7 +750,7 @@ class AtExit {
     const ids = this.free.filter((id) => choices.some((c) => c.has(id) !== choices[0]!.has(id)));
     const holderName = (h: string) => this.pc.capTable.holders.find((x) => x.id === h)?.name ?? h;
     const name = (id: string) =>
-      this.pc.preferred.get(id)?.name ?? this.pc.warrants.get(id)?.name ?? `${holderName(this.pc.notes.get(id)!.note.holder)}'s convertible note`;
+      this.pc.preferred.get(id)?.name ?? this.pc.warrants.get(id)?.name ?? `${possessive(holderName(this.pc.notes.get(id)!.note.holder))} convertible note`;
     const names = ids.map(name);
     const named = names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
     const safes = this.safes.length > 0;

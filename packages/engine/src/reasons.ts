@@ -13,6 +13,7 @@ import type { Snapshot } from "./decisions.ts";
 import type { ReasonCode } from "./stable-names.ts";
 import { CARVE_OUT, carveOutAt, settle } from "./waterfall.ts";
 import type { Prepared } from "./waterfall.ts";
+import { possessive } from "./words.ts";
 
 /** What a breakpoint's reason is about (stable-names.ts). */
 export type { ReasonCode };
@@ -88,8 +89,8 @@ export function describeChange(pc: Prepared, x: Decimal, below: Snapshot, above:
     [CARVE_OUT, "the management carve-out"],
   ]);
   const holderName = new Map(capTable.holders.map((h) => [h.id, h.name]));
-  for (const f of pc.safes.values()) name.set(f.id, `${holderName.get(f.holder)}'s SAFE`);
-  for (const t of pc.notes.values()) name.set(t.note.id, `${holderName.get(t.note.holder)}'s convertible note`);
+  for (const f of pc.safes.values()) name.set(f.id, `${possessive(holderName.get(f.holder))} SAFE`);
+  for (const t of pc.notes.values()) name.set(t.note.id, `${possessive(holderName.get(t.note.holder))} convertible note`);
   const before = below.answer.decisions;
   const after = above.answer.decisions;
   // Both answers paid out at the breakpoint itself: the outcome from below, and the limit of the outcome from above.
@@ -247,7 +248,7 @@ export function describeChange(pc: Prepared, x: Decimal, below: Snapshot, above:
     let nextText: string;
     if (next) {
       const nextNames = next.series.map((sid) => name.get(sid)!);
-      nextText = `goes to ${nextNames.length === 1 ? `${nextNames[0]}'s preference` : `the preferences of ${list(nextNames)}`}`;
+      nextText = `goes to ${nextNames.length === 1 ? `${possessive(nextNames[0])} preference` : `the preferences of ${list(nextNames)}`}`;
     } else {
       const sharing = sharers(pc, after).map((id) => name.get(id)!);
       nextText = sharing.length === 1 ? `goes to ${sharing[0]}` : `is shared as common by ${list(sharing)}`;
@@ -257,8 +258,8 @@ export function describeChange(pc: Prepared, x: Decimal, below: Snapshot, above:
     const withDividends = paid.series.some((sid) => atAfter.series.get(sid)?.dividends.isZero() === false);
     const what = withDividends ? "preference, with accrued dividends," : "preference";
     let whose =
-      names.length === 0 ? "" : names.length === 1 ? `${names[0]}'s ${what} is` : `The ${withDividends ? "preferences, with accrued dividends," : "preferences"} of ${list(names)} are`;
-    const others = [...(carveShares ? ["the management carve-out's claim"] : []), ...safesInTier.map((id) => `${name.get(id)!}'s Cash-Out Amount`)];
+      names.length === 0 ? "" : names.length === 1 ? `${possessive(names[0])} ${what} is` : `The ${withDividends ? "preferences, with accrued dividends," : "preferences"} of ${list(names)} are`;
+    const others = [...(carveShares ? ["the management carve-out's claim"] : []), ...safesInTier.map((id) => `${possessive(name.get(id)!)} Cash-Out Amount`)];
     if (others.length > 0) {
       const all = [...(whose ? [whose.replace(/ (is|are)$/, "")] : []), ...others];
       whose = `${all.length === 1 ? all[0]! : list(all)} ${all.length === 1 ? "is" : "are"}`;
@@ -356,7 +357,7 @@ export function describeChange(pc: Prepared, x: Decimal, below: Snapshot, above:
     // The next dollar goes to the most senior preference tier still owed, or else to common.
     const owed = above.answer.payout.tiers.find((t) => !t.full);
     const nextText = owed
-      ? `goes to ${owed.series.length === 1 ? `${name.get(owed.series[0]!)}'s preference` : `the preferences of ${list(owed.series.map((id) => name.get(id)!))}`}`
+      ? `goes to ${owed.series.length === 1 ? `${possessive(name.get(owed.series[0]!))} preference` : `the preferences of ${list(owed.series.map((id) => name.get(id)!))}`}`
       : (() => {
           const next = sharers(pc, after).map((id) => name.get(id)!);
           return next.length === 1 ? `goes to ${next[0]}` : `is shared as common by ${list(next)}`;

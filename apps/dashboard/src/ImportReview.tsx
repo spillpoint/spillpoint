@@ -11,7 +11,7 @@ import { InputError, UnsupportedTermError, readExit } from "spillpoint";
 import { NotShownYet, draftFromExit } from "./draft.ts";
 import type { Draft } from "./draft.ts";
 import { Field } from "./fields.tsx";
-import { amountHint, parseDollars, withoutCodes } from "./format.ts";
+import { amountHint, parseDollars, possessive, withoutCodes } from "./format.ts";
 import type { ImportSource } from "./importSources.ts";
 import { defaultTop, longDate, summary } from "./ocfImport.ts";
 import type { Question } from "./ocfImport.ts";
@@ -171,7 +171,7 @@ export function ImportReview({ source, onUse, onCancel }: Props) {
                   <label>
                     {s.name}{" "}
                     <select
-                      aria-label={`${s.name}'s tier`}
+                      aria-label={`${possessive(s.name)} tier`}
                       value={answers[`${q.key}:${s.id}`] ?? ""}
                       onChange={(e) => answer({ [`${q.key}:${s.id}`]: e.target.value })}
                     >

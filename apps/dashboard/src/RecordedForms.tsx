@@ -14,7 +14,7 @@ import { convertibleChoices } from "./LedgerForms.tsx";
 import type { OpenBefore } from "./LedgerForms.tsx";
 import { ANTI_DILUTION, PARTICIPATION, RoundDividend, seniorityChoice, seniorityFor } from "./RoundsEditor.tsx";
 import type { Fields } from "./RoundsEditor.tsx";
-import { dollars, halfUp, sharePrice, withoutCodes } from "./format.ts";
+import { dollars, halfUp, possessive, sharePrice, withoutCodes } from "./format.ts";
 import { buildRounds, eventTitle, holderNamer, setIn } from "./roundsDraft.ts";
 import type { EventDraft, RoundsDraft } from "./roundsDraft.ts";
 
@@ -89,6 +89,9 @@ export function RecordedRoundFields(props: {
     ...(choice === "written" ? [{ value: "written", label: `As written: ${describe((json.seniority as string[][] | undefined) ?? [])}` }] : []),
   ];
   const target = json.pool_target_unissued_percent_post;
+  const noTarget = target == null || String(target).trim() === "";
+  // The worked-out terms' pre-money and pool target, beside the blank ones, when it was recorded from its papers (11k1b).
+  const termsGive = f.trial != null && (f.trial.pre_money != null || f.trial.pool_target_unissued_percent_post != null);
   // The record's option pool still worked out from a percentage, if it has one (R2): it, not the plan, sets the pool.
   const at = draft.events.findIndex((e) => e.json.type === "create_pool");
   const pool = at < 0 ? null : { key: draft.events[at]!.key, n: at + 1, json: draft.events[at]!.json };
@@ -193,7 +196,7 @@ export function RecordedRoundFields(props: {
               const how = s.antiDilution === "none" ? ", as before: it has no anti-dilution" : `, under its ${RULES[s.antiDilution] ?? s.antiDilution} anti-dilution`;
               return (
                 <div key={s.id}>
-                  {f.text(`conversion_prices.${s.id}`, `${s.name}'s conversion price ($)`, { numeric: true, hint: price ? `spillpoint works out ${sharePrice(price)}${how}` : undefined })}
+                  {f.text(`conversion_prices.${s.id}`, `${possessive(s.name)} conversion price ($)`, { numeric: true, hint: price ? `spillpoint works out ${sharePrice(price)}${how}` : undefined })}
                 </div>
               );
             })}
@@ -201,11 +204,19 @@ export function RecordedRoundFields(props: {
         </>
       )}
 
-      <details className="event-form__more">
+      {/* 11n2, item 2: open by itself on a round recorded from its papers whose worked-out terms give a pre-money or a pool target. */}
+      <details className="event-form__more" open={termsGive || undefined}>
         <summary>From the term sheet, for the check</summary>
         <p className="field__hint recorded__intro">Optional. Given, the check compares the round with them.</p>
         <div className="series__grid">
-          {f.text("pre_money", "Pre-money valuation ($)", { numeric: true, hint: w?.preMoney ? `Its price implies ${dollars(w.preMoney)}` : undefined })}
+          {f.text("pre_money", "Pre-money valuation ($)", {
+            numeric: true,
+            hint: w?.preMoney
+              ? noTarget
+                ? `Its price implies ${dollars(w.preMoney)}, leaving out the pool's top-up while the option pool after the round is blank`
+                : `Its price implies ${dollars(w.preMoney)}`
+              : undefined,
+          })}
           {f.text("pool_target_unissued_percent_post", "Option pool after the round (% of the company)", { numeric: true })}
         </div>
         {f.check("anti_dilution_include_unissued_pool_in_a", "Anti-dilution base includes the unused option pool", false)}
