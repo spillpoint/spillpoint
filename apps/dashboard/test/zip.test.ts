@@ -10,7 +10,7 @@ import { readOcf } from "spillpoint";
 import { describe, expect, it } from "vitest";
 
 import { importOcf } from "../src/ocfImport.ts";
-import { crc32, readZip } from "../src/zip.ts";
+import { crc32, readZip, writeZip } from "../src/zip.ts";
 
 const fixture = (name: string) => new Uint8Array(readFileSync(resolve(import.meta.dirname, "fixtures", name)));
 const packageDir = resolve(import.meta.dirname, "../../../cases/ocf-12-ledger/package");
@@ -105,4 +105,34 @@ describe("what it refuses, by name", () => {
 
 it("computes the zip format's CRC-32", () => {
   expect(crc32(new TextEncoder().encode("123456789")).toString(16)).toBe("cbf43926");
+});
+
+// ---------- writing (11n) ----------
+
+describe("a .zip of stored entries, as the export to OCF writes one", () => {
+  const when = new Date(2024, 7, 1, 14, 30, 58);
+  const entries = packageFiles.map((f) => ({ name: f.name, bytes: new TextEncoder().encode(`${JSON.stringify(f.content, null, 2)}\n`) }));
+
+  it("reads back, by the page's own reader, to the same files, byte for byte", async () => {
+    const back = await readZip(writeZip(entries, when));
+    expect(back.map((e) => e.name)).toEqual(entries.map((e) => e.name));
+    back.forEach((e, i) => expect([...e.bytes]).toEqual([...entries[i]!.bytes]));
+  });
+
+  it("stores each entry as it is, with its CRC-32 and the date and time given, in the zip format's own fields", () => {
+    const zip = writeZip([{ name: "Manifest.ocf.json", bytes: new TextEncoder().encode("{}\n") }], when);
+    const view = new DataView(zip.buffer);
+    expect(view.getUint32(0, true)).toBe(0x04034b50);
+    expect(view.getUint16(8, true)).toBe(0);
+    // 14:30:58 to two seconds, and Aug 1, 2024, counted from 1980.
+    expect(view.getUint16(10, true)).toBe((14 << 11) | (30 << 5) | 29);
+    expect(view.getUint16(12, true)).toBe(((2024 - 1980) << 9) | (8 << 5) | 1);
+    expect(view.getUint32(14, true)).toBe(crc32(new TextEncoder().encode("{}\n")));
+    expect(view.getUint32(18, true)).toBe(3);
+    expect(new TextDecoder().decode(zip.subarray(30, 30 + 17))).toBe("Manifest.ocf.json");
+  });
+
+  it("reads back with no entries too", async () => {
+    expect(await readZip(writeZip([], when))).toEqual([]);
+  });
 });

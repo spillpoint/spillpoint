@@ -8,6 +8,10 @@ from the files there, nothing fetched while checking. The packages are those the
 
     python3 -I scripts/ocf-schema-check.py
     python3 -I scripts/ocf-schema-check.py --ledgers local/ledger-fuzz.jsonl
+    python3 -I scripts/ocf-schema-check.py --export ~/Downloads/quillfern-labs-inc-ocf-2024-08-01.zip
+
+`--export` checks one package the page's "Export to OCF" downloaded (11n) instead: its MD5s, and every file and object
+against its schema, its blanks all answered. It reads the .zip where it is and writes nothing.
 
 For each package it checks:
   - every file listed in the manifest with the MD5 of its text;
@@ -22,6 +26,7 @@ Python's `jsonschema`, 4.18 or later, and Node 22.18 or later for the packages. 
 
 import argparse
 import collections
+import zipfile
 import glob
 import hashlib
 import json
@@ -130,6 +135,7 @@ def main() -> None:
     parser.add_argument("--packages", default=str(ROOT / "local" / "ocf-schema-check.jsonl"), help="where the packages are written")
     parser.add_argument("--ledgers", help="random ledgers to add, one a line, as scripts/ledger-fuzz.py writes them")
     parser.add_argument("--examples", type=int, default=3, help="how many packages to name for each kind of failure")
+    parser.add_argument("--export", help="one .zip the page's Export to OCF downloaded, checked in place of the round trip's packages (11n)")
     args = parser.parse_args()
 
     schemas = Path(args.schemas).resolve()
@@ -139,60 +145,73 @@ def main() -> None:
     registry, by_object, by_file = load(schemas)
     checker = Checker(registry, by_object, by_file)
 
-    command = ["node", str(ROOT / "scripts" / "ocf-schema-packages.ts"), args.packages]
-    if args.ledgers:
-        command += ["--ledgers", args.ledgers]
-    subprocess.run(command, check=True, cwd=ROOT, env={**os.environ, "NODE_NO_WARNINGS": "1"})
-
     failures = collections.defaultdict(list)
     counts = collections.Counter()
 
     def fail(kind: str, where: str) -> None:
         failures[kind].append(where)
 
+    def check_filled(filled: dict, where: str) -> None:
+        """A package with its blanks filled in: the manifest's checksums, and every file and object against its schema."""
+        counts["packages"] += 1
+        if "Manifest.ocf.json" not in filled:
+            fail("no Manifest.ocf.json", where)
+            return
+        # The manifest's checksums, of each file's text as written.
+        manifest = json.loads(filled["Manifest.ocf.json"])
+        listed = {e["filepath"]: e["md5"] for k, v in manifest.items() if k.endswith("_files") for e in v}
+        for fname, text in filled.items():
+            if fname == "Manifest.ocf.json":
+                continue
+            counts["files"] += 1
+            if listed.get(fname) != hashlib.md5(text.encode("utf-8")).hexdigest():
+                fail(f"MD5: {fname} isn't listed with its text's MD5", where)
+
+        # Filled in: every file against its file schema, every object against its own.
+        for fname, text in filled.items():
+            content = json.loads(text)
+            file_schema = by_file.get(content.get("file_type"))
+            if file_schema is None:
+                fail(f"no file schema for {content.get('file_type')}", where)
+                continue
+            # An item the file's oneOf refuses is named by its type: which branch came closest says little, and its
+            # own object's schema, below, says why.
+            failed_items = set()
+            for e in checker.errors(file_schema, content):
+                path = list(e.absolute_path)
+                if len(path) >= 2 and path[0] == "items" and isinstance(path[1], int):
+                    failed_items.add(path[1])
+                else:
+                    fail(f"{fname} against {file_schema['title']}: {dotted(path) or '(file)'}: {e.validator} {short(e)}", where)
+            for i in sorted(failed_items):
+                fail(f"{fname} against {file_schema['title']}: a {content['items'][i].get('object_type')} item fits none of its types", where)
+            for object_type, oid, obj, _ in objects(fname, content):
+                counts["objects"] += 1
+                schema = by_object.get(object_type)
+                if schema is None:
+                    fail(f"{object_type} isn't an object type OCF 1.2.0 has", where)
+                    continue
+                for e in checker.errors(schema, obj):
+                    fail(f"{object_type}: {dotted(e.absolute_path) or '(object)'}: {e.validator} {short(e)}", where)
+
+    if args.export:
+        # 11n: one package the page downloaded, its files at the zip's top, every blank answered.
+        with zipfile.ZipFile(args.export) as z:
+            filled = {Path(n).name: z.read(n).decode("utf-8") for n in z.namelist() if n.endswith(".ocf.json")}
+        check_filled(filled, Path(args.export).name)
+        report(failures, counts, args.examples, "the export")
+        return
+
+    command = ["node", str(ROOT / "scripts" / "ocf-schema-packages.ts"), args.packages]
+    if args.ledgers:
+        command += ["--ledgers", args.ledgers]
+    subprocess.run(command, check=True, cwd=ROOT, env={**os.environ, "NODE_NO_WARNINGS": "1"})
+
     with open(args.packages, encoding="utf-8") as lines:
         for line in lines:
             pkg = json.loads(line)
             where = f"{pkg['name']} as of {pkg['date']}"
-            counts["packages"] += 1
-
-            # The manifest's checksums, of each file's text as written.
-            filled = {f["name"]: f["text"] for f in pkg["filled"]}
-            manifest = json.loads(filled["Manifest.ocf.json"])
-            listed = {e["filepath"]: e["md5"] for k, v in manifest.items() if k.endswith("_files") for e in v}
-            for fname, text in filled.items():
-                if fname == "Manifest.ocf.json":
-                    continue
-                counts["files"] += 1
-                if listed.get(fname) != hashlib.md5(text.encode("utf-8")).hexdigest():
-                    fail(f"MD5: {fname} isn't listed with its text's MD5", where)
-
-            # Filled in: every file against its file schema, every object against its own.
-            for fname, text in filled.items():
-                content = json.loads(text)
-                file_schema = by_file.get(content.get("file_type"))
-                if file_schema is None:
-                    fail(f"no file schema for {content.get('file_type')}", where)
-                    continue
-                # An item the file's oneOf refuses is named by its type: which branch came closest says little, and its
-                # own object's schema, below, says why.
-                failed_items = set()
-                for e in checker.errors(file_schema, content):
-                    path = list(e.absolute_path)
-                    if len(path) >= 2 and path[0] == "items" and isinstance(path[1], int):
-                        failed_items.add(path[1])
-                    else:
-                        fail(f"{fname} against {file_schema['title']}: {dotted(path) or '(file)'}: {e.validator} {short(e)}", where)
-                for i in sorted(failed_items):
-                    fail(f"{fname} against {file_schema['title']}: a {content['items'][i].get('object_type')} item fits none of its types", where)
-                for object_type, oid, obj, _ in objects(fname, content):
-                    counts["objects"] += 1
-                    schema = by_object.get(object_type)
-                    if schema is None:
-                        fail(f"{object_type} isn't an object type OCF 1.2.0 has", where)
-                        continue
-                    for e in checker.errors(schema, obj):
-                        fail(f"{object_type}: {dotted(e.absolute_path) or '(object)'}: {e.validator} {short(e)}", where)
+            check_filled({f["name"]: f["text"] for f in pkg["filled"]}, where)
 
             # Blank: what the schemas find missing is exactly what the export lists to fill in (O17).
             listed_blanks = {(b["file"], b["id"], b["field"]) for b in pkg["toFill"]}
@@ -218,15 +237,22 @@ def main() -> None:
             for r in sorted(required - listed_blanks, key=str):
                 fail(f"required, missing and not listed to fill in: {r[0]}'s {r[2]}", where)
 
-    print(f"{counts['packages']} packages, {counts['files']} files and {counts['objects']} objects checked against OCF {OCF_TAG}'s schemas; {counts['blanks']} blanks listed.")
+    report(failures, counts, args.examples, None)
+
+
+def report(failures, counts, examples: int, export) -> None:
+    """The counts, then each kind of failure with how many times it shows and the first few packages it's in."""
+    packages = f"{counts['packages']} package{'' if counts['packages'] == 1 else 's'}"
+    blanks = "" if export else f"; {counts['blanks']} blanks listed"
+    print(f"{packages}, {counts['files']} files and {counts['objects']} objects checked against OCF {OCF_TAG}'s schemas{blanks}.")
     if not failures:
-        print("Every package passes: every MD5 matches, every object is valid filled in, and its blanks are exactly what the schemas require.")
+        print("The export passes: every MD5 matches, and every file and object is valid." if export else "Every package passes: every MD5 matches, every object is valid filled in, and its blanks are exactly what the schemas require.")
         return
     print(f"{sum(len(v) for v in failures.values())} failures, {len(failures)} kinds:")
     for kind, wheres in sorted(failures.items(), key=lambda kv: -len(kv[1])):
         packages = list(dict.fromkeys(wheres))
         print(f"  {len(wheres)} × {kind}")
-        for w in packages[: args.examples]:
+        for w in packages[:examples]:
             print(f"      {w}")
     sys.exit(1)
 

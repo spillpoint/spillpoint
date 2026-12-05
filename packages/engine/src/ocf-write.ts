@@ -15,7 +15,7 @@
 
 import type { Decimal } from "decimal.js";
 
-import { D, ZERO } from "./decimal.ts";
+import { D, ZERO, grouped, strikeInName } from "./decimal.ts";
 import { dayNumber } from "./dates.ts";
 import { InputError } from "./errors.ts";
 import { Builder, type LedgerTable, buildLedger, ratioFraction, readLedger } from "./ledger.ts";
@@ -45,11 +45,15 @@ export interface OcfFill extends OcfBlank {
   value: unknown;
 }
 
-/** A choice the export made, by code, about a subject (an id) and sometimes a field: what OCF has no field for (O11), and how it wrote what it did. */
+/**
+ * A choice the export made, by code, about a subject (an id) and sometimes a field: what OCF has no field for (O11), and
+ * how it wrote what it did. `text` says it in words, naming holders and classes by name and events by id (11n).
+ */
 export interface OcfExportNote {
   code: OcfExportNoteCode;
   subject?: string;
   field?: string;
+  text: string;
 }
 
 /** The ledger as of a date, as an OCF package (O16–O21). */
@@ -133,11 +137,12 @@ class Writer {
     this.securityIds = new Set(securityIds);
   }
 
-  note(code: OcfExportNoteCode, subject?: string, field?: string): void {
+  /** A note, once for each code, subject and field: the first one's words are kept. */
+  note(code: OcfExportNoteCode, text: string, subject?: string, field?: string): void {
     const key = `${code}\u0000${subject ?? ""}\u0000${field ?? ""}`;
     if (this.noteKeys.has(key)) return;
     this.noteKeys.add(key);
-    this.notes.push({ code, ...(subject === undefined ? {} : { subject }), ...(field === undefined ? {} : { field }) });
+    this.notes.push({ code, ...(subject === undefined ? {} : { subject }), ...(field === undefined ? {} : { field }), text });
   }
 
   /** O17: a field OCF asks for that the record doesn't give, left out and listed. */
@@ -211,6 +216,8 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
     for (const m of t.movements) ids.add(m.kind === "lot" ? m.lot : m.kind === "safe" ? m.safe : m.note);
   }
   const w = new Writer(ids);
+  // The notes' words (11n) name holders and classes as the record does, and events by their ids.
+  const holderName = (id: string): string => ledger.holders.find((h) => h.id === id)?.name ?? id;
 
   // ---------- dates and splits (O19) ----------
   // An undated event is written on the date of the last dated event above it, or, with none, the company's
@@ -221,7 +228,8 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
     if (typeof ev.date === "string") dates.push(ev.date);
     else {
       dates.push(i > 0 ? dates[i - 1]! : (ledger.incorporated ?? firstDated!));
-      w.note("undated_event_dated", ev.id as string);
+      const from = i > 0 ? "the date of the event above it" : ledger.incorporated ? "the company's date of incorporation" : "the date of the first dated event";
+      w.note("undated_event_dated", `Event ${String(ev.id)} has no date, so it's written on ${dates[i]!}, ${from}.`, ev.id as string);
     }
   });
   // OCF applies a date's splits before its other transactions (O2, O5), so what an event before a split on its date
@@ -257,14 +265,46 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
   const scaled = (n: Decimal, i: number, subject: string): Decimal => {
     const s = scales[i]!;
     if (s.num === s.den) return n;
-    w.note("split_date_quantities", subject);
+    w.note(
+      "split_date_quantities",
+      `What event ${subject} issued or moved on ${dates[i]!} is written in the shares after that day's split, since OCF applies a date's splits before its other transactions.`,
+      subject,
+    );
     return n.times(s.num.toString()).div(s.den.toString());
+  };
+  /**
+   * What a number belongs to, in words: a class by its name; a security by its holder and class, "Ana Ortiz's Common
+   * Stock"; a SAFE or note by its holder; a class's conversion an event sets, by the class and the event; an event by its id.
+   */
+  const named = (subject: string): string => {
+    const className = (id: unknown) => builder.company.security(String(id))?.name ?? String(id);
+    const cls = builder.company.security(subject);
+    if (cls) return cls.name;
+    const written = w.written.get(subject);
+    const lot = builder.lots.get(subject);
+    const holder = written?.holder ?? lot?.holder;
+    if (holder) return `${holderName(holder)}'s ${className(written?.terms.stock_class_id ?? written?.terms.cls ?? lot?.security ?? subject)}`;
+    const c = convertibleTerms.get(subject) ?? [...builder.company.safes, ...builder.company.notes].find((x) => x.id === subject);
+    if (c) return `${holderName(c.holder)}'s ${"purchaseAmount" in c ? "SAFE" : "note"}`;
+    const tx = /^tx:(.*):\d+$/.exec(subject);
+    if (tx) {
+      const adjusted = w.transactions.find((t) => t.id === subject)?.stock_class_id;
+      return adjusted ? `${className(adjusted)}, after event ${tx[1]!}` : `event ${tx[1]!}`;
+    }
+    if (events.some((e) => e.id === subject)) return `event ${subject}`;
+    return subject;
   };
   /** A number as OCF writes one: to at most 10 places, rounded half up past them, with a note (O4, O16). */
   const numeric = (n: Decimal, subject: string, field: string): string => {
     if (n.decimalPlaces() <= PLACES) return n.toFixed();
-    w.note("price_rounded", subject, field);
-    return n.toDecimalPlaces(PLACES, D.ROUND_HALF_UP).toFixed();
+    const rounded = n.toDecimalPlaces(PLACES, D.ROUND_HALF_UP).toFixed();
+    w.note(
+      "price_rounded",
+      `The ${field.replace(/_/g, " ")} of ${named(subject)} has more than OCF's 10 decimal places, so it's written rounded half up, as ${rounded}.`,
+      subject,
+      field,
+    );
+    return rounded;
   };
   const money = (n: Decimal, subject: string, field: string): Json => ({ amount: numeric(n, subject, field), currency: "USD" });
 
@@ -441,17 +481,23 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
   };
 
   // O18: a SAFE or note transferred before the date gets a security for each holder; the last carries its id.
+  const convertibleKind = new Map<string, string>();
   events.forEach((ev) => {
     if (ev.type !== "transfer") return;
     const id = (ev.safe ?? ev.note) as string | undefined;
     if (id == null) return;
     chains.set(id, [...(chains.get(id) ?? []), "pending"]);
+    convertibleKind.set(id, ev.safe != null ? "SAFE" : "note");
   });
   for (const [id, chain] of chains) {
     const n = chain.length;
-    const named = Array.from({ length: n + 1 }, (_, k) => (k === n ? id : w.securityId(id, false)));
-    chains.set(id, named);
-    w.note("transferred_convertible_ids", id);
+    const links = Array.from({ length: n + 1 }, (_, k) => (k === n ? id : w.securityId(id, false)));
+    chains.set(id, links);
+    w.note(
+      "transferred_convertible_ids",
+      `The ${convertibleKind.get(id)!} ${id} changed hands, so it's written as a security for each holder, joined by the transfers, the last with its id.`,
+      id,
+    );
   }
 
   // ---------- each event ----------
@@ -568,7 +614,10 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
       case "create_pool":
       case "plan_increase":
       case "amend_safe":
-        if (type === "amend_safe") w.note("no_amendment_field", ev.safe as string);
+        if (type === "amend_safe") {
+          const f = builder.company.safes.find((x) => x.id === ev.safe);
+          w.note("no_amendment_field", `OCF has no transaction for amending ${f ? `${holderName(f.holder)}'s SAFE` : `SAFE ${String(ev.safe)}`}: it's written with its terms as amended.`, ev.safe as string);
+        }
         return;
       case "exercise": {
         const [out, into] = moves as [Extract<(typeof moves)[number], { kind: "lot" }>, Extract<(typeof moves)[number], { kind: "lot" }>];
@@ -603,7 +652,11 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
           // OCF's warrant exercise closes the warrant (O7): what wasn't exercised is a warrant of its own.
           if (out.after.gt(0)) {
             const rest = issueWarrant(i, out.lot, out.holder, terms.cls as string, terms.strike as Decimal, out.after, w.securityId(out.lot, false));
-            w.note("warrant_rest_issued", rest);
+            w.note(
+              "warrant_rest_issued",
+              `What ${holderName(out.holder)}'s warrant exercise left, ${grouped(out.after)} shares, is written as a warrant of its own, ${rest}, since OCF's exercise closes a warrant.`,
+              rest,
+            );
           }
         }
         return;
@@ -630,9 +683,14 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
         const issued = w.grantIssuances.get(sec)!;
         const was = (issued.exercise_price as Json).amount as string;
         issued.exercise_price = money(strike, sec, "exercise_price");
-        issued.comments = [...((issued.comments as string[] | undefined) ?? []), `Repriced on ${dates[i]!}: its exercise price was $${was} a share before then.`];
+        // Each price to the cent at least, as the engine's words write a strike: "$0.40" (11n review).
+        issued.comments = [...((issued.comments as string[] | undefined) ?? []), `Repriced on ${dates[i]!}: its exercise price was $${strikeInName(new D(was))} a share before then.`];
         w.written.get(sec)!.terms.exercise_price = issued.exercise_price;
-        w.note("repricing_written_as_issued", sec);
+        w.note(
+          "repricing_written_as_issued",
+          `${holderName(out.holder)}'s grant ${sec} is written at its new exercise price, $${strikeInName(strike)}, with its earlier one, $${strikeInName(new D(was))}, and the repricing's date in its comments, since OCF 1.2.0 has no repricing transaction.`,
+          sec,
+        );
         return;
       }
       case "repurchase": {
@@ -640,7 +698,13 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
         if (m?.kind !== "lot") return;
         const lot = builder.lots.get(m.lot)!;
         // L8: plan stock repurchased goes back to a plan that returns it; OCF's repurchase can't say so, as spillpoint reads it (O20).
-        if (lot.planStock && ledger.plan?.returnsToPool) w.note("repurchase_return_left_out", m.lot);
+        if (lot.planStock && ledger.plan?.returnsToPool) {
+          w.note(
+            "repurchase_return_left_out",
+            `${holderName(lot.holder)}'s repurchased plan stock, ${m.lot}, went back to the plan's pool, which OCF's repurchase can't say as spillpoint's import reads it: the pool reads back that much smaller.`,
+            m.lot,
+          );
+        }
         const fields: Json = {};
         const n = w.transactions.length;
         take(i, "TX_STOCK_REPURCHASE", m.lot, m.shares.neg(), m.after, fields);
@@ -760,7 +824,7 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
     });
     if (recorded && ev.type === "recorded_round") {
       const termSheet = ["pre_money", "pool_target_unissued_percent_post"].some((f) => ev[f] != null);
-      if (termSheet) w.note("no_term_sheet_field", event);
+      if (termSheet) w.note("no_term_sheet_field", `OCF has no field for the term-sheet pre-money or pool target recorded in event ${event}, which spillpoint's check of the round reads.`, event);
     }
   }
 
@@ -774,7 +838,9 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
       if (!s) continue;
       // O6, O7: an import names each option and warrant class by its strike; a class named otherwise comes back renamed.
       const named = s.kind === "option" ? (s.id === "rsus" ? "rsus" : `options_${s.strike.toString()}`) : s.kind === "warrant" ? `warrants_${s.underlying}_${s.strike.toString()}` : s.id;
-      if (named !== s.id || (s.kind === "option" && s.id === "rsus" && !s.strike.isZero())) w.note("start_class_renamed", s.id);
+      if (named !== s.id || (s.kind === "option" && s.id === "rsus" && !s.strike.isZero())) {
+        w.note("start_class_renamed", `The starting cap table's ${s.name} comes back from an import as ${named}, the name an import gives it.`, s.id);
+      }
       if (s.kind === "option") issueGrant(i, l.id, l.holder, s.strike, l.shares, s.id === "rsus" ? "rsu" : null, null);
       else if (s.kind === "warrant") issueWarrant(i, l.id, l.holder, s.underlying === "common" ? (commonId() ?? "common") : s.underlying, s.strike, l.shares);
       else issueStock(i, l.id, l.holder, s.id, l.shares, s.kind === "preferred" ? s.originalIssuePrice : null);
@@ -785,7 +851,9 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
     const order = Array.isArray(ev.issue_order) ? (ev.issue_order as string[]) : [];
     const isSeries = (id: string) => table.security(id)?.kind === "preferred";
     const firstConvertible = order.findIndex((id) => !isSeries(id));
-    if (firstConvertible >= 0 && order.slice(firstConvertible).some(isSeries)) w.note("start_issue_order", event);
+    if (firstConvertible >= 0 && order.slice(firstConvertible).some(isSeries)) {
+      w.note("start_issue_order", "The starting cap table's order puts a SAFE or note before a series, which OCF can't say on one date: an import counts the series first.", event);
+    }
   }
 
   // ---------- as of the date ----------
@@ -809,7 +877,7 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
 
   function safeMechanism(f: Safe): Json {
     const cap = f.postMoneyCap ?? f.preMoneyCap;
-    if (f.cashOutRanksWith != null) w.note("no_cash_out_rank_field", f.id);
+    if (f.cashOutRanksWith != null) w.note("no_cash_out_rank_field", `OCF has no field for the series ${holderName(f.holder)}'s SAFE's Cash-Out Amount ranks with at a sale.`, f.id);
     return {
       type: "SAFE_CONVERSION",
       conversion_mfn: mfn.has(f.id),
@@ -834,8 +902,8 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
             include_additional_option_pool_topup: false,
             include_new_money: false,
           };
-    if (base == null) w.note("no_note_base_field", n.id);
-    if (noteMaturities.has(n.id)) w.note("no_maturity_field", n.id);
+    if (base == null) w.note("no_note_base_field", `OCF has no field for ${holderName(n.holder)}'s note's cap dividing by common stock alone, so it's written with no capitalization rules.`, n.id);
+    if (noteMaturities.has(n.id)) w.note("no_maturity_field", `OCF has no field for ${holderName(n.holder)}'s note's maturity.`, n.id);
     return {
       type: "CONVERTIBLE_NOTE_CONVERSION",
       // R23, X3: simple interest, Actual/365, accruing daily, deferred to conversion, from its issue date.
@@ -880,14 +948,23 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
       ...(common ? { stock_class_ids: [common] } : {}),
     };
     if (!ledger.plan) {
-      w.note("pool_written_as_plan", planId, lapsed ? "default_cancellation_behavior" : undefined);
+      w.note(
+        "pool_written_as_plan",
+        `The option pool has no plan, so it's written as a plan of its own, ${planId}, its name to fill in.` +
+          (lapsed ? ` A grant has expired by ${asOf}, so it's written as retiring cancelled grants: with no plan, expired options don't go back to the pool.` : ""),
+        planId,
+        lapsed ? "default_cancellation_behavior" : undefined,
+      );
       w.blank(OCF_FILES.plans, planId, "plan_name", o);
     }
     plans.push(o);
     for (const tx of poolTx) tx.stock_plan_id = planId;
     for (const tx of w.underPlan) tx.stock_plan_id = planId;
     // L4: grants beyond the plan's shares reserved, as of the date. OCF records them; spillpoint's import refuses an overdrawn plan (O6).
-    if (builder.poolState().balance.isNegative()) w.note("plan_overdrawn", planId);
+    const balance = builder.poolState().balance;
+    if (balance.isNegative()) {
+      w.note("plan_overdrawn", `As of ${asOf}, grants are ${grouped(balance.neg())} shares more than the plan reserves. It's written as it is; spillpoint's own import refuses an overdrawn plan.`, planId);
+    }
   }
 
   // ---------- stock classes (O4, O16) ----------
@@ -914,16 +991,18 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
     // O4: a cap equal to the preference reads as non-participating; a participating series with no cap has no field.
     if (s.participation === "non_participating") o.participation_cap_multiple = o.liquidation_preference_multiple;
     else if (s.participation === "participating_capped" && s.capMultiple) o.participation_cap_multiple = numeric(s.capMultiple, s.id, "participation_cap_multiple");
-    else w.note("no_participation_field", s.id);
+    else w.note("no_participation_field", `OCF has no field for ${s.name} participating with no cap: it's written with no participation cap, and an import asks whether it participates.`, s.id);
     const common = classes.find((c) => c.security.kind === "common")?.security.id;
     o.conversion_rights = [{ type: "STOCK_CLASS_CONVERSION_RIGHT", ...(common ? { converts_to_stock_class_id: common } : {}), conversion_mechanism: {} as Json }];
     (o.conversion_rights as Json[])[0]!.conversion_mechanism = ratioMechanism(s, { file: OCF_FILES.classes, id: s.id, field: "conversion_rights[0].conversion_mechanism.rounding_type" });
     const now = builder.company.security(s.id) as PreferredSeries;
-    if (now.antiDilution !== "none") w.note("no_anti_dilution_field", s.id);
-    if (now.cumulativeDividend) w.note("no_dividend_field", s.id);
+    if (now.antiDilution !== "none") w.note("no_anti_dilution_field", `OCF has no field for ${s.name}'s anti-dilution: its conversion price after each adjustment is written.`, s.id);
+    if (now.cumulativeDividend) w.note("no_dividend_field", `OCF has no field for ${s.name}'s cumulative dividends.`, s.id);
     return o;
   });
-  for (const g of finalTable.conversionGroups) for (const s of g.series) w.note("no_conversion_group_field", s);
+  for (const g of finalTable.conversionGroups) {
+    for (const s of g.series) w.note("no_conversion_group_field", `OCF has no field for ${builder.company.security(s)?.name ?? s} converting only with the other series in its group.`, s);
+  }
 
   // ---------- stakeholders (O3, L20) ----------
   const stakeholders = ledger.holders.map((h) => {

@@ -8,6 +8,7 @@
 // problem says so first, in its event card's words, with a link to the event (from the 11k2 review, item 5).
 
 import { D } from "spillpoint";
+import type React from "react";
 
 import { Field } from "./fields.tsx";
 import { dateText, dollars, halfUp, percent, withoutCodes } from "./format.ts";
@@ -281,10 +282,17 @@ interface TableProps {
   /** Modeling's own date, when it starts as of one. */
   modelingAsOf: string | null;
   onCsv: () => void;
+  /** "Export to OCF" (11n): opens the export below the actions, or says why it waits, as Save does. */
+  onExport: () => void;
+  exporting: boolean;
+  /** Why the last "Export to OCF" waited, in Save's words. */
+  exportStatus: string | null;
+  /** The export, while it's open. */
+  children?: React.ReactNode;
 }
 
 /** The Table tab: the date, where the table runs to, "Model from this date", the CSV, and the table. */
-export function CapTableAsOf({ table, asOf, onAsOf, problem, onModelFrom, modelingAsOf, onCsv }: TableProps) {
+export function CapTableAsOf({ table, asOf, onAsOf, problem, onModelFrom, modelingAsOf, onCsv, onExport, exporting, exportStatus, children }: TableProps) {
   const ok = table && "view" in table ? table : null;
   return (
     <section className="card as-of" aria-labelledby="as-of-heading">
@@ -323,7 +331,16 @@ export function CapTableAsOf({ table, asOf, onAsOf, problem, onModelFrom, modeli
             <button type="button" className="file-button" onClick={onCsv} disabled={!hasAnything(ok.view)}>
               Download as CSV
             </button>
+            <button type="button" className="file-button" id="as-of-export" onClick={onExport} disabled={!hasAnything(ok.view)} aria-expanded={exporting} aria-controls="ocf-export">
+              Export to OCF
+            </button>
           </div>
+          {exportStatus && (
+            <p className="file-status file-status--problem" role="status">
+              {exportStatus}
+            </p>
+          )}
+          {exporting && <div id="ocf-export">{children}</div>}
           {!onModelFrom && <p className="field__hint">Modeling starts from this cap table whatever the date, so there's no date to model from here.</p>}
           <AsOfTables view={ok.view} level={3} />
         </>
