@@ -221,6 +221,7 @@ export const OCF_EXPORT_NOTE_CODES = [
   "plan_overdrawn",
   "pool_written_as_plan",
   "price_rounded",
+  "repricing_written_as_issued",
   "repurchase_return_left_out",
   "split_date_quantities",
   "start_class_renamed",

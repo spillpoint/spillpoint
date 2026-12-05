@@ -1,8 +1,9 @@
 // Writing a company's ledger as an Open Cap Format package (2.0, 11m; notes/plan-2.0.md, "Export to OCF";
 // ASSUMPTIONS O16–O21): the ledger as of a date, as OCF 1.2's files. Each holder a stakeholder, each class of stock a
 // stock class with its authorized shares, the plan, every lot an issuance, and every event since the company's
-// founding its transactions: exercises, cancellations, repricings, repurchases, transfers with their balance
-// securities, splits, pool adjustments, conversions, and SAFEs and notes with their conversion terms.
+// founding its transactions: exercises, cancellations, repurchases, transfers with their balance securities, splits,
+// pool adjustments, conversions, and SAFEs and notes with their conversion terms. A repricing is written into the
+// grant's issuance, since OCF 1.2.0 has no transaction for one (O18).
 //
 // Written from OCF's spec, by hand (O12, hard rule 10): nothing of the Coalition's is copied. `readOcf` reading the
 // package back gives the ledger's table as of the date, issue order included (O14, L24), but for what OCF has no field
@@ -124,6 +125,8 @@ class Writer {
   readonly written = new Map<string, Written>();
   /** Grants and plan stock: they name the plan, once it's known whether one is written (O20). */
   readonly underPlan: Json[] = [];
+  /** Each grant's issuance by its security id, so a repricing is written into it (O18). */
+  readonly grantIssuances = new Map<string, Json>();
   private txCount = new Map<string, number>();
 
   constructor(securityIds: Iterable<string>) {
@@ -323,6 +326,7 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
     };
     w.underPlan.push(tx);
     w.push(tx);
+    w.grantIssuances.set(sec, tx);
     w.lotSecurity.set(lot, sec);
     w.written.set(sec, { kind: "grant", holder, terms });
     return sec;
@@ -575,10 +579,16 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
           const terms = w.written.get(sec)!.terms;
           const strike = terms.exercise_price ? new D((terms.exercise_price as Json).amount as string) : ZERO;
           // An RSU is released, not exercised (O6).
+          const rsu = terms.compensation_type === "RSU";
           const tx = w.push({
-            object_type: terms.compensation_type === "RSU" ? "TX_EQUITY_COMPENSATION_RELEASE" : "TX_EQUITY_COMPENSATION_EXERCISE", id: w.txId(event), date: dates[i]!, security_id: sec,
+            object_type: rsu ? "TX_EQUITY_COMPENSATION_RELEASE" : "TX_EQUITY_COMPENSATION_EXERCISE", id: w.txId(event), date: dates[i]!, security_id: sec,
             quantity: numeric(out.shares.neg(), sec, "quantity"), resulting_security_ids: [] as string[],
           });
+          // O17: OCF 1.2.0 requires a release's price and the date its shares settled, which the record doesn't hold.
+          if (rsu) {
+            w.blank(OCF_FILES.transactions, tx.id as string, "release_price", tx);
+            w.blank(OCF_FILES.transactions, tx.id as string, "settlement_date", tx);
+          }
           // The rest of a grant stays in it: OCF's exercise names no balance (O18).
           const result = issueStock(i, into.lot, into.holder, into.security, into.shares, paid ?? strike);
           (tx.resulting_security_ids as string[]).push(result);
@@ -614,8 +624,15 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
         const s = security(into.security);
         const sec = w.lotSecurity.get(out.lot)!;
         const strike = s?.kind === "option" ? s.strike : ZERO;
-        w.push({ object_type: "TX_EQUITY_COMPENSATION_REPRICING", id: w.txId(event), date: dates[i]!, security_id: sec, new_exercise_price: money(strike, sec, "new_exercise_price") });
-        w.written.get(sec)!.terms.exercise_price = money(strike, sec, "exercise_price");
+        // L7, O18: OCF 1.2.0 has no repricing transaction, and a cancellation and new grant would shrink the pool under
+        // a plan that retires cancelled grants. So the grant open at the repricing is written as issued at its new
+        // strike, as it stands from then, with its earlier strike and the repricing's date in its comments.
+        const issued = w.grantIssuances.get(sec)!;
+        const was = (issued.exercise_price as Json).amount as string;
+        issued.exercise_price = money(strike, sec, "exercise_price");
+        issued.comments = [...((issued.comments as string[] | undefined) ?? []), `Repriced on ${dates[i]!}: its exercise price was $${was} a share before then.`];
+        w.written.get(sec)!.terms.exercise_price = issued.exercise_price;
+        w.note("repricing_written_as_issued", sec);
         return;
       }
       case "repurchase": {
@@ -772,6 +789,8 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
   }
 
   // ---------- as of the date ----------
+  // L18, L23: a grant past its expiry by the date counts as cancelled, back to the pool only if a plan returns it.
+  const lapsed = [...builder.lots.values()].some((l) => l.kind === "grant" && l.expires != null && l.expires < asOf && !l.shares.isZero());
   builder.asOf(asOf);
   const finalTable = builder.snapshot();
 
@@ -796,8 +815,8 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
       conversion_mfn: mfn.has(f.id),
       ...(cap ? { conversion_valuation_cap: money(cap, f.id, "conversion_valuation_cap"), conversion_timing: f.postMoneyCap ? "POST_MONEY" : "PRE_MONEY" } : {}),
       ...(f.discount.gt(0) ? { conversion_discount: numeric(f.discount, f.id, "conversion_discount") } : {}),
-      // X9: a SAFE's Cash-Out Amount at a sale is its purchase amount.
-      exit_multiple: "1",
+      // X9: a SAFE's Cash-Out Amount at a sale is its purchase amount: an exit multiple of 1, a Ratio in OCF 1.2.0.
+      exit_multiple: { numerator: "1", denominator: "1" },
     };
   }
 
@@ -827,7 +846,8 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
       compounding_type: "SIMPLE",
       ...(n.valuationCap ? { conversion_valuation_cap: money(n.valuationCap, n.id, "conversion_valuation_cap") } : {}),
       ...(n.discount.gt(0) ? { conversion_discount: numeric(n.discount, n.id, "conversion_discount") } : {}),
-      exit_multiple: numeric(n.repaymentMultiple, n.id, "exit_multiple"),
+      // O9: the repayment multiple is the exit multiple, a Ratio in OCF 1.2.0: the multiple over 1.
+      exit_multiple: { numerator: numeric(n.repaymentMultiple, n.id, "exit_multiple"), denominator: "1" },
       ...(base ? { capitalization_definition_rules: base } : {}),
     };
   }
@@ -853,12 +873,14 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
       ...(ledger.plan ? { plan_name: ledger.plan.name } : {}),
       board_approval_date: p.date,
       initial_shares_reserved: numeric(p.initial, planId, "initial_shares_reserved"),
-      // L4, L8: a plan that doesn't return cancelled grants or repurchased stock retires them.
-      ...(ledger.plan ? { default_cancellation_behavior: ledger.plan.returnsToPool ? "RETURN_TO_POOL" : "RETIRE" } : {}),
+      // L4, L8: a plan that doesn't return cancelled grants or repurchased stock retires them. A pool with no plan keeps
+      // a grant's expired shares out (L18, L23), so once one has expired by the date it's written as retiring them, the
+      // pool the ledger has; before then it says nothing, as the record doesn't (O20).
+      ...(ledger.plan ? { default_cancellation_behavior: ledger.plan.returnsToPool ? "RETURN_TO_POOL" : "RETIRE" } : lapsed ? { default_cancellation_behavior: "RETIRE" } : {}),
       ...(common ? { stock_class_ids: [common] } : {}),
     };
     if (!ledger.plan) {
-      w.note("pool_written_as_plan", planId);
+      w.note("pool_written_as_plan", planId, lapsed ? "default_cancellation_behavior" : undefined);
       w.blank(OCF_FILES.plans, planId, "plan_name", o);
     }
     plans.push(o);

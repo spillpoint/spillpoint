@@ -2,7 +2,8 @@
 // ledger's table as of that date, issue order included, but for what OCF has no field for (O11). It runs on every
 // ledger case and fixture the engine builds, at each event's date; Quillfern's gives edge case 25's locked table, and
 // Millrace's prices come back to OCF's 10 places, as OCF case 11's import reads them. No package is committed: each
-// is written and read back here.
+// is written and read back here. `scripts/ocf-schema-check.py` checks the same packages against OCF 1.2.0's schemas,
+// locally (O12).
 
 import { createHash } from "node:crypto";
 
@@ -10,37 +11,26 @@ import { describe, expect, it } from "vitest";
 
 import { ImportRefusal, buildLedger, ledgerAsOf, readOcf } from "../src/index.ts";
 import { md5 } from "../src/md5.ts";
-import { type OcfBlank, type OcfExport, writeOcf } from "../src/ocf-write.ts";
-import { ALL_CASES, OCF_CASES, OCX_CASES, readCaseFile } from "./support/cases.ts";
-import { applyLedgerChange, comparableTable, fixtureNames, ledgerOf, readFixture, readLedgerCase, withPricesAt } from "./support/ledger.ts";
+import { type OcfExport, writeOcf } from "../src/ocf-write.ts";
+import { readCaseFile } from "./support/cases.ts";
+import { comparableTable, withPricesAt } from "./support/ledger.ts";
 import { packageFiles } from "./support/ocf.ts";
+import { LEDGERS, ROUND_CASES, eventDates, filledExport, kinds, lapsedPool, millraceRecorded, quillfern, roundCaseLedger, rsus } from "./support/ocf-write.ts";
 import { capTableJson } from "./support/write.ts";
 
 type Json = Record<string, unknown>;
 
 // ---------- the round trip ----------
 
-/** A stand-in for each blank the export lists (O17), of the type OCF writes: none changes a table. */
-function standIn(b: OcfBlank): unknown {
-  const field = b.field.slice(b.field.lastIndexOf(".") + 1);
-  if (field === "share_price" || field === "price" || field === "purchase_price") return { amount: "0", currency: "USD" };
-  if (field === "seniority") return 1;
-  if (field === "rounding_type") return "NORMAL";
-  if (field === "stakeholder_type") return "INDIVIDUAL";
-  if (field === "votes_per_share" || field === "initial_shares_authorized") return "1";
-  if (field === "formation_date") return "2000-01-01";
-  if (field === "generated_at") return "2026-12-04T00:00:00Z";
-  if (field === "country_of_formation") return "US";
-  return "Stand-in";
-}
-
 /** The export with every blank filled in by a stand-in, as the page will ask for each (11n). */
 function written(ledger: unknown, date: string): OcfExport {
-  const first = writeOcf(ledger, date);
-  const out = writeOcf(ledger, date, { fill: first.toFill.map((b) => ({ ...b, value: standIn(b) })) });
+  const out = filledExport(ledger, date);
   expect(out.toFill).toEqual([]);
   return out;
 }
+
+/** The package's transactions. */
+const transactionsOf = (out: OcfExport): Json[] => out.files.find((f) => f.name === "Transactions.ocf.json")!.content.items as Json[];
 
 /**
  * A table in C21's comparable form, but for what OCF has no field for (O11): anti-dilution, dividends and conversion
@@ -105,30 +95,6 @@ function expectRoundTrip(ledger: unknown, date: string, order: "exactly" | "as R
   expect(imported.as_of).toBe(date);
 }
 
-/** Each date an event of the ledger is dated. */
-function eventDates(ledger: Json): string[] {
-  return [...new Set((ledger.events as Json[]).map((e) => e.date).filter((d): d is string => typeof d === "string"))];
-}
-
-const quillfern = ledgerOf(readLedgerCase("ledger-01-quillfern", "inputs.json"));
-const millraceRecorded = ledgerOf(readLedgerCase("ledger-04-millrace-recorded", "inputs.json"));
-
-/** Every ledger the engine builds: ledger-01, ledger-04, ledger-05's bases, and each of ledger-03's and ledger-05's fixtures. */
-const LEDGERS: [string, Json][] = [
-  ["ledger-01-quillfern", quillfern],
-  ["ledger-04-millrace-recorded", millraceRecorded],
-  ...["bases/edge-14a-pool-top-up.json", "bases/edge-15-safe-discount-beats-cap.json", "bases/edge-16a-broad-based.json"].map(
-    (b) => [`ledger-05-checks/${b}`, ledgerOf(readLedgerCase("ledger-05-checks", b))] as [string, Json],
-  ),
-  ...["ledger-03-warnings", "ledger-05-checks"].flatMap((name) =>
-    fixtureNames(name).map((f) => {
-      const fx = readFixture(name, f);
-      const base = fx.base.startsWith("bases/") ? readLedgerCase(name, fx.base) : readLedgerCase(fx.base, "inputs.json");
-      return [`${name}/${f}`, applyLedgerChange(ledgerOf(base), fx.change)] as [string, Json];
-    }),
-  ),
-];
-
 describe("the round trip: readOcf(writeOcf(ledger, date)) gives the ledger's table as of the date", () => {
   it("runs on 33 ledgers: ledger-01, ledger-04, ledger-05's 3 bases and the 28 fixtures of ledger-03 and ledger-05", () => {
     expect(LEDGERS).toHaveLength(33);
@@ -175,14 +141,12 @@ describe("Millrace's prices come back to OCF's 10 places, as OCF case 11's impor
 
 // ---------- every round case, read as a ledger ----------
 
-const ROUND_CASES = ALL_CASES.filter((name) => !OCF_CASES.includes(name) && !OCX_CASES.includes(name) && !name.startsWith("ledger-") && (readCaseFile(name, "inputs.json") as Json).events);
-
 describe("every round case, read as a ledger (L1), round-trips at each event's date too", () => {
   it("covers its 41 round cases", () => expect(ROUND_CASES).toHaveLength(41));
 
   it.each(ROUND_CASES)("%s", (name) => {
-    const { holders, events } = readCaseFile(name, "inputs.json") as { holders: Json[]; events: Json[] };
-    for (const date of eventDates({ events })) expectRoundTrip({ holders, events }, date, "as R25 reads it");
+    const ledger = roundCaseLedger(name);
+    for (const date of eventDates(ledger)) expectRoundTrip(ledger, date, "as R25 reads it");
   });
 
   it("an imported starting table's order, a SAFE before a series, is noted: on one date OCF counts a series first (O14)", () => {
@@ -289,43 +253,6 @@ describe("what OCF has no field for, the export lists (O11)", () => {
 
 // ---------- every kind of event ----------
 
-/** A ledger with what no case has: warrants, a SAFE moved twice, a note with a maturity, an amendment, a split on a date with stock issued before it, an undated event, and a pool with no plan. */
-const kinds: Json = {
-  company: { legal_name: "Kestrel Works, Inc.", state: "DE", incorporated: "2020-01-01", par_value: "0.0001", authorized: [{ class: "common", shares: 50000000 }] },
-  holders: [
-    { id: "a", name: "Founder A", kind: "person" },
-    { id: "b", name: "Founder B", kind: "person" },
-    { id: "l", name: "Lender L", kind: "organization" },
-    { id: "s", name: "Angel S", kind: "person" },
-    { id: "t", name: "Angel T", kind: "person" },
-    { id: "n", name: "Noteholder N", kind: "organization" },
-    { id: "e", name: "Employee E", kind: "person" },
-  ],
-  events: [
-    { id: "founders", date: "2020-01-01", type: "issue", security: { id: "common", name: "Common Stock", kind: "common" }, issues: [{ lot: "CS-1", holder: "a", shares: 3000000, price_paid: "0.0001" }] },
-    { id: "b_stock", date: "2020-03-01", type: "issue", security: { id: "common", name: "Common Stock", kind: "common" }, issues: [{ lot: "CS-2", holder: "b", shares: 1000001, price_paid: "0.0001" }] },
-    { id: "a_to_b", date: "2020-03-01", type: "transfer", lot: "CS-1", shares: 500000, to: "b", new_lot: "CS-3" },
-    { id: "split", date: "2020-03-01", type: "split", security: "common", ratio: "2" },
-    { id: "late_entry", date: null, type: "issue", security: { id: "common", name: "Common Stock", kind: "common" }, issues: [{ lot: "CS-4", holder: "a", shares: 10 }] },
-    { id: "pool", date: "2020-06-01", type: "create_pool", percent: "10" },
-    { id: "grants", date: "2020-06-01", type: "grant_options", grants: [{ lot: "OPT-1", holder: "e", shares: 300000, strike: "0.05", kind: "nso", expires: "2030-06-01" }] },
-    { id: "warrant", date: "2020-09-01", type: "issue_warrants", warrants: [{ lot: "W-1", holder: "l", shares: 100000, strike: "0.10", underlying: "common" }] },
-    { id: "w_part", date: "2021-01-15", type: "exercise", lot: "W-1", shares: 40000, new_lot: "CS-5" },
-    { id: "w_moved", date: "2021-02-01", type: "transfer", lot: "W-1", shares: 10000, to: "s", new_lot: "W-2" },
-    { id: "safe", date: "2021-03-01", type: "safes", safes: [{ id: "SAFE-1", holder: "s", purchase_amount: "100000", post_money_cap: "5000000", discount: "0", mfn: true }] },
-    { id: "safe_t", date: "2021-04-01", type: "transfer", safe: "SAFE-1", to: "t" },
-    { id: "safe_back", date: "2021-05-01", type: "transfer", safe: "SAFE-1", to: "s" },
-    { id: "safe_amended", date: "2021-05-15", type: "amend_safe", safe: "SAFE-1", post_money_cap: "4000000" },
-    {
-      id: "note", date: "2021-06-01", type: "notes",
-      notes: [{ id: "NOTE-1", holder: "n", principal: "250000", interest_rate: "0.06", interest_method: "simple", issue_date: "2021-06-01", valuation_cap: "6000000", cap_type: "pre_money", conversion_base: "without_pool", discount: "0.2", repayment_multiple: "1", maturity: "2023-06-01" }],
-    },
-    { id: "note_repaid", date: "2022-07-01", type: "end_convertible", note: "NOTE-1", reason: "repaid" },
-    { id: "w_cancel", date: "2022-08-01", type: "cancel", lot: "W-1", shares: 20000, reason: "forfeited" },
-    { id: "e_exercise", date: "2022-09-01", type: "exercise", lot: "OPT-1", shares: 100000, new_lot: "CS-6", price_paid: "0.05" },
-  ],
-};
-
 describe("every kind of event the ledger records, round-tripped at each event's date", () => {
   it("builds", () => expect(buildLedger(kinds)).toHaveLength(18));
 
@@ -360,8 +287,112 @@ describe("every kind of event the ledger records, round-tripped at each event's 
     const safes = items.filter((t) => t.object_type === "TX_CONVERTIBLE_ISSUANCE" && t.convertible_type === "SAFE");
     expect(safes.map((t) => [t.security_id, t.stakeholder_id])).toEqual([["SAFE-1#2", "s"], ["SAFE-1#3", "t"], ["SAFE-1", "s"]]);
     const mechanism = ((safes[0]!.conversion_triggers as Json[])[0]!.conversion_right as Json).conversion_mechanism;
-    expect(mechanism).toEqual({ type: "SAFE_CONVERSION", conversion_mfn: true, conversion_valuation_cap: { amount: "4000000", currency: "USD" }, conversion_timing: "POST_MONEY", exit_multiple: "1" });
+    expect(mechanism).toEqual({ type: "SAFE_CONVERSION", conversion_mfn: true, conversion_valuation_cap: { amount: "4000000", currency: "USD" }, conversion_timing: "POST_MONEY", exit_multiple: { numerator: "1", denominator: "1" } });
   });
+});
+
+// ---------- what OCF 1.2.0's schemas found (the 11m review) ----------
+
+describe("a SAFE's and a note's exit multiple, a Ratio in OCF 1.2.0 (O8, O9)", () => {
+  const mechanismOf = (t: Json) => ((t.conversion_triggers as Json[])[0]!.conversion_right as Json).conversion_mechanism as Json;
+
+  it("is written as a Ratio: a SAFE's 1 over 1, a note's repayment multiple over 1", () => {
+    const convertibles = transactionsOf(writeOcf(kinds, "2021-12-31")).filter((t) => t.object_type === "TX_CONVERTIBLE_ISSUANCE");
+    expect(convertibles.map((t) => [t.convertible_type, mechanismOf(t).exit_multiple])).toEqual([
+      ["SAFE", { numerator: "1", denominator: "1" }],
+      ["SAFE", { numerator: "1", denominator: "1" }],
+      ["SAFE", { numerator: "1", denominator: "1" }],
+      ["NOTE", { numerator: "1", denominator: "1" }],
+    ]);
+  });
+
+  it("reads back: a note repaid at 1.5 times comes back at 1.5", () => {
+    const ledger = structuredClone(kinds);
+    const note = (ledger.events as Json[]).find((e) => e.id === "note")!;
+    (note.notes as Json[])[0]!.repayment_multiple = "1.5";
+    const out = written(ledger, "2021-12-31");
+    const issued = transactionsOf(out).find((t) => t.security_id === "NOTE-1")!;
+    expect(mechanismOf(issued).exit_multiple).toEqual({ numerator: "1.5", denominator: "1" });
+    expect((readOcf(out.files).cap_table as { unconverted_notes: Json[] }).unconverted_notes[0]!.repayment_multiple).toBe("1.5");
+    expectRoundTrip(ledger, "2021-12-31");
+  });
+});
+
+describe("a repricing, which OCF 1.2.0 has no transaction for (L7, O18)", () => {
+  it("is written into the grant's issuance: its new strike, and its earlier one and the date in its comments", () => {
+    const out = writeOcf(quillfern, "2023-06-01");
+    expect(transactionsOf(out).filter((t) => t.object_type === "TX_EQUITY_COMPENSATION_REPRICING")).toEqual([]);
+    expect(transactionsOf(out).find((t) => t.security_id === "opt-d2")).toMatchObject({
+      object_type: "TX_EQUITY_COMPENSATION_ISSUANCE", date: "2022-11-15", exercise_price: { amount: "0.25", currency: "USD" },
+      comments: ["Repriced on 2023-06-01: its exercise price was $0.4 a share before then."],
+    });
+    expect(out.notes).toContainEqual({ code: "repricing_written_as_issued", subject: "opt-d2" });
+  });
+
+  it("isn't written before its date: the grant is at its earlier strike, with no comment", () => {
+    const out = writeOcf(quillfern, "2023-05-31");
+    const grant = transactionsOf(out).find((t) => t.security_id === "opt-d2")!;
+    expect(grant.exercise_price).toEqual({ amount: "0.4", currency: "USD" });
+    expect(grant).not.toHaveProperty("comments");
+    expect(out.notes.map((n) => n.code)).not.toContain("repricing_written_as_issued");
+  });
+
+  it("isn't in any of Quillfern's packages, at any date, and each reads back to its table", () => {
+    for (const date of eventDates(quillfern)) {
+      expect(transactionsOf(writeOcf(quillfern, date)).map((t) => t.object_type)).not.toContain("TX_EQUITY_COMPENSATION_REPRICING");
+      expectRoundTrip(quillfern, date);
+    }
+  });
+
+  it("is still read from a newer package that has the transaction, as OCF case 12's does", () => {
+    const files = packageFiles("ocf-12-ledger");
+    const transactions = files.find((f) => f.name.endsWith("Transactions.ocf.json"))!.content as { items: Json[] };
+    expect(transactions.items.map((t) => t.object_type)).toContain("TX_EQUITY_COMPENSATION_REPRICING");
+    expect(() => readOcf(files)).not.toThrow();
+  });
+});
+
+describe("an RSU's release, whose price and settlement date OCF 1.2.0 requires (O17)", () => {
+  it("lists both to fill in, and leaves them out until they are", () => {
+    const out = writeOcf(rsus, "2024-07-01");
+    expect(out.toFill).toEqual(
+      expect.arrayContaining([
+        { file: "Transactions.ocf.json", id: "tx:released:1", field: "release_price" },
+        { file: "Transactions.ocf.json", id: "tx:released:1", field: "settlement_date" },
+      ]),
+    );
+    const release = transactionsOf(out).find((t) => t.object_type === "TX_EQUITY_COMPENSATION_RELEASE")!;
+    expect(release).toMatchObject({ security_id: "start:e:rsus", quantity: "10000", resulting_security_ids: ["CS-R1"] });
+    expect(release).not.toHaveProperty("release_price");
+    expect(release).not.toHaveProperty("settlement_date");
+    const filled = writeOcf(rsus, "2024-07-01", {
+      fill: [
+        { file: "Transactions.ocf.json", id: "tx:released:1", field: "release_price", value: { amount: "0", currency: "USD" } },
+        { file: "Transactions.ocf.json", id: "tx:released:1", field: "settlement_date", value: "2024-07-03" },
+      ],
+    });
+    expect(transactionsOf(filled).find((t) => t.id === "tx:released:1")).toMatchObject({ release_price: { amount: "0", currency: "USD" }, settlement_date: "2024-07-03" });
+  });
+
+  it.each(eventDates(rsus))("round-trips as of %s, the RSUs back as RSUs", (date) => expectRoundTrip(rsus, date));
+});
+
+describe("a pool with no plan after a grant's expiry (L18, L23, O20)", () => {
+  it("is written as a plan retiring cancelled grants once a grant has expired, and says so", () => {
+    const plan = (date: string) => writeOcf(lapsedPool, date).files.find((f) => f.name === "StockPlans.ocf.json")!.content.items as Json[];
+    expect(plan("2022-03-01")[0]).not.toHaveProperty("default_cancellation_behavior");
+    expect(writeOcf(lapsedPool, "2022-03-01").notes).toContainEqual({ code: "pool_written_as_plan", subject: "pool" });
+    expect(plan("2022-03-02")[0]).toMatchObject({ default_cancellation_behavior: "RETIRE" });
+    expect(writeOcf(lapsedPool, "2022-03-02").notes).toContainEqual({ code: "pool_written_as_plan", subject: "pool", field: "default_cancellation_behavior" });
+  });
+
+  it("reads back to the pool the ledger has: the expired shares stay out of it", () => {
+    const out = written(lapsedPool, "2022-03-02");
+    expect(readOcf(out.files).cap_table.unissued_pool).toBe(990000);
+    expect(capTableJson(ledgerAsOf(lapsedPool, "2022-03-02").capTable).unissued_pool).toBe("990000");
+  });
+
+  it.each([...eventDates(lapsedPool), "2022-03-02"])("round-trips as of %s", (date) => expectRoundTrip(lapsedPool, date));
 });
 
 describe("the ledger given", () => {

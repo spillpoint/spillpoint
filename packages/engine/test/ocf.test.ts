@@ -362,6 +362,41 @@ describe("rules the OCF cases don't reach", () => {
     expect(refusalOf(pkg([common], [...base, converted]))).toBeNull();
   });
 
+  it("reads an exit multiple as OCF 1.2.0 types it, a Ratio, and as a plain number, as the locked cases write it (O8, O9; 11m review)", () => {
+    const stock = issue("a1", "2021-01-01", "a", "common", "1000");
+    const one = { numerator: "1", denominator: "1" };
+    expect(refusalOf(pkg([common], [stock, safe("s1", { exit_multiple: one })]))).toBeNull();
+    expect(refusalOf(pkg([common], [stock, safe("s1", { exit_multiple: { numerator: "2", denominator: "2" } })]))).toBeNull();
+    expect(refusalOf(pkg([common], [stock, safe("s1", { exit_multiple: "1" })]))).toBeNull();
+    expect(refusalOf(pkg([common], [stock, safe("s1", { exit_multiple: { numerator: "2", denominator: "1" } })]))).toEqual({ kind: "unsupported", term: "safe_exit_multiple", subject: "tx-s1" });
+    expect(() => readOcf(pkg([common], [stock, safe("s1", { exit_multiple: { numerator: "3", denominator: "2" } })]))).toThrow("s1 has an exit multiple of 3/2;");
+    expect(refusalOf(pkg([common], [stock, safe("s1", { exit_multiple: { numerator: "1", denominator: "0" } })]))).toEqual({ kind: "malformed", term: "bad_value", subject: "tx-s1" });
+    expect(refusalOf(pkg([common], [stock, safe("s1", { exit_multiple: { numerator: "1" } })]))).toEqual({ kind: "malformed", term: "missing_field", subject: "tx-s1" });
+
+    // A note's exit multiple is its repayment multiple: a Ratio's numerator ÷ its denominator, which must come out to a decimal.
+    const note = (multiple: unknown) => ({
+      ...safe("n1", {}),
+      convertible_type: "NOTE",
+      conversion_triggers: [
+        {
+          type: "AUTOMATIC_ON_CONDITION", trigger_id: "t",
+          conversion_right: {
+            type: "CONVERTIBLE_CONVERSION_RIGHT",
+            conversion_mechanism: {
+              type: "CONVERTIBLE_NOTE_CONVERSION", interest_rates: [{ rate: "0.05", accrual_start_date: "2022-01-01" }], day_count_convention: "ACTUAL_365",
+              interest_payout: "DEFERRED", interest_accrual_period: "DAILY", compounding_type: "SIMPLE", exit_multiple: multiple,
+            },
+          },
+        },
+      ],
+    });
+    const repayment = (multiple: unknown) => ((readOcf(pkg([common], [stock, note(multiple)])).cap_table as { unconverted_notes: Json[] }).unconverted_notes[0]!.repayment_multiple);
+    expect(repayment({ numerator: "3", denominator: "2" })).toBe("1.5");
+    expect(repayment({ numerator: "1", denominator: "1" })).toBe("1");
+    expect(repayment("2")).toBe("2");
+    expect(refusalOf(pkg([common], [stock, note({ numerator: "4", denominator: "3" })]))).toEqual({ kind: "malformed", term: "bad_value", subject: "tx-n1" });
+  });
+
   it("refuses two files of one name in different folders", () => {
     const files = pkg([common], []);
     expect(refusalOf([...files, { name: "copy/Transactions.ocf.json", content: files[3]!.content }])).toEqual({
