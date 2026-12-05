@@ -105,7 +105,13 @@ describe("the company, the plan, holders' kind and the papers, on Millrace's Led
 
     enterCompany({ "Legal name": "Millrace Robotics, Inc.", "State of incorporation": "Delaware", "Date of incorporation": "2021-01-15", "Par value ($ a share)": "$0.00001" });
     fireEvent.click(within(region("Company")).getByRole("button", { name: "Add a class" }));
-    expect((within(region("Company")).getByLabelText("Class") as HTMLSelectElement).value).toBe("common");
+    // 11l3, item 1: a new row's class starts unchosen; item 2: its blanks are listed, named, its shares by its class.
+    expect((within(region("Company")).getByLabelText("Class") as HTMLSelectElement).value).toBe("");
+    expect(within(ledger()).queryAllByRole("alert")).toEqual([]);
+    choose(within(region("Company")).getByLabelText("Class"), "Common Stock");
+    const shares = within(region("Company")).getByLabelText("Shares authorized");
+    fireEvent.blur(shares);
+    expect(document.getElementById(`${shares.id}-error`)!.textContent).toBe("Common Stock's shares authorized can't be blank.");
     type(within(region("Company")).getByLabelText("Shares authorized"), "40,000,000");
 
     const plan = region("Equity plan");
@@ -165,6 +171,7 @@ describe("the company, the plan, holders' kind and the papers, on Millrace's Led
     choose(within(ledger()).getByLabelText("Type of event"), "Shares issued");
     click("Add it at the end");
     type(within(lastEvent()).getByLabelText("Date"), "2023-02-01");
+    choose(within(lastEvent()).getByLabelText("Holder"), within(within(lastEvent()).getByLabelText("Holder")).getAllByRole("option")[1]!.textContent!);
     type(within(lastEvent()).getByLabelText("Shares"), "1000");
     fireEvent.click(within(lastEvent()).getByLabelText("Board consent: I have it"));
     fireEvent.click(within(lastEvent()).getByRole("button", { name: /^Move .* earlier$/ }));
@@ -200,6 +207,7 @@ describe("the checks that read the company (L1, L16)", () => {
 
     // Common authorized, too few: over_authorized, in the engine's words.
     fireEvent.click(within(region("Company")).getByRole("button", { name: "Add a class" }));
+    choose(within(region("Company")).getByLabelText("Class"), "Common Stock");
     type(within(region("Company")).getByLabelText("Shares authorized"), "1,000,000");
     const over = warningsIn(await save()).filter((w) => w.code === "over_authorized");
     expect(over.map((w) => w.subject)).toEqual(["common"]);
@@ -252,6 +260,9 @@ describe("the equity plan's question (L4)", () => {
     expect((await save()).plan).toEqual({ id: "plan", name: "2021 Stock Plan", returns_to_pool: false });
     // Its name cleared and its answer kept, it's still a plan, and the engine names what's blank.
     type(within(region("Equity plan")).getByLabelText("Name"), "");
+    // 11l3, item 2: a blank shows by its field once it's been left.
+    expect(document.getElementById("plan-name-error")).toBeNull();
+    fireEvent.blur(within(region("Equity plan")).getByLabelText("Name"));
     expect(document.getElementById("plan-name-error")!.textContent).toBe("The plan's name can't be blank.");
   });
 });

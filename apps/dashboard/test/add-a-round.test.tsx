@@ -64,7 +64,7 @@ function typeSeriesB() {
   click("Add a holder");
   const added = within(holders).getAllByLabelText("Holder name").at(-1)!;
   type(added, "Fund W");
-  const round = card(/^2\. Series B Preferred, a priced round$/);
+  const round = card(/^1\. Series B Preferred, a priced round$/);
   type(within(round).getByLabelText("Date"), "2026-03-31");
   type(within(round).getByLabelText("Pre-money valuation ($)"), "40000000");
   type(within(round).getByLabelText("Option pool after the round (% of the company)"), "10");
@@ -74,7 +74,7 @@ function typeSeriesB() {
   const second = within(round).getByRole("group", { name: /^Investor 2/ });
   choose(within(second).getByLabelText("Investor"), "Fund U");
   type(within(second).getByLabelText("Amount ($)"), "1500000");
-  fireEvent.click(within(second).getByLabelText("Under its pro-rata right"));
+  fireEvent.click(within(second).getByLabelText("Under their pro-rata right"));
   type(within(round).getByLabelText("How it ranks against the earlier series"), "senior");
 }
 
@@ -100,10 +100,10 @@ describe("Quillfern imported, a Series B added, saved and opened again (case 26)
     openTab("Rounds");
     click("Add a round");
     // Straight to the Rounds tab, the new round open: Series B, after the starting table's Series A.
-    expect(titles()).toEqual(["1. The cap table it starts from", "2. Series B Preferred, a priced round"]);
-    expect(within(card(/^1\./)).getByText("Dec 31, 2025")).toBeTruthy();
+    expect(titles()).toEqual(["The cap table it starts from", "1. Series B Preferred, a priced round"]);
+    expect(within(card(/^The (cap table it starts from|record's cap table)$/)).getByText("Dec 31, 2025")).toBeTruthy();
     // It has no before, so no "For you" line; the round does.
-    expect(card(/^1\./).querySelector(".rounds__yours")).toBeNull();
+    expect(card(/^The (cap table it starts from|record's cap table)$/).querySelector(".rounds__yours")).toBeNull();
     typeSeriesB();
     await vi.waitFor(() => expect(within(panel()).queryAllByRole("alert")).toEqual([]), { timeout: ANALYSIS_TIMEOUT });
 
@@ -122,7 +122,7 @@ describe("Quillfern imported, a Series B added, saved and opened again (case 26)
     fireEvent.change(screen.getByLabelText("Open a saved cap table"), { target: { files: [new File([saved], "quillfern.json", { type: "application/json" })] } });
     await screen.findByText("Opened quillfern.json.");
     openTab("Rounds");
-    expect(titles()).toEqual(["1. The cap table it starts from", "2. Series B Preferred, a priced round"]);
+    expect(titles()).toEqual(["The cap table it starts from", "1. Series B Preferred, a priced round"]);
     expect(paid(await save())).toEqual(case26());
   }, ROUND_TRIP_TIMEOUT);
 
@@ -137,7 +137,7 @@ describe("Quillfern imported, a Series B added, saved and opened again (case 26)
       "This is the cap table the company starts from, on Dec 31, 2025. The trial round in Modeling is built on it. Change it here and it's built again.",
     );
     // Fund U's pro-rata counts its Series A as it stands in the starting table: 3,000,000 of 18,462,499.2, with its Seed.
-    const proRata = () => within(card(/^2\./)).getByText(/^Fund U may buy up to/).textContent;
+    const proRata = () => within(card(/^1\./)).getByText(/^Fund U may buy up to/).textContent;
     openTab("Rounds");
     expect(proRata()).toMatch(/^Fund U may buy up to \$1,728,910\.03 as pro-rata/);
     openTab("Ledger");
@@ -180,7 +180,7 @@ describe("Quillfern imported, a Series B added, saved and opened again (case 26)
     vi.spyOn(window, "confirm").mockReturnValue(true);
     click("Remove Series B Preferred, a priced round");
     expect(window.confirm).toHaveBeenCalledWith(
-      "Remove event 2, Series B Preferred, a priced round? What it did goes, and you're back to the cap table the round started from, with no rounds.",
+      "Remove event 1, Series B Preferred, a priced round? What it did goes, and you're back to the cap table the round started from, with no rounds.",
     );
     // The same file, saved on the Rounds tab now (11j1b).
     expect(JSON.parse(await save())).toEqual({ ...before, view: { ...before.view, tab: "rounds" } });
@@ -212,7 +212,7 @@ function typeCase27SeriesB(by: "pre_money" | "price" = "pre_money") {
   const holders = within(panel()).getByRole("region", { name: "Holders" });
   click("Add a holder");
   type(within(holders).getAllByLabelText("Holder name").at(-1)!, "Investor Z");
-  const round = card(/^2\. Series B Preferred, a priced round$/);
+  const round = card(/^1\. Series B Preferred, a priced round$/);
   type(within(round).getByLabelText("Date"), "2025-12-01");
   if (by === "price") {
     choose(within(round).getByLabelText("The round is given by"), "Its price per share");
@@ -258,8 +258,8 @@ describe("Larkspur imported, its SAFEs and note converted in a Series B (case 27
       await screen.findByRole("heading", { name: "Breakpoints" }, { timeout: ANALYSIS_TIMEOUT });
       openTab("Rounds");
       click("Add a round");
-      expect(titles()).toEqual(["1. The cap table it starts from", "2. Series B Preferred, a priced round"]);
-      const round = card(/^2\./);
+      expect(titles()).toEqual(["The cap table it starts from", "1. Series B Preferred, a priced round"]);
+      const round = card(/^1\./);
       // A new round converts the SAFEs and notes still outstanding, as case 27's Series B does.
       expect((within(round).getByLabelText("Converts the SAFEs still outstanding") as HTMLInputElement).checked).toBe(true);
       expect((within(round).getByLabelText("Converts the convertible notes still outstanding") as HTMLInputElement).checked).toBe(true);
@@ -300,7 +300,7 @@ describe("Larkspur imported, case 27's Series B added by its price per share (11
       fireEvent.change(screen.getByLabelText("Open a saved cap table"), { target: { files: [new File([saved], "larkspur.json", { type: "application/json" })] } });
       await screen.findByText("Opened larkspur.json.");
       openTab("Rounds");
-      const reopened = card(/^2\. Series B Preferred/);
+      const reopened = card(/^1\. Series B Preferred/);
       fireEvent.click(within(reopened).getByRole("button", { name: /^Edit / }));
       expect((within(reopened).getByLabelText("The round is given by") as HTMLSelectElement).value).toBe("price");
       expect(paidByName(await save())).toEqual(case27());
@@ -320,8 +320,8 @@ describe("a cap table the engine can't use at a sale (05b3b)", () => {
     await screen.findByText(/^Imported Larkspur Instruments, Inc\. from 9 files, with a round to convert its SAFEs and notes\./);
     // It opens on Modeling's Rounds tab, as it opened on the Rounds tab before 11j1b.
     expect(shown()).toEqual(["Modeling", "Rounds"]);
-    expect(titles()).toEqual(["1. The cap table it starts from", "2. Series B Preferred, a priced round"]);
-    const round = card(/^2\./);
+    expect(titles()).toEqual(["The cap table it starts from", "1. Series B Preferred, a priced round"]);
+    const round = card(/^1\./);
     expect((within(round).getByLabelText("Converts the SAFEs still outstanding") as HTMLInputElement).checked).toBe(true);
     expect((within(round).getByLabelText("Converts the convertible notes still outstanding") as HTMLInputElement).checked).toBe(true);
     openTab("Payouts");
@@ -345,7 +345,7 @@ describe("an imported cap table saved before a round is added (05b3b, Jordan's a
     await screen.findByText("Opened quillfern.json.");
     openTab("Rounds");
     click("Add a round");
-    expect(within(card(/^1\./)).getByText("Dec 31, 2025")).toBeTruthy();
+    expect(within(card(/^The (cap table it starts from|record's cap table)$/)).getByText("Dec 31, 2025")).toBeTruthy();
     // With the round filled in, it saves, its starting table dated and ordered as the import was.
     typeSeriesB();
     await vi.waitFor(() => expect(within(panel()).queryAllByRole("alert")).toEqual([]), { timeout: ANALYSIS_TIMEOUT });
@@ -361,8 +361,8 @@ describe("a cap table entered directly", () => {
     fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch" } });
     openTab("Rounds");
     click("Add a round");
-    expect(titles()).toEqual(["1. The cap table it starts from", "2. Series A Preferred, a priced round"]);
-    expect(within(card(/^1\./)).getByText("No date")).toBeTruthy();
+    expect(titles()).toEqual(["The cap table it starts from", "1. Series A Preferred, a priced round"]);
+    expect(within(card(/^The (cap table it starts from|record's cap table)$/)).getByText("No date")).toBeTruthy();
   });
 });
 

@@ -73,6 +73,8 @@ select:focus-visible, input:focus-visible, button:focus-visible { outline: 2px s
 }
 
 .example-label { color: var(--muted); margin: 0 0 8px; }
+/* 11l3, item 15: under a made-up example's name, what its notes are for. */
+.example-label__note { color: var(--muted); font-size: 0.875rem; margin: -4px 0 8px; max-width: 72ch; }
 .badge {
   display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px;
   font-size: 0.8125rem; color: var(--muted); background: var(--surface); margin-right: 6px;
@@ -257,6 +259,8 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .rounds__heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
 .rounds__edit { margin-left: auto; align-self: center; }
 .rounds__problem { margin: 8px 0 0; padding: 8px 12px; border-left: 4px solid var(--error); background: var(--page); }
+/* 11l3, item 2: blanks still to fill in are what's left to finish, not a mistake: the accent, not the error colour. */
+.rounds__problem--finish, .notice--problem.rounds__problem--finish, .notice--finish { border-left-color: var(--accent); }
 /* An event's form: set apart from what the event did, which follows it. */
 .event-form { margin-top: 12px; padding: 12px 0 4px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .event-form h4 { margin: 16px 0 8px; font-size: 0.9375rem; }
@@ -309,6 +313,25 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
   .payouts__shares > span { white-space: nowrap; }
   .rounds__class { display: none; }
   .rounds__class-under { display: block; color: var(--muted); font-size: 0.8125rem; font-weight: 400; margin-top: 2px; }
+  /* 11l3, item 17: the headline on a phone's first screen (390 × 844): the masthead, the notice, the example's name and
+     the tabs set tighter, "Start from" beside its select, and the headline a size down. Nothing is hidden. */
+  .masthead { margin-bottom: 12px; row-gap: 8px; }
+  .start { row-gap: 6px; }
+  .start__line { font-size: 0.75rem; line-height: 1.35; }
+  .masthead__example { flex-direction: row; align-items: center; gap: 8px; white-space: nowrap; }
+  .masthead__example select { width: auto; flex: 1 1 auto; min-width: 0; white-space: normal; }
+  .notice { padding: 8px 12px; margin-bottom: 12px; font-size: 0.8125rem; line-height: 1.45; }
+  .example-label { font-size: 0.875rem; margin-bottom: 4px; }
+  .example-label__note { font-size: 0.75rem; line-height: 1.35; margin: 0 0 4px; }
+  .parts { margin-top: 4px; }
+  .parts [role="tab"] { padding: 5px 14px; }
+  .tabs { margin-top: 4px; }
+  .tabs [role="tab"] { padding: 5px 12px; }
+  /* 11l3 review, item 2: on Payouts the governance notice follows the payouts card, in full (App.tsx). */
+  .founder + .notice, .card--quiet + .notice, .nothing-yet + .notice { margin-top: 12px; }
+  [role="tabpanel"] { padding-top: 12px; }
+  .founder { padding: 12px 14px; }
+  .founder__headline { font-size: 1.75rem; margin: 8px 0 6px; }
 }
 @media (max-width: 360px) {
   .payouts__shares > span { white-space: normal; }
@@ -330,6 +353,7 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .payments__amount { display: block; font-weight: 400; color: var(--muted); }
 .payments__lowered { color: var(--error); font-weight: 600; }
 .payments__warning { margin: 8px 0 12px; }
+.payments__total { margin: 8px 0 12px; }
 .rounds__terms { margin: 12px 0 0; color: var(--muted); }
 /* A starting table's card (R31): its cap table is the Cap table tab's. */
 .rounds__start { margin: 8px 0 0; color: var(--muted); }
@@ -357,6 +381,8 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .worth-checking__list ul { margin: 4px 0 0; padding-left: 20px; }
 .worth-checking__event { font-weight: 600; }
 .worth-checking__rounding { margin-left: 8px; }
+/* 11l3 review, item 1: notes from before a held change, said so at the top. */
+.worth-checking__held { margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid var(--warn); color: var(--text); }
 .event-form .recorded__intro, .event-form .recorded__note { max-width: 64ch; margin: 8px 0 0; }
 .rounds__record-it { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-top: 12px; }
 .rounds__trial-note { margin: 12px 0 0; max-width: 64ch; }

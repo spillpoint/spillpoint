@@ -179,6 +179,10 @@ describe("the chart", () => {
     const chart = screen.getByRole("img", { name: /lines against X, from \$0 to \$80M, with 3 breakpoints marked/ });
     const texts = [...chart.querySelectorAll("svg text")].map((t) => t.textContent);
     for (const mark of ["1", "2", "3", "NAV", "X = $40M"]) expect(texts).toContain(mark);
+    // 11l3, item 23: what NAV marks, the distribution date by name, not by its letter alone.
+    expect(screen.getByRole("heading", { name: "Who gets what as X grows" }).nextElementSibling!.textContent).toContain(
+      "; NAV marks the fund's net asset value on the distribution date (D).",
+    );
     const legend = within(screen.getByRole("list", { name: "Values at X = $40,000,000.00" }))
       .getAllByRole("listitem")
       .map((li) => li.textContent);

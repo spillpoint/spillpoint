@@ -22,6 +22,8 @@ import { LedgerRefusal, buildLedger, readExit } from "spillpoint";
 import type { CapTable } from "spillpoint";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import examples from "virtual:examples";
+
 import { App } from "../src/App.tsx";
 import { withoutCodes } from "../src/format.ts";
 import { capTableJson } from "../src/rounds.ts";
@@ -239,7 +241,17 @@ describe("each ledger event, entered on its form (11j2b1)", () => {
 
   it("a stock split, on a company with nothing outstanding on its common", async () => {
     const plain = { holders: base.holders, events: [base.events[0]!] };
-    await entered("A stock split", () => type(field("New shares for each share"), "2"), { id: "split", type: "split", security: "common", ratio: "2" }, plain);
+    await entered(
+      "A stock split",
+      () => {
+        // 11l3, item 1: the class split starts unchosen, as every class select in a new event does.
+        expect((field("Class split") as HTMLSelectElement).selectedOptions[0]!.textContent).toBe("Choose one");
+        choose(field("Class split"), "Common Stock");
+        type(field("New shares for each share"), "2");
+      },
+      { id: "split", type: "split", security: "common", ratio: "2" },
+      plain,
+    );
   });
 
   it("a SAFE repaid", async () => {
@@ -378,22 +390,64 @@ describe("a refused event", () => {
   });
 
   it("on an earlier file's rounds the ledger won't read, dated out of order, pays as before and says nothing is checked", async () => {
+    // Millrace's grants at the pool's creation, dated after its Seed: the ledger keeps events in date order (L2). Saved so,
+    // the file opens as it always did: its rounds pay as before, and the note names events as the Ledger does (11l3, item 6).
+    const company = structuredClone(examples[0]!.company!) as { holders: Json[]; events: Json[] };
+    company.events[4]!.date = "2023-01-01";
     render(<App />);
+    await openFile("millrace-out-of-order.json", JSON.stringify({ format: "spillpoint", version: 8, name: "Millrace", ...company, modeling: { from: { after_event: "series_b" }, holders: [], rounds: [], range: ["0", "300000000"] } }));
     openTab("Ledger");
-    // Millrace's grants at the pool's creation, dated after its Seed: the ledger keeps events in date order (L2).
-    const grants = within(ledger()).getAllByRole("button", { name: "Edit Options granted" })[0]!;
-    fireEvent.click(grants);
-    type(within(card(/^5\. Options granted/)).getByLabelText("Date"), "2023-01-01");
-    // No problem for the payouts: the rounds build as they did.
     expect(within(ledger()).queryAllByRole("alert")).toEqual([]);
     expect(card(/^6\. Seed Preferred/).querySelector(".rounds__refused")!.textContent).toBe(
-      "The ledger can't read this event yet: 2022-06-30 is before 2023-01-01, the date of grants_at_pool_creation above it: a ledger's events are in date order. " +
+      "The ledger can't read this event yet: 2022-06-30 is before 2023-01-01, the date of event 5, Options granted, above it: a ledger's events are in date order. " +
         "The payouts still use the events as they did, but nothing in them is checked until it's fixed.",
     );
     expect(worth().querySelector(".worth-checking__refused")!.textContent).toBe(
       "The ledger can't read the record yet, so nothing in it is checked: event 6, Seed Preferred, a priced round says why.",
     );
     openTab("Payouts");
+    const box = screen.getByRole("textbox", { name: "Exit value" });
+    type(box, "100M");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(headline()).toBe("At $100M you get $9.75M");
+    // An edit elsewhere keeps it the file's: the payouts follow the edit, the note stays.
+    openTab("Ledger");
+    fireEvent.click(within(ledger()).getAllByRole("button", { name: "Edit Options granted" })[2]!);
+    type(within(card(/^9\. Options granted/)).getByLabelText("Date"), "2024-01-01");
+    expect(within(ledger()).queryAllByRole("alert")).toEqual([]);
+    expect(card(/^6\. Seed Preferred/).querySelector(".rounds__refused")).toBeTruthy();
+  });
+
+  it("from an edit, is that edit's problem, said once by its field, the payouts from before it, gone once it's fixed (11l3, item 6)", async () => {
+    render(<App />);
+    openTab("Ledger");
+    // Millrace's grants after its Seed, event 7, dated before it.
+    fireEvent.click(within(ledger()).getAllByRole("button", { name: "Edit Options granted" })[1]!);
+    const date = () => within(card(/^7\. Options granted/)).getByLabelText("Date");
+    type(date(), "2022-01-01");
+    const words = "2022-01-01 is before 2022-06-30, the date of event 6, Seed Preferred, a priced round, above it: a ledger's events are in date order";
+    expect(document.getElementById(`${date().id}-error`)!.textContent).toBe(words);
+    expect(within(card(/^7\. Options granted/)).getByRole("alert").textContent).toBe(`This event has a problem, so the payouts can't update: ${words}`);
+    // Said once: no "can't read" note beside it, on its card or any other.
+    expect(ledger().querySelector(".rounds__refused")).toBeNull();
+    expect(worth().querySelector(".worth-checking__refused")).toBeNull();
+    openTab("Payouts");
+    expect(screen.getByText(/^Your last change to the record, on the Ledger, has a problem, so these payouts are from before it\./)).toBeTruthy();
+    expect(headline()).toBe("At $100M you get $9.75M");
+    // A second problem with it: fixing the date leaves only the count's, by its field, naming the grant (item 7).
+    openTab("Ledger");
+    type(within(card(/^7\. Options granted/)).getByLabelText("Options"), "-5");
+    type(date(), "");
+    const options = within(card(/^7\. Options granted/)).getByLabelText("Options");
+    expect(document.getElementById(`${options.id}-error`)!.textContent).toBe("Other employees' options: share counts must be whole and not negative");
+    expect(within(card(/^7\. Options granted/)).getByRole("alert").textContent).toBe(
+      "This event has a problem, so the payouts can't update: Other employees' options: share counts must be whole and not negative",
+    );
+    expect(ledger().querySelector(".rounds__refused")).toBeNull();
+    type(options, "1100000");
+    expect(within(ledger()).queryAllByRole("alert")).toEqual([]);
+    openTab("Payouts");
+    expect(screen.queryByText(/has a problem/)).toBeNull();
     expect(headline()).toBe("At $100M you get $9.75M");
   });
 });
@@ -415,7 +469,7 @@ describe("the Ledger's top line (from the 11j1b review)", () => {
     expect(status()).toMatch(/^At \$\S+, Founder A gets \$\S+\. Every change updates the payouts\.$/);
     openTab("Rounds");
     click("Add a round");
-    const round = card(/^2\. Series B Preferred, a priced round$/);
+    const round = card(/^1\. Series B Preferred, a priced round$/);
     type(within(round).getByLabelText("Date"), "2026-03-31");
     type(within(round).getByLabelText("Pre-money valuation ($)"), "40000000");
     type(within(round).getByLabelText("Amount ($)"), "8000000");
@@ -432,8 +486,8 @@ describe("trial events without a round (Jordan, before 11j2)", () => {
     openTab("Rounds");
     choose(within(rounds()).getByLabelText("Or try another event first"), "SAFEs");
     click("Try it");
-    expect(titles()).toEqual(["1. The record's cap table", "2. A SAFE"]);
-    const safe = within(card(/^2\. A SAFE/)).getByRole("group", { name: /SAFE 1/ });
+    expect(titles()).toEqual(["The record's cap table", "1. A SAFE"]);
+    const safe = within(card(/^1\. A SAFE/)).getByRole("group", { name: /SAFE 1/ });
     choose(within(safe).getByLabelText("Holder"), "Cobalt Family Office LLC");
     type(within(safe).getByLabelText("Amount ($)"), "2M");
     type(within(safe).getByLabelText("Valuation cap ($)"), "200M");
@@ -444,7 +498,7 @@ describe("trial events without a round (Jordan, before 11j2)", () => {
     // "Add a round" stays first once there are trial events: a round after the SAFE converts it.
     choose(within(rounds()).getByLabelText("Type of event"), "A priced round");
     click("Add it at the end");
-    expect(titles()).toEqual(["1. The record's cap table", "2. A SAFE", "3. Series C Preferred, a priced round"]);
+    expect(titles()).toEqual(["The record's cap table", "1. A SAFE", "2. Series C Preferred, a priced round"]);
   });
 
   it("offers every event but a round beside \"Add a round\", on a cap table entered directly too", () => {
@@ -494,6 +548,8 @@ describe("a ledger stays on this computer", () => {
     const round = within(ledger()).getAllByRole("listitem").filter((li) => li.classList.contains("rounds__event")).at(-1)!;
     type(within(round).getByLabelText("Date"), "2025-06-30");
     type(within(round).getByLabelText("Price per share ($)"), "2.000000");
+    // 11l3, item 1: its investor starts unchosen.
+    choose(within(round).getAllByLabelText("Investor")[0]!, "Founder A");
     type(within(round).getAllByLabelText("Amount ($)")[0]!, "4,000,000");
     type(within(round).getAllByLabelText("Shares issued")[0]!, "2,000,000");
     type(within(round).getAllByLabelText("Lot (certificate number)")[0]!, "PB-1");

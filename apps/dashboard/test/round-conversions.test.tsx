@@ -24,6 +24,8 @@ const payoutTable = () => payouts().querySelector("table")!.textContent;
 const card = (title: RegExp) => within(rounds()).getByRole("heading", { level: 3, name: title }).closest("li")!;
 const titles = () => within(rounds()).queryAllByRole("heading", { level: 3 }).map((h) => h.textContent);
 const choose = (select: HTMLElement, label: string) => type(select, within(select).getByRole("option", { name: label }).getAttribute("value")!);
+/** 11l3, item 1: a new row's holder starts on "Choose one"; this picks the first holder listed, as it once started on. */
+const chooseFirst = (select: HTMLElement) => type(select, (within(select).getAllByRole("option")[1] as HTMLOptionElement).value);
 /** A line's own words, without the lines under it that explain it. */
 const ownText = (li: Element) => [...li.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("");
 /** The lines under the round's line that starts so: what its terms give at the round's price. */
@@ -69,7 +71,7 @@ function typeCase27SeriesB() {
   const holders = within(rounds()).getByRole("region", { name: "Holders" });
   click("Add a holder");
   type(within(holders).getAllByLabelText("Holder name").at(-1)!, "Investor Z");
-  const round = card(/^2\. Series B Preferred, a priced round$/);
+  const round = card(/^1\. Series B Preferred, a priced round$/);
   type(within(round).getByLabelText("Date"), "2025-12-01");
   choose(within(round).getByLabelText("The round is given by"), "Its price per share");
   type(within(round).getByLabelText("Price per share ($)"), CASE_27_PRICE);
@@ -101,7 +103,7 @@ describe("an import: Larkspur, its two SAFEs and its note", () => {
     await importLarkspur();
     openTab("Rounds");
     click("Add a round");
-    expect(titles()).toEqual(["1. The cap table it starts from", "2. Series B Preferred, a priced round"]);
+    expect(titles()).toEqual(["The cap table it starts from", "1. Series B Preferred, a priced round"]);
     const round = typeCase27SeriesB();
     await vi.waitFor(() => expect(within(rounds()).queryAllByRole("alert")).toEqual([]));
 
@@ -148,7 +150,7 @@ describe("an import: Larkspur, its two SAFEs and its note", () => {
     // "Add a round" opened it for editing, where its Remove button is.
     click("Remove Series B Preferred, a priced round");
     expect(window.confirm).toHaveBeenLastCalledWith(
-      "Remove event 2, Series B Preferred, a priced round? What it did goes, and you're back to the cap table the round started from, with no rounds.",
+      "Remove event 1, Series B Preferred, a priced round? What it did goes, and you're back to the cap table the round started from, with no rounds.",
     );
     // No rounds: the Rounds tab offers a round again, the Payouts tab is the import's own, its line back.
     expect(titles()).toEqual([]);
@@ -158,8 +160,8 @@ describe("an import: Larkspur, its two SAFEs and its note", () => {
     expect(within(payouts()).getByText(/^Two SAFEs and a convertible note are outstanding/)).toBeTruthy();
     // The import's date and issue order are kept: a round added again starts from the same table, dated as it was.
     click("Add a round");
-    expect(titles()).toEqual(["1. The cap table it starts from", "2. Series B Preferred, a priced round"]);
-    expect(within(card(/^1\./)).getByText("Jun 30, 2025")).toBeTruthy();
+    expect(titles()).toEqual(["The cap table it starts from", "1. Series B Preferred, a priced round"]);
+    expect(within(card(/^The (cap table it starts from|record's cap table)$/)).getByText("Jun 30, 2025")).toBeTruthy();
   });
 });
 
@@ -170,9 +172,10 @@ describe("a cap table entered directly: edge-12b's", () => {
     expect(within(rounds()).getByText(/^This cap table was entered directly/)).toBeTruthy();
     expect(within(rounds()).getByText(/^To see what its SAFE converts into, add the next round\./).textContent).toMatch(/^[^.]+\. Its summary here gives its cap price and discount price,/);
     click("Add a round");
-    const round = card(/^2\. Series A Preferred, a priced round$/);
+    const round = card(/^1\. Series A Preferred, a priced round$/);
     choose(within(round).getByLabelText("The round is given by"), "Its price per share");
     type(within(round).getByLabelText("Price per share ($)"), "$1.00");
+    chooseFirst(within(round).getByLabelText("Investor"));
     type(within(round).getByLabelText("Amount ($)"), "$5M");
     await vi.waitFor(() => expect(within(rounds()).queryAllByRole("alert")).toEqual([]));
     // Capitalization: 9,000,000 common, 500,000 options and the 1,000,000 pool, ÷ (1 − $1,000,000 ÷ $10,000,000), 11,666,666.67.
@@ -188,23 +191,28 @@ describe("a cap table entered directly: edge-12b's", () => {
     expect(x.at(-1)).toBe("At $1.071429 a share or more, its cap sets its price; below that, its discount does.");
     // At $2.00, above that, its cap does.
     type(within(round).getByLabelText("Price per share ($)"), "2");
-    await vi.waitFor(() => expect(explained(card(/^2\./), "Investor X's SAFE converts at its cap price")).toHaveLength(6));
+    await vi.waitFor(() => expect(explained(card(/^1\./), "Investor X's SAFE converts at its cap price")).toHaveLength(6));
   });
 
   it("names a price per share left blank, and switching back to the pre-money starts that blank", async () => {
     await openEdge12b();
     openTab("Rounds");
     click("Add a round");
-    const round = card(/^2\./);
+    const round = card(/^1\./);
+    chooseFirst(within(round).getByLabelText("Investor"));
     type(within(round).getByLabelText("Amount ($)"), "5000000");
     choose(within(round).getByLabelText("The round is given by"), "Its price per share");
-    await vi.waitFor(() => expect(within(round).getAllByText("Series A Preferred's price per share can't be blank.").length).toBeGreaterThan(0));
+    // 11l3, item 2: named in what's left to fill in, and by the field once it's been left.
+    const left = () => round.querySelector(".rounds__problem")?.textContent ?? "";
+    await vi.waitFor(() => expect(left()).toMatch(/^Left to fill in: Series A Preferred's price per share\./));
+    fireEvent.blur(within(round).getByLabelText("Price per share ($)"));
+    expect(within(round).getAllByText("Series A Preferred's price per share can't be blank.").length).toBeGreaterThan(0);
     type(within(round).getByLabelText("Price per share ($)"), "1");
     await vi.waitFor(() => expect(within(rounds()).queryAllByRole("alert")).toEqual([]));
     choose(within(round).getByLabelText("The round is given by"), "Its pre-money valuation");
     expect((within(round).getByLabelText("Pre-money valuation ($)") as HTMLInputElement).value).toBe("");
     expect(within(round).queryByLabelText("Price per share ($)")).toBeNull();
-    await vi.waitFor(() => expect(within(round).getAllByText("Series A Preferred's pre-money valuation can't be blank.").length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(left()).toMatch(/^Left to fill in: Series A Preferred's pre-money valuation\./));
     // The amount typed stays.
     expect((within(round).getByLabelText("Amount ($)") as HTMLInputElement).value).toBe("5000000");
   });
@@ -222,18 +230,19 @@ describe("a round converting 26 SAFEs", () => {
     expect(within(payouts()).getByText(/^26 SAFEs are outstanding on this cap table\./)).toBeTruthy();
     openTab("Rounds");
     click("Add a round");
-    const round = card(/^2\./);
+    const round = card(/^1\./);
     type(within(round).getByLabelText("Pre-money valuation ($)"), "30M");
+    chooseFirst(within(round).getByLabelText("Investor"));
     type(within(round).getByLabelText("Amount ($)"), "10M");
     await vi.waitFor(() => expect(within(rounds()).queryAllByRole("alert")).toEqual([]));
     fireEvent.click(within(round).getByRole("button", { name: /^Done / }));
 
-    const lines = [...card(/^2\./).querySelectorAll(".rounds__lines > li")];
+    const lines = [...card(/^1\./).querySelectorAll(".rounds__lines > li")];
     const safes = lines.filter((li) => /^SAFE Investor \d+'s SAFE converts at its cap price, \$[\d.]+ a share, into [\d,]+ shares of Series B Preferred \(from SAFEs\)( \d)?\.$/.test(ownText(li)));
     expect(safes).toHaveLength(26);
     // Each its own line, its working there but closed: the round reads as its lines.
     expect(safes.map((li) => li.querySelector<HTMLDetailsElement>(":scope > details.rounds__working")?.open)).toEqual(Array(26).fill(false));
-    expect(card(/^2\./).querySelectorAll("details[open]")).toHaveLength(0);
+    expect(card(/^1\./).querySelectorAll("details[open]")).toHaveLength(0);
   });
 });
 

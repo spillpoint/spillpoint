@@ -119,6 +119,8 @@ describe("the acceptance test: Quillfern's papers, step by step through all eigh
       type(inSetup().getByLabelText("Date of incorporation"), "2021-01-15");
       type(inSetup().getByLabelText("Par value ($ a share)"), "0.00001");
       fireEvent.click(inSetup().getByRole("button", { name: "Add a class" }));
+      // 11l3, item 1: a new row's class starts unchosen.
+      choose(inSetup().getByLabelText("Class"), "Common Stock");
       type(inSetup().getByLabelText("Shares authorized"), "30,000,000");
       onward();
 
@@ -127,6 +129,8 @@ describe("the acceptance test: Quillfern's papers, step by step through all eigh
       addHolders("Founder A", "Founder B", "Employee C");
       const founders = add("Add a founder's stock");
       type(field(founders, "Date"), "2021-01-15");
+      // 11l3, item 1: its holder starts unchosen.
+      choose(field(founders, "Holder"), "Founder A");
       type(field(founders, "Shares"), "3,000,000");
       type(field(founders, "Lot (certificate number)"), "cs-a1");
       fireEvent.click(within(founders).getByRole("button", { name: "Add a holder" }));
@@ -245,6 +249,8 @@ describe("the acceptance test: Quillfern's papers, step by step through all eigh
       addHolders("Trust V");
       const split = add("Add a stock split");
       type(field(split, "Date"), "2021-09-01");
+      // 11l3, item 1: its class starts unchosen.
+      choose(field(split, "Class split"), "Common Stock");
       type(field(split, "New shares for each share"), "2");
       const transferAV = add("Add a transfer");
       type(field(transferAV, "Date"), "2023-09-01");

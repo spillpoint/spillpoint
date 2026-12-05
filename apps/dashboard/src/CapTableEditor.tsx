@@ -33,14 +33,28 @@ import {
   addCarveOut, addCarveOutRow, addHolder, addNote, addPayment, addSafe, addSchedule, addSecurity, fieldId, outstandingHeldBy, removeOutstanding, removeRow,
   setNote, setPrice, setSafe, sharesHeldBy, sharesKey, tiers,
 } from "./draft.ts";
-import type { ConversionBase, Draft, DraftCarveOut, DraftDividend, DraftNote, DraftPreferred, DraftSafe, DraftSchedule, DraftSecurity } from "./draft.ts";
+import type { ConversionBase, Draft, DraftBlank, DraftCarveOut, DraftDividend, DraftNote, DraftPreferred, DraftSafe, DraftSchedule, DraftSecurity } from "./draft.ts";
 import { CheckField, Field, SelectField } from "./fields.tsx";
+import { blankMessage, finishList, isBlankMessage } from "./blankNames.ts";
 import { amountHint, dollars, fractionValue, parseDollars } from "./format.ts";
 
 /** The engine's objection to the draft, and the field it names (null: none the editor shows). */
 export interface DraftError {
   field: string | null;
   message: string;
+  /** 11l3, item 2: blanks still to fill in, every one named, the first included; not a mistake. */
+  blank?: boolean | undefined;
+  blanks?: DraftBlank[] | undefined;
+  /** 11l3, item 4: whether it's in the cap table or the sale's terms. */
+  where?: "cap_table" | "sale" | undefined;
+}
+
+/** One field's message: the error's, where it names the field, or a blank's, named, where it's one of the others (11l3, item 2). */
+export function draftErrorAt(error: DraftError | null, field: string): string | null {
+  if (!error) return null;
+  if (error.field === field) return error.message;
+  const blank = error.blanks?.find((b) => b.field === field);
+  return blank ? blankMessage(blank.name) : null;
 }
 
 interface Props {
@@ -71,7 +85,7 @@ export interface StartTable {
 }
 
 export function CapTableEditor({ name, onName, table, status, record, onField, children }: Props) {
-  const tableErrorFor = (field: string) => (table?.error && table.error.field === field ? table.error.message : null);
+  const tableErrorFor = (field: string) => draftErrorAt(table?.error ?? null, field);
   const preferred = (table?.draft.securities ?? []).filter((s): s is DraftPreferred => s.kind === "preferred");
   return (
     <div className="editor">
@@ -88,7 +102,11 @@ export function CapTableEditor({ name, onName, table, status, record, onField, c
             </p>
           ) : (
             <p>
-              <strong>The record is the company's {record!.events === 1 ? "1 event" : `${record!.events} events`}, below, with the cap table after the last beside them.</strong>{" "}
+              <strong>
+                {record!.events === 1
+                  ? "The record is the company's one event, below, and the cap table after it."
+                  : `The record is the company's ${record!.events} events, below, and the cap table after the last of them.`}
+              </strong>{" "}
               A round that has closed is recorded here, from its closing papers. One you're weighing is tried in Modeling.
             </p>
           )}
@@ -123,7 +141,7 @@ export function CapTableEditor({ name, onName, table, status, record, onField, c
  * schedules, and the range of exit values to explore. They're the cap table the payouts use's, whichever part built it.
  */
 export function SaleTerms({ draft, onDraft, error }: { draft: Draft; onDraft: (next: Draft) => void; error: DraftError | null }) {
-  const errorFor = (field: string) => (error && error.field === field ? error.message : null);
+  const errorFor = (field: string) => draftErrorAt(error, field);
   return (
     <div className="editor sale-terms">
       <ExitTermsCard draft={draft} onDraft={onDraft} errorFor={errorFor} />
@@ -154,6 +172,22 @@ function EditorStatus({ error, summary, onField }: { error: DraftError | null; s
     );
   }
   const field = error.field;
+  // 11l3, item 2: blanks still to fill in, every one named, aren't a mistake yet: what's left to finish, not an alert.
+  if (error.blank) {
+    return (
+      <div className="editor__status editor__status--finish" role="status">
+        <strong>Left to fill in:</strong> {finishList((error.blanks ?? []).map((b) => b.name))}. Until then, the payouts are from before this change.
+        {field && (
+          <>
+            {" "}
+            <button type="button" className="link-button" onClick={() => onField(field)}>
+              Go to the field
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="editor__status editor__status--error" role="alert">
       <strong>The payouts can't update until this is fixed:</strong> {error.message}
@@ -179,6 +213,8 @@ function confirmRemove(draft: Draft, key: string, name: string): boolean {
   const held = sharesHeldBy(draft, key);
   const { safes, notes } = outstandingHeldBy(draft, key);
   const carve = draft.carveOut?.allocation.some((a) => a.holder === key) ?? false;
+  // 11l3, item 20: a holder is a person or a fund, so what they hold is theirs; a class's shares are its own.
+  const whose = draft.holders.some((h) => h.key === key) ? "Their" : "Its";
   const going = [
     held.isZero() ? null : `${held.toNumber().toLocaleString("en-US")} shares`,
     safes === 0 ? null : safes === 1 ? "SAFE" : `${safes} SAFEs`,
@@ -188,7 +224,7 @@ function confirmRemove(draft: Draft, key: string, name: string): boolean {
   if (going.length === 0) return true;
   const text = going.length === 1 ? going[0] : `${going.slice(0, -1).join(", ")} and ${going.at(-1)}`;
   const one = going.length === 1 && held.isZero() && safes + notes + Number(carve) === 1;
-  return window.confirm(`Remove ${name || "this row"}? Its ${text} ${one ? "goes" : "go"} too.`);
+  return window.confirm(`Remove ${name || "this row"}? ${whose} ${text} ${one ? "goes" : "go"} too.`);
 }
 
 function RemoveButton({ draft, onDraft, rowKey, name }: { draft: Draft; onDraft: (d: Draft) => void; rowKey: string; name: string }) {
@@ -300,7 +336,7 @@ function ClassesCard({ draft, onDraft, errorFor }: CardProps) {
                 label="It buys"
                 value={s.underlying}
                 options={[
-                  ...(s.underlying === "" ? [{ value: "", label: "Choose a class" }] : []),
+                  ...(s.underlying === "" ? [{ value: "", label: "Choose one" }] : []),
                   { value: "common", label: "Common stock" },
                   ...preferred.map((p) => ({ value: p.key, label: p.name || "Unnamed series" })),
                 ]}
@@ -827,7 +863,8 @@ function CarveOutFields({ draft, onDraft, errorFor }: CardProps) {
           <button type="button" className="add" onClick={() => onDraft(addCarveOutRow(draft, "allocation"))}>
             Add a recipient
           </button>
-          {error && <p className="field-error">{error}</p>}
+          {/* A blank's message shows by its own field, once it's been left (11l3, item 2). */}
+          {error && !isBlankMessage(error) && <p className="field-error">{error}</p>}
           <div>
             <button type="button" className="remove" onClick={() => onDraft({ ...draft, carveOut: null })}>
               Remove the carve-out
@@ -956,7 +993,7 @@ function GroupCard({ draft, onDraft, errorFor }: CardProps) {
 // ---------- the range ----------
 
 function RangeCard({ draft, onDraft, errorFor }: CardProps) {
-  const set = (i: 0 | 1, v: string) => onDraft({ ...draft, range: (i === 0 ? [v, draft.range[1]] : [draft.range[0], v]) as [string, string] });
+  const set = (i: 0 | 1, v: string) => onDraft({ ...draft, range: (i === 0 ? [v, draft.range[1]] : [draft.range[0], v]) as [string, string], rangeEdited: i });
   return (
     <section className="card" aria-labelledby="edit-range-heading">
       <h2 id="edit-range-heading">Exit values to explore</h2>
@@ -1081,7 +1118,7 @@ function SchedulesFields({ draft, onDraft, errorFor }: CardProps) {
       <button type="button" className="add" onClick={() => onDraft(addSchedule(draft))}>
         {draft.schedules.length === 0 ? "Add a payment schedule" : "Add another schedule"}
       </button>
-      {error && <p className="field-error">{error}</p>}
+      {error && !isBlankMessage(error) && <p className="field-error">{error}</p>}
     </div>
   );
 }

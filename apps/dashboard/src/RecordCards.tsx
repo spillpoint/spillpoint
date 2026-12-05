@@ -12,7 +12,7 @@ import { Field, SelectField } from "./fields.tsx";
 import { dateText } from "./format.ts";
 import { companyPapersFor, markIn, markPaper, papersFor } from "./papers.ts";
 import type { Paper } from "./papers.ts";
-import { asTypedAll, recordFieldId } from "./roundsDraft.ts";
+import { asTypedAll, problemAt, recordFieldId } from "./roundsDraft.ts";
 import type { EventDraft, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 
 type Json = Record<string, unknown>;
@@ -22,9 +22,10 @@ const COMPANY_FIELDS = ["legal_name", "state", "incorporated", "par_value", "aut
 
 const grouped = (v: unknown) => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
-/** The engine's words for a card's field, when the problem names it. */
-const errorFor = (problem: RoundsProblem | null, id: string) => (problem?.fields.includes(id) ? problem.message : null);
-const names = (problem: RoundsProblem | null, card: "company" | "plan") => problem?.fields.some((f) => f.startsWith(`${card}-`)) ?? false;
+/** The engine's words for a card's field, when the problem names it, or a blank's, named (11l3, item 2). */
+const errorFor = (problem: RoundsProblem | null, id: string) => problemAt(problem, id);
+const names = (problem: RoundsProblem | null, card: "company" | "plan") =>
+  (problem?.fields.some((f) => f.startsWith(`${card}-`)) ?? false) || (problem?.blanks?.some((b) => b.fields.some((f) => f.startsWith(`${card}-`))) ?? false);
 
 /** A class the company can authorize shares of: its common stock and each series, as last built. */
 export interface ClassOption {
@@ -65,7 +66,7 @@ export function CompanyCard({ draft, onDraft, problem, classes }: { draft: Round
       <li>
         {authorized.length === 0
           ? "No shares authorized entered"
-          : `Authorized: ${authorized.map((a) => `${a.shares == null ? "?" : grouped(asTypedAll(a.shares))} ${nameOf(text(a.class))}`).join(", ")}`}
+          : `Authorized: ${authorized.map((a) => `${a.shares == null ? "?" : grouped(asTypedAll(a.shares))} ${text(a.class) ? nameOf(text(a.class)) : "of a class not chosen yet"}`).join(", ")}`}
       </li>
     </ul>
   ) : (
@@ -80,7 +81,10 @@ export function CompanyCard({ draft, onDraft, problem, classes }: { draft: Round
           {open ? "Done" : company ? "Edit" : "Enter it"}
         </button>
       </div>
-      <p className="card__intro">From the certificate of incorporation. Only the checks and the export read it: no payout does.</p>
+      <p className="card__intro">
+        From the certificate of incorporation. No payout reads it: the checks and the export do. Every event must be dated on or after the date of
+        incorporation, so a date of incorporation after one stops the payouts until it's fixed.
+      </p>
       {!open && summary}
       {open && (
         <div id="company-form" className="event-form">
@@ -140,7 +144,7 @@ export function CompanyFields({ draft, onDraft, problem, classes }: { draft: Rou
         <ul className="edit-rows">
           {authorized.map((a, i) => {
             const cls = text(a.class);
-            const options = [...(classes.some((c) => c.id === cls) ? [] : [{ id: cls, name: cls }]), ...classes].map((c) => ({ value: c.id, label: c.name }));
+            const options = [...(cls === "" || classes.some((c) => c.id === cls) ? [] : [{ id: cls, name: cls }]), ...classes].map((c) => ({ value: c.id, label: c.name }));
             return (
               <li key={i} className="edit-row">
                 <SelectField id={recordFieldId("company", `authorized[${i}].class`)} label="Class" value={cls} options={options} onChange={(v) => row(i, { class: v })} error={errorFor(problem, recordFieldId("company", `authorized[${i}].class`))} />
@@ -152,7 +156,7 @@ export function CompanyFields({ draft, onDraft, problem, classes }: { draft: Rou
                   onChange={(v) => row(i, { shares: v.trim() === "" ? null : v })}
                   error={errorFor(problem, recordFieldId("company", `authorized[${i}].shares`))}
                 />
-                <button type="button" className="remove" aria-label={`Remove ${nameOf(cls)}'s authorized shares`} onClick={() => set("authorized", authorized.filter((_, j) => j !== i))}>
+                <button type="button" className="remove" aria-label={cls ? `Remove ${nameOf(cls)}'s authorized shares` : `Remove row ${i + 1} of the shares authorized`} onClick={() => set("authorized", authorized.filter((_, j) => j !== i))}>
                   Remove
                 </button>
               </li>
@@ -160,7 +164,8 @@ export function CompanyFields({ draft, onDraft, problem, classes }: { draft: Rou
           })}
         </ul>
       )}
-      <button type="button" className="add" disabled={unlisted.length === 0} onClick={() => set("authorized", [...authorized, { class: unlisted[0]!.id, shares: null }])}>
+      {/* 11l3, item 1: a new row's class starts unchosen, "Choose one". */}
+      <button type="button" className="add" disabled={unlisted.length === 0} onClick={() => set("authorized", [...authorized, { class: "", shares: null }])}>
         Add a class
       </button>
       <PapersBox

@@ -37,6 +37,8 @@ const panel = () => document.querySelector<HTMLElement>("[data-tab]:not([hidden]
 const card = (title: RegExp) => within(panel()).getByRole("heading", { level: 3, name: title }).closest("li")!;
 const titles = () => within(panel()).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
 const choose = (select: HTMLElement, label: string) => type(select, within(select).getByRole("option", { name: label }).getAttribute("value")!);
+/** 11l3, item 1: a new row's holder starts on "Choose one"; this picks the first holder listed, as it once started on. */
+const chooseFirst = (select: HTMLElement) => type(select, (within(select).getAllByRole("option")[1] as HTMLOptionElement).value);
 const headline = () => screen.getByRole("heading", { level: 1 }).textContent;
 const fixture = (name: string) => readFileSync(resolve(import.meta.dirname, "fixtures", name), "utf8");
 const zip = (name: string) => new File([readFileSync(resolve(import.meta.dirname, "fixtures", name))], name, { type: "application/zip" });
@@ -78,7 +80,7 @@ function typeSeriesC() {
   const holders = within(panel()).getByRole("region", { name: "Holders" });
   click("Add a holder");
   type(within(holders).getAllByLabelText("Holder name").at(-1)!, "Fund Z");
-  const round = card(/^2\. Series C Preferred, a priced round$/);
+  const round = card(/^1\. Series C Preferred, a priced round$/);
   type(within(round).getByLabelText("Date"), "2026-06-30");
   type(within(round).getByLabelText("Pre-money valuation ($)"), "100000000");
   choose(within(round).getByLabelText("Investor"), "Fund Z");
@@ -113,7 +115,7 @@ describe("a trial round on Millrace's record", () => {
 
     openTab("Rounds");
     click("Add a round");
-    expect(titles()).toEqual(["1. The record's cap table", "2. Series C Preferred, a priced round"]);
+    expect(titles()).toEqual(["The record's cap table", "1. Series C Preferred, a priced round"]);
     typeSeriesC();
     await settled();
     const added = await save();
@@ -130,7 +132,7 @@ describe("a trial round on Millrace's record", () => {
     // Added open, it's still open: remove it from its card.
     vi.spyOn(window, "confirm").mockReturnValue(true);
     click("Remove Series C Preferred, a priced round");
-    expect(window.confirm).toHaveBeenCalledWith("Remove event 2, Series C Preferred, a priced round? What it did goes, and the payouts are the record's again.");
+    expect(window.confirm).toHaveBeenCalledWith("Remove event 1, Series C Preferred, a priced round? What it did goes, and the payouts are the record's again.");
     const removed = await save();
     expect(recordOf(removed)).toBe(recordOf(before));
     // The same file, but saved on the Rounds tab.
@@ -157,7 +159,7 @@ describe("a trial round on Millrace's record", () => {
     // Opened again where it was saved, Modeling's Rounds: the trial round there, the record's ten events on the Ledger.
     await openFile("millrace.json", text);
     expect(shown()).toEqual(["Modeling", "Rounds"]);
-    expect(titles()).toEqual(["1. The record's cap table", "2. Series C Preferred, a priced round"]);
+    expect(titles()).toEqual(["The record's cap table", "1. Series C Preferred, a priced round"]);
     openTab("Ledger");
     expect(titles()).toHaveLength(10);
     openTab("Rounds");
@@ -266,8 +268,8 @@ describe("where Modeling starts (Jordan's answer 6 to 11j0), on Modeling's Round
     startAfter("series_a");
     click("Add a round");
     // The record's Seed and Series A are there, so it's a Series B, a trial one; the record's own Series B is left out.
-    expect(titles()).toEqual(["1. The record's cap table", "2. Series B Preferred, a priced round"]);
-    expect(within(card(/^1\./)).getByText("Sep 30, 2023")).toBeTruthy();
+    expect(titles()).toEqual(["The record's cap table", "1. Series B Preferred, a priced round"]);
+    expect(within(card(/^The (cap table it starts from|record's cap table)$/)).getByText("Sep 30, 2023")).toBeTruthy();
     expect(within(where()).getByText(/The record has 2 events after it/)).toBeTruthy();
   });
 
@@ -338,9 +340,10 @@ describe("a trial round on Quillfern's imported cap table", () => {
 
     openTab("Rounds");
     click("Add a round");
-    const round = card(/^2\. Series B Preferred, a priced round$/);
+    const round = card(/^1\. Series B Preferred, a priced round$/);
     type(within(round).getByLabelText("Date"), "2026-03-31");
     type(within(round).getByLabelText("Pre-money valuation ($)"), "40000000");
+    chooseFirst(within(round).getByLabelText("Investor"));
     type(within(round).getByLabelText("Amount ($)"), "8000000");
     await settled();
     const added = await save();
@@ -364,12 +367,16 @@ describe("a trial round on Quillfern's imported cap table", () => {
 });
 
 describe("where each kind of file opens (notes/plan-2.0.md, section 3)", () => {
-  it("opens the examples and a blank start on Modeling, Payouts, as before", () => {
+  it("opens the examples on Modeling, Payouts, as before, and a blank start on Cap table, Ledger, where it's entered (11l3, item 16)", () => {
     render(<App />);
     expect(shown()).toEqual(["Modeling", "Payouts"]);
-    for (const start of ["edge-04-participating-capped", "scratch", "scratch-rounds"]) {
+    for (const [start, part, tab] of [
+      ["edge-04-participating-capped", "Modeling", "Payouts"],
+      ["scratch", "Cap table", "Ledger"],
+      ["scratch-rounds", "Cap table", "Ledger"],
+    ] as const) {
       fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: start } });
-      expect([start, ...shown()]).toEqual([start, "Modeling", "Payouts"]);
+      expect([start, ...shown()]).toEqual([start, part, tab]);
     }
   });
 
@@ -435,7 +442,7 @@ describe("version 8 files saved by 11j1a, with no part in their view (fixtures/R
     render(<App />);
     await openFile("millrace-saved-11j1a.json", fixture("millrace-saved-11j1a.json"));
     openTab("Rounds");
-    expect(titles()).toEqual(["1. The record's cap table", "2. Series C Preferred, a priced round"]);
+    expect(titles()).toEqual(["The record's cap table", "1. Series C Preferred, a priced round"]);
     openTab("Ledger");
     expect(titles()).toHaveLength(10);
   });

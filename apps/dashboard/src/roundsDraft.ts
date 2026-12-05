@@ -28,15 +28,15 @@
 // rewritten as the engine would write them: a price's places are what a
 // recorded round's check reads (L14), and the same rule holds for all of them.
 
-import { parseExact } from "spillpoint";
+import { buildLedger, parseExact } from "spillpoint";
 import type { CapTable } from "spillpoint";
 
-import { blankMessage, eventFieldName, exitFieldName } from "./blankNames.ts";
+import { blankMessage, eventFieldName, exitFieldName, finishList } from "./blankNames.ts";
 import { documentsOf } from "./papers.ts";
 import { assignIds, buildExit, draftFromExit, fieldForPath, moneyText, multipleText, percentText, percentToFraction, shareText } from "./draft.ts";
 import type { Draft, DraftHolder } from "./draft.ts";
 import type { Paper } from "./papers.ts";
-import { lastOnOrBefore } from "./rounds.ts";
+import { lastOnOrBefore, ledgerInput } from "./rounds.ts";
 import type { Rounds } from "./rounds.ts";
 
 type Json = Record<string, unknown>;
@@ -425,7 +425,8 @@ export function addEvent(d: RoundsDraft, type: EventType, before: CapTable | nul
   const key = `r${d.nextKey}`;
   const ids = new Set(d.events.map((e) => String(e.json.id)));
   const seniority = before?.seniority ?? [];
-  const holder = d.holders[0]?.key ?? "";
+  // 11l3, item 1: every holder, class or series a new event names starts unchosen, "Choose one", never the first one listed.
+  const holder = "";
   const builtCommon = before?.securities.find((s) => s.kind === "common");
   const common =
     d.events.map((e) => e.json.security as Json | undefined).find((s) => s?.kind === "common") ??
@@ -489,8 +490,8 @@ export function addEvent(d: RoundsDraft, type: EventType, before: CapTable | nul
       issue_percent: { security: common, holder, percent: "" },
       create_pool: { percent: "" },
       grant_options: { grants: [{ holder, shares: "", strike: "" }] },
-      // C15: for common, until someone chooses a series.
-      issue_warrants: { warrants: [{ holder, shares: "", strike: "", underlying: "common" }] },
+      // C15: common or a series, chosen (11l3, item 1).
+      issue_warrants: { warrants: [{ holder, shares: "", strike: "", underlying: "" }] },
       safes: { safes: [{ ...rows(`${id}_1`), purchase_amount: "", post_money_cap: "", discount: "" }] },
       notes: {
         notes: [
@@ -507,7 +508,7 @@ export function addEvent(d: RoundsDraft, type: EventType, before: CapTable | nul
       reprice: { lot: "", strike: "" },
       repurchase: { lot: "", shares: "", price_paid: "" },
       transfer: { lot: "", shares: "", to: holder, new_lot: "" },
-      split: { security: common.id, ratio: "" },
+      split: { security: "", ratio: "" },
       end_convertible: { safe: "", reason: "repaid" },
       amend_safe: { safe: "", post_money_cap: "" },
       later_closing: { round: String(lastRecorded?.json.id ?? ""), purchases: [{ holder, amount: "", shares: "" }] },
@@ -764,34 +765,118 @@ export function setIn(json: Json, path: string, value: unknown): Json {
 }
 
 /**
- * When the engine names a blank field, every other field in the same event it
- * also needs filled, so a new event's blanks are all marked at once (M4
- * review's polish item). The engine names one problem at a time, and many
- * blank fields are fine (no cap, no top-up), so the page doesn't guess: it
- * fills each named blank with a stand-in, in a copy only it sees, and asks
- * again, until the engine names something else. Each field found is one the
- * engine itself says can't be blank.
+ * When the engine names a blank field, every other field it also needs filled, so a new event's blanks are all known at
+ * once (M4 review's polish item), and since 11l3 every blank in the record or the trial events, whichever event it's in,
+ * so the banner can name each (item 2). The engine names one problem at a time, and many blank fields are fine (no cap,
+ * no top-up), so the page doesn't guess: it fills each named blank with a stand-in, in a copy only it sees, and asks
+ * again, until the engine names something else. Each field found is one the engine itself says can't be blank.
+ *
+ * Where the engine's ledger, past the blanks, refuses the event they're in as a whole (`then`), as L10 refuses a split
+ * with options outstanding whatever its ratio (item 10), that's the event's problem, said first: no number typed in it
+ * would help. A refusal of a field, of another event, or anything but the ledger's refusal isn't: a stand-in could
+ * have caused it.
  */
 export function otherBlanks(
-  d: RoundsDraft, rounds: Rounds, first: RoundsProblem, path: string, ask: (r: Rounds) => { path: string; message: string } | null,
-): string[][] {
-  const found: string[][] = [];
-  let events = rounds.events;
+  d: RoundsDraft, rounds: Rounds, first: RoundsProblem, path: string, ask: (r: Rounds) => { path: string; message: string; refusal?: boolean } | null,
+): { blanks: Blank[]; then: RoundsProblem | null } {
+  const found: Blank[] = [];
+  let current = rounds;
   let at = path;
-  for (let i = 0; i < 40; i++) {
-    const m = /^inputs\.events\[(\d+)\]\.(.+)$/.exec(at);
-    if (!m) break;
-    const n = Number(m[1]);
-    // A stand-in the engine reads as filled: a date where it wants one, otherwise 1.
-    events = events.map((e, j) => (j === n ? setIn(e as Json, m[2]!, /date$/.test(m[2]!) ? "2000-01-01" : "1") : e));
-    const next = ask({ ...rounds, events });
+  for (let i = 0; i < 60; i++) {
+    // R32: a round given by its price, left blank, is named by its pre-money (`locate`): it's the price that stands in.
+    const priced = /^(inputs\.events\[\d+\])\.pre_money$/.exec(at);
+    const target = priced && getIn(current, `${priced[1]!.replace(/^inputs\./, "")}.price_per_share`) !== undefined ? `${priced[1]}.price_per_share` : at;
+    const value = standIn(current, target);
+    if (value === undefined) break;
+    current = setIn(current as unknown as Json, target.replace(/^inputs\./, ""), value) as unknown as Rounds;
+    const next = ask(current);
     if (!next || next.path === at) break;
     const problem = locate(d, next.path, next.message);
-    if (!problem.blank || problem.event !== first.event) break;
-    found.push(problem.fields);
+    if (!problem.blank) {
+      const own = next.refusal ? /^inputs\.events\[(\d+)\]$/.exec(next.path) : null;
+      const event = own ? d.events[Number(own[1])]?.key : undefined;
+      const blankHere = event !== undefined && (event === first.event || found.some((f) => f.event === event));
+      return { blanks: found, then: blankHere ? problem : null };
+    }
+    found.push({ event: problem.event, fields: problem.fields, name: problem.name ?? null });
     at = next.path;
   }
-  return found;
+  return { blanks: found, then: null };
+}
+
+/** The kinds of lot each ledger event acts on (L5 to L9), as its form lists them. */
+const LOT_KINDS: Record<string, string[]> = {
+  exercise: ["option", "warrant"],
+  cancel: ["option", "warrant"],
+  reprice: ["option"],
+  repurchase: ["common", "preferred"],
+  transfer: ["common", "preferred", "warrant"],
+};
+
+/**
+ * A value the engine reads as filled, for a blank at `path` in the record or the trial events (11l3, item 2), so it can
+ * be asked what else is blank; undefined where none can stand in. Each is the plainest that passes: a holder the record
+ * has, a lot or SAFE open before the event, a date no earlier than the events before it (L2), 1 for a number.
+ */
+export function standIn(rounds: Rounds, path: string): unknown {
+  const m = /^inputs\.(.+)$/.exec(path);
+  if (!m) return undefined;
+  const sub = m[1]!;
+  const key = /([a-z_]+)$/.exec(sub)?.[1] ?? "";
+  const ev = /^events\[(\d+)\]/.exec(sub);
+  const n = ev ? Number(ev[1]) : -1;
+  const event = n >= 0 ? (rounds.events[n] as Json | undefined) : undefined;
+  if (key === "holder" || key === "to") return rounds.holders[0] ? String(rounds.holders[0].id) : undefined;
+  if (key === "date" && ev && /^events\[\d+\]\.date$/.test(sub)) {
+    const dates = rounds.events.slice(0, n).map((e) => (e as Json).date).filter((x): x is string => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x));
+    return dates.sort().at(-1) ?? "2000-01-01";
+  }
+  if (/date$|^issued$/.test(key)) return "2000-01-01";
+  if (key === "underlying") return "common";
+  // What's open before a ledger event, by the engine's ledger on the events before it.
+  const open = () => {
+    try {
+      const before = buildLedger(ledgerInput({ ...rounds, events: rounds.events.slice(0, n) }), "inputs");
+      return before;
+    } catch {
+      return null;
+    }
+  };
+  if (event && key === "lot" && /^events\[\d+\]\.lot$/.test(sub)) {
+    const kinds = LOT_KINDS[String(event.type)] ?? [];
+    const tables = open();
+    if (!tables) return undefined;
+    const lots = new Map<string, { open: boolean; kind: string }>();
+    for (const t of tables) {
+      for (const mv of t.movements) {
+        if (mv.kind !== "lot") continue;
+        lots.set(mv.lot, { open: mv.after.gt(0), kind: t.capTable.securities.find((x) => x.id === mv.security)?.kind ?? "common" });
+      }
+    }
+    return [...lots].find(([, l]) => kinds.includes(l.kind) && l.open)?.[0];
+  }
+  if (event && (key === "safe" || key === "note") && /^events\[\d+\]\.(safe|note)$/.test(sub)) {
+    const last = open()?.at(-1)?.capTable;
+    const list = key === "safe" ? (last?.unconvertedSafes ?? []) : (last?.unconvertedNotes ?? []);
+    return list[0]?.id;
+  }
+  if (event && key === "round") return rounds.events.slice(0, n).reverse().find((e) => (e as Json).type === "recorded_round")?.id;
+  if (event && key === "security" && event.type === "split") {
+    const last = open()?.at(-1)?.capTable;
+    return last?.securities.find((x) => x.kind === "common")?.id;
+  }
+  if (key === "class" && /^company\.authorized\[\d+\]\.class$/.test(sub)) {
+    try {
+      const tables = buildLedger(ledgerInput({ ...rounds, company: { ...(rounds.company ?? {}), authorized: [] } }), "inputs");
+      return tables.at(-1)?.capTable.securities.find((x) => x.kind === "common" || x.kind === "preferred")?.id;
+    } catch {
+      return undefined;
+    }
+  }
+  if (key === "name" || key === "label" || key === "legal_name" || key === "state") return "Stand-in";
+  // A pre-money as large as a price of 1 is small, so the new money never crowds out the shares before it.
+  if (key === "pre_money") return "1000000000000";
+  return "1";
 }
 
 /** The DOM id of an event's field: "investments[0].amount" in event r12 → "ev-r12-investments-0-amount". */
@@ -803,8 +888,27 @@ export const holderFieldId = (key: string) => `rounds-holder-${key}`;
 /** The DOM id of a field on the Company or Equity plan card (11j2b2): "authorized[0].shares" → "company-authorized-0-shares". */
 export const recordFieldId = (card: "company" | "plan", path: string) => `${card}-${path.replace(/\[(\d+)\]/g, "-$1").replace(/\./g, "-")}`;
 
+/** A class's name, by its id, as the record's events give it: an issue's class, a round's series, the starting table's. */
+function classNameIn(d: RoundsDraft, id: string): string | null {
+  if (!id) return null;
+  for (const e of d.events) {
+    for (const s of [e.json.security, e.json.series]) {
+      if (s && typeof s === "object" && String((s as Json).id) === id && (s as Json).name) return String((s as Json).name);
+    }
+  }
+  const start = d.start ? buildExit(d.start) : null;
+  const fromStart = (start?.json.cap_table.securities as Json[] | undefined)?.find((s) => String(s.id) === id)?.name;
+  return fromStart ? String(fromStart) : id === "common" ? "Common Stock" : id;
+}
+
 /** What the page calls a field of the company record or the plan, in a blank field's message. */
-function recordFieldName(card: string, path: string): string | null {
+function recordFieldName(d: RoundsDraft, card: string, path: string): string | null {
+  // 11l3, item 2: a class's shares authorized, by its class once one is chosen: "Common Stock's shares authorized".
+  const row = /^authorized\[(\d+)\]\.shares$/.exec(path);
+  if (card === "company" && row) {
+    const cls = classNameIn(d, String(((d.company?.authorized as Json[] | undefined)?.[Number(row[1])] ?? {}).class ?? ""));
+    if (cls) return `${cls.endsWith("s") ? `${cls}'` : `${cls}'s`} shares authorized`;
+  }
   const field = path.replace(/\[\d+\]/g, "[]");
   const names: Record<string, string> = {
     "company.legal_name": "the company's legal name",
@@ -819,6 +923,13 @@ function recordFieldName(card: string, path: string): string | null {
   return names[`${card}.${field}`] ?? null;
 }
 
+/** A field the engine needs filled (11l3, item 2): its event, by key, the field and those above it, and its name. */
+export interface Blank {
+  event: string | null;
+  fields: string[];
+  name: string | null;
+}
+
 export interface RoundsProblem {
   /** What the page shows: the engine's words, without the path or assumption codes. */
   message: string;
@@ -826,13 +937,35 @@ export interface RoundsProblem {
   event: string | null;
   /** The field it names, and the fields above it, nearest first: the page marks the first one it shows. */
   fields: string[];
-  /** When it's a blank field: the event's other fields the engine also needs filled, each nearest first. */
-  blanks?: string[][];
+  /**
+   * When it's a blank field: every other field the engine also needs filled, in the record or the trial events, each
+   * with its event and name (11l3, item 2). Kept beside a refusal of the event they're in, too (item 10).
+   */
+  blanks?: Blank[];
+  /** A blank field's name, as its message says it: "Series C Preferred's pre-money valuation". */
+  name?: string | null;
   /** In the starting table (R31): its fields are the Cap table tab's, where it's edited. */
   onTable?: boolean;
   /** A field left blank: the message names it (05e). */
   blank?: boolean;
 }
+
+/**
+ * The message for one field, by its DOM id: the problem's own where it names the field, or a blank's (11l3, item 2),
+ * named, where the field is one of the other blanks found. The field shows a blank's only once it's been left (fields.tsx).
+ */
+export function problemAt(problem: RoundsProblem | null, id: string): string | null {
+  if (!problem) return null;
+  if (problem.fields.includes(id)) return problem.message;
+  const blank = problem.blanks?.find((b) => b.fields[0] === id) ?? problem.blanks?.find((b) => b.fields.includes(id));
+  return blank ? blankMessage(blank.name) : null;
+}
+
+/** Whether the problem is only blanks still to fill in: what's left to finish, not a mistake (11l3, item 2). */
+export const onlyBlanks = (problem: RoundsProblem | null): boolean => problem?.blank === true;
+
+/** "Series C Preferred's pre-money valuation, investor 1 and …": every blank still to fill in, each named. */
+export const blanksText = (problem: RoundsProblem): string => finishList((problem.blanks ?? [{ event: problem.event, fields: problem.fields, name: problem.name ?? null }]).map((b) => b.name));
 
 /** Where an engine error about the rounds belongs. */
 export function locate(d: RoundsDraft, path: string, message: string): RoundsProblem {
@@ -840,19 +973,21 @@ export function locate(d: RoundsDraft, path: string, message: string): RoundsPro
   // A field left blank reaches the engine as nothing at all; say so plainly.
   // A ledger event's blank field is left out (11j2b1), so the engine finds it undefined rather than null (11j2c1).
   const blank = /^expected an exact number as a string, got (null|undefined)$|^expected a non-empty string$/.test(detail);
-  // A blank field is named, wherever the message shows (05e).
-  const text = (name: () => string | null) => (blank ? blankMessage(name()) : detail.charAt(0).toUpperCase() + detail.slice(1));
+  // A blank field is named, wherever the message shows (05e), and its name kept for the list of what's left (11l3).
+  const said = (name: () => string | null): Pick<RoundsProblem, "message" | "blank" | "name"> => {
+    if (!blank) return { message: detail.charAt(0).toUpperCase() + detail.slice(1) };
+    const named = name();
+    return { message: blankMessage(named), blank, name: named };
+  };
   // L1, L4: the company record and the plan, on their cards (11j2b2), named in no event.
   const card = /^inputs\.(company|plan)(?:\.(.+))?$/.exec(path);
   if (card) {
     const at = card[2] ?? "";
-    const message = text(() => recordFieldName(card[1]!, at));
-    return { message, event: null, fields: at ? [recordFieldId(card[1] as "company" | "plan", at)] : [], ...(blank ? { blank } : {}) };
+    return { ...said(() => recordFieldName(d, card[1]!, at)), event: null, fields: at ? [recordFieldId(card[1] as "company" | "plan", at)] : [] };
   }
   const holder = /^inputs\.holders\[(\d+)\]/.exec(path);
   if (holder) {
-    const message = text(() => `holder ${Number(holder[1]) + 1}'s name`);
-    return { message, event: null, fields: [holderFieldId(d.holders[Number(holder[1])]?.key ?? "")], ...(blank ? { blank } : {}) };
+    return { ...said(() => `holder ${Number(holder[1]) + 1}'s name`), event: null, fields: [holderFieldId(d.holders[Number(holder[1])]?.key ?? "")] };
   }
   // R31: the starting table's fields are the Cap table tab's, found as that tab finds its own.
   const table = /^inputs\.events\[(\d+)\]\.cap_table(.*)$/.exec(path);
@@ -860,8 +995,7 @@ export function locate(d: RoundsDraft, path: string, message: string): RoundsPro
   if (table && start && d.start) {
     const built = buildExit(d.start);
     const field = fieldForPath(built.fields, `exit.cap_table${table[2]}`);
-    const message = text(() => exitFieldName(built.json, `exit.cap_table${table[2]}`));
-    return { message, event: start.key, fields: field ? [field] : [], onTable: true, ...(blank ? { blank } : {}) };
+    return { ...said(() => exitFieldName(built.json, `exit.cap_table${table[2]}`)), event: start.key, fields: field ? [field] : [], onTable: true };
   }
   // X19's refusal names each SAFE, on no one event: it's the SAFEs together, so it needs no path to be found.
   if (path === "exit.cap_table_after_event.unconverted_safes" && detail.includes("would own the whole company")) return { message: detail, event: null, fields: [] };
@@ -872,19 +1006,32 @@ export function locate(d: RoundsDraft, path: string, message: string): RoundsPro
   if (event?.json.type === "plan_increase" && /needs the ledger's plan, and none is given/.test(detail)) {
     return { message: "Enter the plan's name and its question first: a plan's reserve needs the plan.", event: event.key, fields: [recordFieldId("plan", "name")] };
   }
-  if (!m || !event) return { message: withPath(path, text(() => null)), event: null, fields: [], ...(blank ? { blank } : {}) };
+  if (!m || !event) {
+    const s = said(() => null);
+    return { ...s, message: withPath(path, s.message), event: null, fields: [] };
+  }
   // R32: a round given by its price per share, left blank, reaches the engine as a round with neither, which it names
   // by its pre-money. The founder chose the price, so it's the price that's blank.
   if (m[2] === "pre_money" && event.json.type === "priced_round" && "price_per_share" in event.json) {
     const field = "price_per_share";
-    return { message: blankMessage(eventFieldName(d.holders, event.json, field)), event: event.key, fields: [eventFieldId(event.key, field)], blank: true };
+    const name = eventFieldName(d.holders, event.json, field);
+    return { message: blankMessage(name), event: event.key, fields: [eventFieldId(event.key, field)], blank: true, name };
   }
   const fields: string[] = [];
   for (let p = m[2]!; p; p = p.replace(/(\.[^.[\]]+|\[\d+\])$/, "")) {
     fields.push(eventFieldId(event.key, p));
     if (!/(\.[^.[\]]+|\[\d+\])$/.test(p)) break;
   }
-  return { message: text(() => eventFieldName(d.holders, event.json, m[2]!)), event: event.key, fields, ...(blank ? { blank } : {}) };
+  const s = said(() => eventFieldName(d.holders, event.json, m[2]!));
+  // 11l3, item 7: a problem with one line of an event, a grant's options say, names the line, by its field and in the
+  // event's own problem line, where the engine's words alone don't say which: "Lena Fischer's options: share counts
+  // must be whole and not negative."
+  const line = /^[a-z_]+\[\d+\]\.[a-z_]+$/.test(m[2]!) ? eventFieldName(d.holders, event.json, m[2]!) : null;
+  const holderName = line ? (/^(.+?)'s? /.exec(line)?.[1] ?? "") : "";
+  if (!blank && line && !(holderName && detail.includes(holderName))) {
+    return { message: `${line.charAt(0).toUpperCase()}${line.slice(1)}: ${detail}`, event: event.key, fields };
+  }
+  return { ...s, event: event.key, fields };
 }
 
 /**

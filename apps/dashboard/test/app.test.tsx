@@ -49,8 +49,17 @@ describe("the founder view, on Millrace", () => {
     const box = screen.getByRole("textbox", { name: "Exit value" });
     fireEvent.change(box, { target: { value: "5B" } });
     fireEvent.keyDown(box, { key: "Enter" });
-    expect(screen.getByText("Type an amount between $0 and $300M.")).toBeTruthy();
+    // 11l3, item 11: and why: the top is set in "Exit values to explore", linked.
+    expect(document.getElementById("exit-value-error")!.textContent).toBe(
+      "Type an amount between $0 and $300M. The top is set in Exit values to explore, below: change it there to go higher.",
+    );
     expect(headline()).toBe("At $100M you get $9.75M");
+    fireEvent.click(screen.getByRole("button", { name: "Exit values to explore" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("To"));
+    // An amount it can't read is asked for as before.
+    fireEvent.change(box, { target: { value: "lots" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(document.getElementById("exit-value-error")!.textContent).toBe("Type an amount like 25000000, $25M or 2.5B.");
   });
 
   it("shows who gets what by holder, with you marked, and by class", () => {
