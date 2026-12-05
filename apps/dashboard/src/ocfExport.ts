@@ -4,9 +4,11 @@
 //
 // What OCF asks for and the record doesn't have, `writeOcf` lists to fill in (O17), and the page asks for it, in plain
 // words, grouped: the company, each holder, each class, the plan, and each transaction by its event. Nothing is filled
-// in for the founder. An answer with a home in the record, the company's legal name, date and state of incorporation
-// on the Company card and a holder's kind (L1, L20), is written there. Every other answer is kept in the file, in a
-// field of its own, `ocf_answers` (C13), so the next export doesn't ask again; no payout reads it. A save drops an
+// in for the founder. An answer with a home in the record is written there, on the form that holds it (Jordan, 11n
+// review): the company's legal name, date and state of incorporation and a class's authorized shares on the Company
+// card (L1, L16), a holder's kind (L20), a stock issue's price paid on its line, and a cancellation's reason on its
+// event (L6). Every other answer is kept in the file, in a field of its own, `ocf_answers` (C13), so the next export
+// doesn't ask again; no payout reads it. A pool's plan name stays there: a plan record changes how the pool works (L4). A save drops an
 // answer whose blank isn't listed any more. The manifest's `generated_at` is the export's time, stamped, not asked.
 
 import { InputError, LedgerRefusal, writeOcf } from "spillpoint";
@@ -107,10 +109,18 @@ export function zipName(name: string, asOf: string): string {
 // ---------- the questions ----------
 
 /** How an answer is typed. */
-export type Input = "money" | "count" | "votes" | "seniority" | "date" | "text" | "rounding" | "stakeholder" | "country" | "kind";
+export type Input = "money" | "count" | "votes" | "seniority" | "date" | "text" | "rounding" | "stakeholder" | "country" | "kind" | "reason";
 
-/** Where an answer goes: a blank's own place in the file's answers, or the record's own field (11n). */
-export type Home = { company: "legal_name" | "incorporated" | "state" } | { holder: string };
+/**
+ * Where an answer goes, when the record has a home for it (11n): a Company card field, a class's authorized shares on
+ * the card, a holder's kind, a stock issue's line (its event's id and the line's place), or a cancellation's event.
+ */
+export type Home =
+  | { company: "legal_name" | "incorporated" | "state" }
+  | { authorized: string }
+  | { holder: string }
+  | { issue: string; line: number }
+  | { cancel: string };
 
 export interface Question {
   /** Its own key: the blank's, or its home's. */
@@ -125,7 +135,13 @@ export interface Question {
   home?: Home;
 }
 
-export const homeKey = (home: Home): string => ("company" in home ? `home:company:${home.company}` : `home:holder:${home.holder}`);
+export const homeKey = (home: Home): string => {
+  if ("company" in home) return `home:company:${home.company}`;
+  if ("authorized" in home) return `home:authorized:${home.authorized}`;
+  if ("holder" in home) return `home:holder:${home.holder}`;
+  if ("issue" in home) return `home:issue:${home.issue}:${home.line}`;
+  return `home:cancel:${home.cancel}`;
+};
 
 const grouped = (n: string) => n.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 const count = (v: unknown) => grouped(String(v ?? "0"));
@@ -143,11 +159,12 @@ export function eventOf(txId: string): string | null {
 }
 
 /**
- * What the export asks, from what it lists to fill in, in plain words. `homes` says whether the record has a Company
- * card and holders' kinds to write answers to: a company's events do; a cap table entered directly or imported keeps
- * them all in the file. `state` is the record's state of incorporation: without one, the country is asked as the state.
+ * What the export asks, from what it lists to fill in, in plain words. `homes.record` says whether the record has the
+ * forms to write answers to: a company's events do; a cap table entered directly or imported keeps every answer in the
+ * file. `state` is the record's state of incorporation: without one, the country is asked as the state. `events` are
+ * the record's, as the engine reads them, to find the issue line or cancellation a transaction was written for.
  */
-export function questionsFor(out: OcfExport, homes: { company: boolean; state: string | null; holders: boolean }): Question[] {
+export function questionsFor(out: OcfExport, homes: { record: boolean; state: string | null; events: Json[] }): Question[] {
   const items = new Map<string, Json>();
   const issuances = new Map<string, Json>();
   for (const f of out.files) {
@@ -206,6 +223,19 @@ export function questionsFor(out: OcfExport, homes: { company: boolean; state: s
     }
   };
 
+  /**
+   * A stock issue's line, for an issuance an `issue` event wrote (O16): the event writes one issuance a line, in order,
+   * so it's the line at the issuance's place among the event's, and only if it names the same holder.
+   */
+  const issueLine = (tx: Json): Home | null => {
+    const event = eventOf(String(tx.id));
+    const ev = homes.events.find((e) => String(e.id) === event);
+    if (!homes.record || tx.object_type !== "TX_STOCK_ISSUANCE" || ev?.type !== "issue") return null;
+    const line = transactions.filter((t) => t.object_type === "TX_STOCK_ISSUANCE" && eventOf(String(t.id)) === event).indexOf(tx);
+    const given = (ev.issues as Json[] | undefined)?.[line];
+    return line >= 0 && given && String(given.holder) === String(tx.stakeholder_id) ? { issue: event!, line } : null;
+  };
+
   const out_: Question[] = [];
   for (const b of out.toFill) {
     if (stamped(b)) continue;
@@ -215,21 +245,21 @@ export function questionsFor(out: OcfExport, homes: { company: boolean; state: s
       out_.push(home ? { key: homeKey(home), group, label, input, home } : { key, group, label, input, blank: b });
 
     if (b.file === MANIFEST) {
-      if (field === "legal_name") ask("company", "The company's legal name", "text", homes.company ? { company: "legal_name" } : undefined);
-      else if (field === "formation_date") ask("company", "Its date of incorporation", "date", homes.company ? { company: "incorporated" } : undefined);
+      if (field === "legal_name") ask("company", "The company's legal name", "text", homes.record ? { company: "legal_name" } : undefined);
+      else if (field === "formation_date") ask("company", "Its date of incorporation", "date", homes.record ? { company: "incorporated" } : undefined);
       else if (field === "country_of_formation") {
         // The state is the record's; a country is asked only where the state isn't a US state, or there's no record.
-        if (homes.company && !homes.state) ask("company", "The state it's incorporated in", "text", { company: "state" });
+        if (homes.record && !homes.state) ask("company", "The state it's incorporated in", "text", { company: "state" });
         else ask("company", "The country it's incorporated in, by its two-letter code", "country");
       } else ask("company", `The company's ${field.replace(/_/g, " ")}`, "text");
     } else if (b.file === STAKEHOLDERS) {
       const name = holder(b.id);
-      if (field === "stakeholder_type") ask("holders", `${name}: a person or an organization`, homes.holders ? "kind" : "stakeholder", homes.holders ? { holder: String(b.id) } : undefined);
+      if (field === "stakeholder_type") ask("holders", `${name}: a person or an organization`, homes.record ? "kind" : "stakeholder", homes.record ? { holder: String(b.id) } : undefined);
       else ask("holders", `${name}: ${field.replace(/_/g, " ")}`, "text");
     } else if (b.file === CLASSES) {
       const name = cls(b.id);
       if (field === "votes_per_share") ask("classes", `${name}: votes a share`, "votes");
-      else if (field === "initial_shares_authorized") ask("classes", `${name}: shares its charter authorizes`, "count");
+      else if (field === "initial_shares_authorized") ask("classes", `${name}: shares its charter authorizes`, "count", homes.record ? { authorized: String(b.id) } : undefined);
       else if (field === "rounding_type") ask("classes", `${name}: how converting it rounds a fraction of a share`, "rounding");
       else ask("classes", `${name}: ${field.replace(/_/g, " ")}`, "text");
     } else if (b.file === PLANS) {
@@ -249,7 +279,11 @@ export function questionsFor(out: OcfExport, homes: { company: boolean; state: s
         rounding_type: ["how converting it rounds a fraction of a share", "rounding"],
       };
       const [words, input] = asked[field] ?? [field.replace(/_/g, " "), "text"];
-      ask(group, `${what}: ${words}`, input);
+      // A stock issue's price paid goes on its line, and a cancellation's reason on its event (11n review).
+      const line = field === "share_price" ? issueLine(tx) : null;
+      const cancel = field === "reason_text" && homes.record && homes.events.find((e) => String(e.id) === group)?.type === "cancel" ? { cancel: group } : null;
+      if (cancel) ask(group, `${what}: why`, "reason", cancel);
+      else ask(group, `${what}: ${words}`, input, line ?? undefined);
     }
   }
   return out_;
@@ -271,6 +305,12 @@ export const CHOICES: Partial<Record<Input, { value: string; label: string }[]>>
   kind: [
     { value: "person", label: "A person" },
     { value: "organization", label: "An organization" },
+  ],
+  // A cancellation's reason as its event on the Ledger gives it (L6).
+  reason: [
+    { value: "cancelled", label: "Cancelled" },
+    { value: "expired", label: "Expired" },
+    { value: "forfeited", label: "Forfeited, as when someone leaves before vesting" },
   ],
 };
 
@@ -309,6 +349,7 @@ export function valueOf(input: Input, typed: string): { value: unknown } | { err
     case "rounding":
     case "stakeholder":
     case "kind":
+    case "reason":
       return CHOICES[input]!.some((c) => c.value === t) ? { value: t } : { error: "Choose one." };
     default:
       return { value: t };

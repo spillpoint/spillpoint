@@ -174,7 +174,7 @@ describe("Quillfern exported as of Aug 1, 2024", () => {
       "The export carries what OCF has fields for. What it has none for, and how it wrote what it did:",
     );
     expect([...exportPanel()!.querySelectorAll(".ocf-export__notes li")].map((li) => li.textContent)).toEqual([
-      "Employee D's grant opt-d2 is written at its new exercise price, $0.25, with its earlier one, $0.4, and the repricing's date in its comments, since OCF 1.2.0 has no repricing transaction.",
+      "Employee D's grant opt-d2 is written at its new exercise price, $0.25, with its earlier one, $0.40, and the repricing's date in its comments, since OCF 1.2.0 has no repricing transaction.",
     ]);
   });
 
@@ -217,9 +217,12 @@ describe("the answers, kept in the file", () => {
     answerAll();
     const first = await save();
     const answers = first.json.ocf_answers as Json[];
-    expect(answers).toHaveLength(15);
-    expect(answers[0]).toEqual({ file: "Transactions.ocf.json", id: "tx:founders:1", field: "share_price", value: { amount: "0.0001", currency: "USD" } });
+    // The prices paid on the issues' lines and the cancellation's reason went on the record, and the balance and transfer
+    // that follow those prices aren't asked; the other eight are kept, in the order listed.
+    expect(answers).toHaveLength(8);
+    expect(answers[0]).toEqual({ file: "StockClasses.ocf.json", id: "common", field: "votes_per_share", value: "1" });
     expect(answers.find((a) => a.field === "seniority")).toEqual({ file: "Transactions.ocf.json", id: "tx:safe_s:1", field: "seniority", value: 1 });
+    expect(answers.map((a) => a.field)).not.toContain("share_price");
     // Beside the company's papers, before Modeling (C13); no payout reads them.
     const keys = Object.keys(first.json);
     expect(keys.indexOf("ocf_answers")).toBe(keys.indexOf("modeling") - 1);
@@ -274,6 +277,77 @@ describe("an answer with a home in the record", () => {
     const saved = await save();
     expect((saved.json.holders as Json[]).find((h) => h.id === "angel_s")).toEqual({ id: "angel_s", name: "Angel S", kind: "person" });
     expect((saved.json.company as Json).state).toBe("Delaware");
+    expect(saved.json).not.toHaveProperty("ocf_answers");
+  });
+});
+
+describe("an answer with a home on the Ledger's forms (Jordan, 11n review)", () => {
+  const field = (label: string) => questions().find((q) => q.label === label)!;
+
+  it("a founder's price paid goes on its issue's line, and answers the balance and transfer that follow it", async () => {
+    render(<App />);
+    await openFile("quillfern.json", JSON.stringify(quillfernFile()));
+    openExport("2024-08-01");
+    const balance = "Founder A's 5,500,000 Common Stock left after the transfer: the price paid a share";
+    const transferred = "Trust V's 500,000 Common Stock, transferred to them: the price paid a share";
+    expect(questions().map((q) => q.label)).toEqual(expect.arrayContaining([balance, transferred]));
+    const price = field("Founder A's 3,000,000 Common Stock: the price paid a share");
+    expect(within(price.el.closest(".field") as HTMLElement).getByText("Written to its line on the Ledger.")).toBeTruthy();
+    // Half typed is kept as typed, not written: the record has no problem while it's typed.
+    type(price.el, "0.");
+    expect(within(price.el.closest(".field") as HTMLElement).getByText("A price in dollars, like 0.0001, to at most 10 decimal places.")).toBeTruthy();
+    expect(exportPanel()!.querySelector(".notice--problem")).toBeNull();
+    type(price.el, "0.0001");
+    // The balance and the transfer carry Founder A's price, so they're answered too, and no longer asked.
+    expect(questions().map((q) => q.label)).not.toContain(balance);
+    expect(questions().map((q) => q.label)).not.toContain(transferred);
+    expect(field("Founder A's 3,000,000 Common Stock: the price paid a share").el.value).toBe("0.0001");
+    expect(left()).toBe("12 answers are left before the download.");
+    const saved = await save();
+    const founders = (saved.json.events as Json[])[0]!;
+    expect(founders.issues).toEqual([
+      { lot: "cs-a1", holder: "founder_a", shares: 3000000, price_paid: "0.0001" },
+      { lot: "cs-b1", holder: "founder_b", shares: 2000000 },
+    ]);
+    expect(saved.json).not.toHaveProperty("ocf_answers");
+    // On the Ledger, event 1's line shows it, where it's corrected.
+    openTab("Ledger");
+    fireEvent.click(within(document.getElementById("panel-ledger")!).getAllByRole("button", { name: "Edit Common Stock issued" })[0]!);
+    expect((within(document.getElementById("panel-ledger")!).getAllByLabelText("Price paid ($ a share)") as HTMLInputElement[]).map((i) => i.value)).toContain("0.0001");
+  });
+
+  it("a cancellation's reason goes on its event", async () => {
+    render(<App />);
+    await openFile("quillfern.json", JSON.stringify(quillfernFile()));
+    openExport("2024-08-01");
+    const why = field("Employee E's 100,000 options cancelled: why");
+    expect(within(why.el.closest(".field") as HTMLElement).getByText("Written to its event on the Ledger.")).toBeTruthy();
+    expect(why.el.value).toBe("");
+    type(why.el, "forfeited");
+    expect(field("Employee E's 100,000 options cancelled: why").el.value).toBe("forfeited");
+    expect(left()).toBe("14 answers are left before the download.");
+    const saved = await save();
+    expect((saved.json.events as Json[]).find((e) => e.id === "cancel_e1")).toEqual({ id: "cancel_e1", date: "2023-03-01", type: "cancel", lot: "opt-e1", shares: 100000, reason: "forfeited" });
+  });
+
+  it("a class's authorized shares go on the Company card, and the Table's by-class row shows them", async () => {
+    render(<App />);
+    // Series A's round without its authorized shares: as of Aug 1, 2024 the export asks for them.
+    const file = quillfernFile((l) => delete (((l.events as Json[]).find((e) => e.id === "series_a") as Json).series as Json).authorized_shares);
+    await openFile("quillfern.json", JSON.stringify(file));
+    openExport("2024-08-01");
+    const byClass = () => [...table().querySelectorAll(".as-of__classes tbody tr")].map((tr) => [...tr.children].map((c) => c.textContent));
+    expect(byClass().find((r) => r[0] === "Series A Preferred")![1]).toBe("Not recorded");
+    const shares = field("Series A Preferred: shares its charter authorizes");
+    expect(within(shares.el.closest(".field") as HTMLElement).getByText("Written to the Company card on the Ledger.")).toBeTruthy();
+    type(shares.el, "5,000,000");
+    expect(byClass().find((r) => r[0] === "Series A Preferred")![1]).toBe("5,000,000");
+    expect(field("Series A Preferred: shares its charter authorizes").el.value).toBe("5,000,000");
+    const saved = await save();
+    expect((saved.json.company as Json).authorized).toEqual([
+      { class: "common", shares: 30000000 },
+      { class: "series_a", shares: "5000000" },
+    ]);
     expect(saved.json).not.toHaveProperty("ocf_answers");
   });
 });
@@ -360,7 +434,7 @@ describe("the questions", () => {
   it("on a record with no Company card or holders' kinds to write to, keep every answer in the file", () => {
     const { holders, events } = JSON.parse(readFileSync(resolve(cases, "millrace/inputs.json"), "utf8")) as Json;
     const out = writeOcf({ holders, events }, "2025-03-31");
-    const asked = questionsFor(out, { company: false, state: null, holders: false });
+    const asked = questionsFor(out, { record: false, state: null, events: events as Json[] });
     const company = asked.filter((q) => q.group === "company");
     expect(company.map((q) => [q.label, q.input, q.home ?? null])).toEqual([
       ["The company's legal name", "text", null],
@@ -371,9 +445,13 @@ describe("the questions", () => {
     expect(kinds).toHaveLength((holders as Json[]).length);
     expect(kinds.every((q) => q.input === "stakeholder" && q.home === undefined && q.blank?.field === "stakeholder_type")).toBe(true);
     // With homes, the same blanks are the record's to answer.
-    const homed = questionsFor(out, { company: true, state: null, holders: true }).filter((q) => q.group === "company" || q.group === "holders");
+    const homed = questionsFor(out, { record: true, state: null, events: events as Json[] }).filter((q) => q.group === "company" || q.group === "holders");
     expect(homed.every((q) => q.home !== undefined)).toBe(true);
     expect(homed.find((q) => q.label === "The state it's incorporated in")?.home).toEqual({ company: "state" });
+    // A class's authorized shares go on the Company card; a founder's price paid on its issue's line.
+    const all = questionsFor(out, { record: true, state: null, events: events as Json[] });
+    expect(all.find((q) => q.label === "Common Stock: shares its charter authorizes")?.home).toEqual({ authorized: "common" });
+    expect(all.find((q) => q.label === "Ana Ortiz's 5,500,000 Common Stock: the price paid a share")?.home).toEqual({ issue: "founding", line: 0 });
   });
 });
 

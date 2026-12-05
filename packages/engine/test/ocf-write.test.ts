@@ -317,7 +317,7 @@ describe("each note's words, for the page to show before the download (11n)", ()
     });
     expect(words(quillfern, "2023-06-01")).toMatchObject({
       "repricing_written_as_issued opt-d2":
-        "Employee D's grant opt-d2 is written at its new exercise price, $0.25, with its earlier one, $0.4, and the repricing's date in its comments, since OCF 1.2.0 has no repricing transaction.",
+        "Employee D's grant opt-d2 is written at its new exercise price, $0.25, with its earlier one, $0.40, and the repricing's date in its comments, since OCF 1.2.0 has no repricing transaction.",
     });
     expect(words(lapsedPool, "2023-01-01")["pool_written_as_plan pool default_cancellation_behavior"]).toBe(
       "The option pool has no plan, so it's written as a plan of its own, pool, its name to fill in. A grant has expired by 2023-01-01, so it's written as retiring cancelled grants: with no plan, expired options don't go back to the pool.",
@@ -363,7 +363,7 @@ describe("a repricing, which OCF 1.2.0 has no transaction for (L7, O18)", () => 
     expect(transactionsOf(out).filter((t) => t.object_type === "TX_EQUITY_COMPENSATION_REPRICING")).toEqual([]);
     expect(transactionsOf(out).find((t) => t.security_id === "opt-d2")).toMatchObject({
       object_type: "TX_EQUITY_COMPENSATION_ISSUANCE", date: "2022-11-15", exercise_price: { amount: "0.25", currency: "USD" },
-      comments: ["Repriced on 2023-06-01: its exercise price was $0.4 a share before then."],
+      comments: ["Repriced on 2023-06-01: its exercise price was $0.40 a share before then."],
     });
     expect(bare(out.notes)).toContainEqual({ code: "repricing_written_as_issued", subject: "opt-d2" });
   });

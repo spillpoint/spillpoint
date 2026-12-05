@@ -15,7 +15,7 @@
 
 import type { Decimal } from "decimal.js";
 
-import { D, ZERO, grouped } from "./decimal.ts";
+import { D, ZERO, grouped, strikeInName } from "./decimal.ts";
 import { dayNumber } from "./dates.ts";
 import { InputError } from "./errors.ts";
 import { Builder, type LedgerTable, buildLedger, ratioFraction, readLedger } from "./ledger.ts";
@@ -683,11 +683,12 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
         const issued = w.grantIssuances.get(sec)!;
         const was = (issued.exercise_price as Json).amount as string;
         issued.exercise_price = money(strike, sec, "exercise_price");
-        issued.comments = [...((issued.comments as string[] | undefined) ?? []), `Repriced on ${dates[i]!}: its exercise price was $${was} a share before then.`];
+        // Each price to the cent at least, as the engine's words write a strike: "$0.40" (11n review).
+        issued.comments = [...((issued.comments as string[] | undefined) ?? []), `Repriced on ${dates[i]!}: its exercise price was $${strikeInName(new D(was))} a share before then.`];
         w.written.get(sec)!.terms.exercise_price = issued.exercise_price;
         w.note(
           "repricing_written_as_issued",
-          `${holderName(out.holder)}'s grant ${sec} is written at its new exercise price, $${strike.toFixed()}, with its earlier one, $${was}, and the repricing's date in its comments, since OCF 1.2.0 has no repricing transaction.`,
+          `${holderName(out.holder)}'s grant ${sec} is written at its new exercise price, $${strikeInName(strike)}, with its earlier one, $${strikeInName(new D(was))}, and the repricing's date in its comments, since OCF 1.2.0 has no repricing transaction.`,
           sec,
         );
         return;

@@ -6,7 +6,38 @@ Branch `11n-export-to-ocf`, from main at `3e7a40f` (#173 merged).
 - **No change to `.github/workflows/` or `.claude/`.**
 - **Marked agreed (your 11m review):** O16 to O21, `writeOcf`, with RETIRE written only once a grant has expired (O20) and a note's exit multiple as its multiple over 1.
 
-## What changed
+- **A second commit, from your review,** puts three more answers on the record's forms and writes the repricing's prices to the cent. It's the next section; the rest of the note is the first commit's, with your answers to its questions at the end.
+
+## After your review: three more homes, and "$0.40"
+
+**What changed:**
+1. **Three more answers go on the record,** each on the form that already holds it, as the company's and holders' do (your answer 1):
+   - **A stock issue's price paid,** on its line. "Written to its line on the Ledger." The balances and transfers that carry its price are answered with it, so they're no longer asked: answering Founder A's price on event 1 takes away "Founder A's 5,500,000 Common Stock left after the transfer" and "Trust V's 500,000 Common Stock, transferred to them".
+   - **A cancellation's reason,** cancelled, expired or forfeited, on its event, as the Ledger's cancel form lists them. "Written to its event on the Ledger."
+   - **A class's authorized shares,** on the Company card, a row of its "Shares authorized", where the Table's by-class row reads them. "Written to the Company card on the Ledger."
+   - **How a number is written:** once it's whole, and it's left out when cleared. A half-typed price, "0.", shows its error under the field and isn't written, so the record never has a problem while it's typed.
+   - **A pool's plan name stays in the file,** as you said: a plan record changes how the pool works (L4).
+   - `ocf_answers` now holds none of these. 1.1.0 is the first release with it, so no saved file has them there.
+2. **The repricing's prices to the cent:** "with its earlier one, $0.40" in the note, and "its exercise price was $0.40 a share before then." in the issuance's comments. It's `strikeInName`, as the engine's option class names write a strike.
+
+**How to check it:**
+- **On the page,** with Quillfern's export as of Aug 1, 2024 open:
+  1. Type Founder A's price paid. The two questions above leave, and the count drops by three.
+  2. On the Ledger, open event 1: its line's "Price paid ($ a share)" holds it.
+  3. Choose Employee E's cancellation reason: event 9 has it.
+- **Authorized shares** with a series' authorized shares left out of its round: answering "Series A Preferred: shares its charter authorizes" fills its "Authorized" on the Table's By class at once, and puts a row on the Company card.
+- **The tests** (`ocf-export.test.tsx`, 15 now):
+  - **Price paid:** the founder's price paid goes on event 1's line in the saved file, the balance and transfer aren't asked, a half-typed price isn't written, and the Ledger's line shows it.
+  - **Reason:** a cancellation's reason goes on its event.
+  - **Authorized shares:** Series A's go on the Company card, and the Table's by-class row shows them.
+  - **What's kept:** the saved `ocf_answers` holds the other 8, no price paid among them.
+  - **"$0.40":** in the page's note.
+- **The engine's tests** have "$0.40" in the note and the comments.
+- **Nothing scrolls sideways** at 320 or 375 with the reason's list, its longest choice "Forfeited, as when someone leaves before vesting", in the browser pane.
+
+**One thing I noticed, not changed:** the Ledger's cancel form shows "Cancelled" when no reason is recorded: its list falls back to it (11j2b1). So the Ledger can show a reason the record doesn't hold, while the export asks for one. Should the form start on "Choose one" there, as 11l3's selects do?
+
+## What changed in the first commit
 
 **"Export to OCF" on the Table,** beside "Download as CSV" (`apps/dashboard/src/OcfExport.tsx`, `ocfExport.ts`; P18).
 - **Where it opens:** below the Table's actions, for the record as of the Table's date. It waits while nothing is issued or reserved as of the date, as the CSV does.
@@ -118,28 +149,22 @@ Branch `11n-export-to-ocf`, from main at `3e7a40f` (#173 merged).
 - **C13 (New):** `ocf_answers`.
 - **O21:** each note's words.
 
-## Open questions
+## Your answers to the first commit's questions
 
-1. **Other homes.** You named four: the company's legal name, date and state, and a holder's kind. The record has homes for others too, which are kept in the file as built:
-   - a stock issue's price paid, on its event's line
-   - a cancellation's reason, on its event
-   - a class's authorized shares, on the Company card
-   - for a pool with no plan, the plan's name, on the Equity plan card
-
-   Writing a price paid to its issue would also answer that stock's balances and transfers, which follow it. Should any of these go on the record instead?
-2. **A home answer can start a company record.** On a record with no Company card yet, as Millrace is, the legal name answered on the export creates one. That turns on the checks that read it (`no_authorized`, a date before incorporation), as entering it on the card does. Is that right from the export?
-3. **Answered by date.** A save keeps an answer whose blank is listed at any event's date, not just the Table's. Is that the rule you want?
-4. **Times.** `generated_at` is UTC with milliseconds, as the browser writes it. The zip's own entry time is the computer's local time, as the zip format has it.
+1. **Other homes:** on the record's forms: a stock issue's price paid, a cancellation's reason, a class's authorized shares. A pool's plan name stays in the file. Done in the review's commit, above.
+2. **A home answer starting a company record:** as built, as the card would, the export saying it's written there.
+3. **Answered by date:** as built. An answer is kept while any event's date lists its blank.
+4. **Times:** as built.
 
 ## CI
 
-CI's commands, `pnpm install && pnpm typecheck && pnpm build && pnpm test && pnpm test:reference`, all pass:
+CI's commands, `pnpm install && pnpm typecheck && pnpm build && pnpm test && pnpm test:reference`, all pass with the review's commit:
 
 | Suite | Tests |
 |---|---|
 | The engine | 4,466: 2 more than main, for the notes' words |
 | The fund engine | 2,115, 13 skipped, as before |
-| The page | 1,037: 16 more than main, 12 in `ocf-export.test.tsx`, 3 in `zip.test.ts`, 1 in `privacy.test.ts` |
+| The page | 1,040: 19 more than main, 15 in `ocf-export.test.tsx` (3 from the review's commit), 3 in `zip.test.ts`, 1 in `privacy.test.ts` |
 | The fund page | 838 |
 | The reference | 139 |
 | The fund reference | 125 |

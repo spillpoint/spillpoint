@@ -3,10 +3,13 @@
 // grouped and in plain words (O17). The download waits until every blank is answered, with a count of what's left,
 // and while the record has a problem or a change held. It's a .zip made on this computer: nothing leaves the browser.
 //
-// An answer with a home in the record is written there as it's typed, as the Company card and the Holders card write
-// theirs: the company's legal name, date and state of incorporation, and a holder's kind. Its question stays in view
-// while the panel is open, so nothing moves under the founder's hands. Every other answer is kept in the file
-// (`ocf_answers`, C13), so the next export doesn't ask again.
+// An answer with a home in the record is written there as it's typed, on the form that holds it (Jordan, 11n review):
+// the company's legal name, date and state of incorporation and a class's authorized shares on the Company card, a
+// holder's kind, a stock issue's price paid on its line, and a cancellation's reason on its event. A number is written
+// once it's whole, so a half-typed one never gives the record a problem. Its question stays in view while the panel is
+// open, so nothing moves under the founder's hands; a price paid also answers the balances and transfers that follow
+// it, which then aren't asked. Every other answer is kept in the file (`ocf_answers`, C13), so the next export doesn't
+// ask again.
 
 import { useMemo, useRef, useState } from "react";
 import { writeOcf } from "spillpoint";
@@ -16,7 +19,7 @@ import { dateText } from "./format.ts";
 import { CHOICES, HINTS, blankKey, leftToAnswer, questionsFor, typedOf, valueOf } from "./ocfExport.ts";
 import type { OcfAnswer, Question } from "./ocfExport.ts";
 import { companyWith, holderKindWith } from "./RecordCards.tsx";
-import { holderKeyById, titlesOf } from "./roundsDraft.ts";
+import { holderKeyById, setEvent, titlesOf } from "./roundsDraft.ts";
 import type { RoundsDraft } from "./roundsDraft.ts";
 
 type Json = Record<string, unknown>;
@@ -85,7 +88,7 @@ export function OcfExportPanel({ ledger, asOf, answers, onAnswers, record, waits
   const out = useMemo(() => writeOcf(ledger, asOf), [ledger, asOf]);
   const company = (record?.draft.company ?? null) as Json | null;
   const state = typeof company?.state === "string" && company.state.trim() ? company.state : null;
-  const current = questionsFor(out, { company: record != null, state, holders: record != null });
+  const current = questionsFor(out, { record: record != null, state, events });
   // A question answered on the record stays in view while the panel is open, though its blank is gone once it's
   // answered, so nothing moves under the founder's hands. Any other is asked while its blank is listed: an answer kept
   // in the file doesn't change what's listed.
@@ -124,6 +127,57 @@ export function OcfExportPanel({ ledger, asOf, answers, onAnswers, record, waits
             error={null}
             hint="Written to the holder on the Ledger."
             wide
+          />
+        );
+      }
+      if ("cancel" in home) {
+        const ev = record.draft.events.find((e) => String(e.json.id) === home.cancel);
+        const value = typeof ev?.json.reason === "string" ? ev.json.reason : "";
+        const choose = (v: string) => {
+          if (!ev) return;
+          const { reason: _was, ...rest } = ev.json;
+          record.onDraft(setEvent(record.draft, ev.key, v ? { ...rest, reason: v } : rest));
+        };
+        return <SelectField id={id} label={q.label} value={value} options={CHOICES.reason!} onChange={choose} error={null} hint="Written to its event on the Ledger." wide />;
+      }
+      if ("issue" in home || "authorized" in home) {
+        // A number: written to the record once it's whole, left out when it's cleared, and kept as typed until then.
+        const ev = "issue" in home ? record.draft.events.find((e) => String(e.json.id) === home.issue) : undefined;
+        const lines = (ev?.json.issues as Json[] | undefined) ?? [];
+        const authorized = Array.isArray(company?.authorized) ? (company.authorized as Json[]) : [];
+        const recorded = "issue" in home ? lines[home.line]?.price_paid : authorized.find((a) => a.class === home.authorized)?.shares;
+        const text = typed[q.key] ?? (recorded == null ? "" : String(recorded));
+        const v = valueOf(q.input, text);
+        const write = (t: string) => {
+          setTyped((was) => ({ ...was, [q.key]: t }));
+          const next = valueOf(q.input, t);
+          if (next && "error" in next) return;
+          const given = next == null ? null : q.input === "money" ? typedOf(next.value) : String(next.value);
+          if ("issue" in home) {
+            if (!ev) return;
+            const issues = lines.map((l, k) => {
+              if (k !== home.line) return l;
+              const { price_paid: _was, ...rest } = l;
+              return given == null ? rest : { ...rest, price_paid: given };
+            });
+            record.onDraft(setEvent(record.draft, ev.key, { ...ev.json, issues }));
+          } else {
+            const others = authorized.filter((a) => a.class !== home.authorized);
+            const at = authorized.findIndex((a) => a.class === home.authorized);
+            const row = { class: home.authorized, shares: given };
+            const next = given == null ? others : at >= 0 ? authorized.map((a, k) => (k === at ? row : a)) : [...authorized, row];
+            record.onDraft(companyWith(record.draft, "authorized", next));
+          }
+        };
+        return (
+          <Field
+            id={id}
+            label={q.label}
+            value={text}
+            onChange={write}
+            error={v && "error" in v ? v.error : null}
+            hint={"issue" in home ? "Written to its line on the Ledger." : "Written to the Company card on the Ledger."}
+            numeric
           />
         );
       }
