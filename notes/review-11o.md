@@ -200,7 +200,9 @@ Branch `11o-release-1-1-0`, from main at `88660a5` (#175 merged, no PR open).
 
    It should be `c028ccef3df7f4e787394e944c7fa7c4128c2f99`.
 
-## Publishing 1.1.0, from this step's merge commit
+## Publishing 1.1.0, from 11o2's merge commit
+
+**Since 11o2** (`notes/review-11o2.md`): 1.1.0 is published from 11o2's merge commit, not this step's. 11o2 writes the company's state of incorporation as OCF 1.2.0 takes it, only as a US state's code, so its tarball, and the shasum below, are its own. The steps are as before, but for steps 2, 5 and 7.
 
 **1.0.0 first,** from 27a697f, with `notes/review-10m.md`'s commands, then this. From the repo root, on a clean checkout:
 
@@ -211,17 +213,17 @@ Branch `11o-release-1-1-0`, from main at `88660a5` (#175 merged, no PR open).
    ```
 
    It should print `1.0.0`. If it prints nothing, publish 1.0.0 first.
-2. **Find 11o's merge commit** and check that it's this step's:
+2. **Find 11o2's merge commit** and check that it's 11o2's:
 
    ```bash
    git fetch origin
    ```
 
    ```bash
-   MERGE=$(git log origin/main --format=%H --grep='^11o: ' -n 1) && git show --no-patch --oneline "$MERGE"
+   MERGE=$(git log origin/main --format=%H --grep='^11o2: the OCF export' -n 1) && git show --no-patch --oneline "$MERGE"
    ```
 
-   It should print 11o's commit, "11o: the 1.1.0 release step (#…)".
+   It should print 11o2's commit, "11o2: the OCF export's state of incorporation (#…)".
 3. **Check it out**, detached:
 
    ```bash
@@ -245,7 +247,7 @@ Branch `11o-release-1-1-0`, from main at `88660a5` (#175 merged, no PR open).
    pnpm packed-check
    ```
 
-   It should say `spillpoint@1.1.0, 83 files`, then shasum `af4a185642315fbfbec3b430b35ee575a1c41174`, then "Done.". If the shasum differs, stop: the commit isn't what was reviewed.
+   It should say `spillpoint@1.1.0, 83 files`, then shasum `ebaca18e1c2ab33731dc6dde3deec8ce9a2d672b`, then "Done.". If the shasum differs, stop: the commit isn't what was reviewed. (11o's own was `af4a185642315fbfbec3b430b35ee575a1c41174`.)
 6. **Publish,** from `packages/engine`:
 
    ```bash
@@ -261,7 +263,7 @@ Branch `11o-release-1-1-0`, from main at `88660a5` (#175 merged, no PR open).
    npm view spillpoint@1.1.0 version dist.shasum
    ```
 
-   It should print `1.1.0` and `af4a185642315fbfbec3b430b35ee575a1c41174`.
+   It should print `1.1.0` and `ebaca18e1c2ab33731dc6dde3deec8ce9a2d672b`.
 8. **Tag v1.1.0,** a lightweight tag on the merge commit, as `v1.0.0` is:
 
    ```bash
