@@ -226,6 +226,7 @@ export const OCF_EXPORT_NOTE_CODES = [
   "split_date_quantities",
   "start_class_renamed",
   "start_issue_order",
+  "state_not_written",
   "transferred_convertible_ids",
   "undated_event_dated",
   "warrant_rest_issued",

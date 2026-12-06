@@ -14,7 +14,7 @@ OCX is developed by the Open Cap Table Coalition: https://github.com/Open-Cap-Ta
 
 Both go on npm once 1.0's second gate is met: a few outside users. Until then npm has 0.7.0, and the page at spillpoint.io runs main, its footer saying 1.1.0.
 1. **1.0.0 first, from 27a697f,** 10m's merge commit, with `notes/review-10m.md`'s commands. A build of it packs to `c028ccef3df7f4e787394e944c7fa7c4128c2f99` today, as it did in 10m (checked in 11o). Tag `v1.0.0`.
-2. **Then 1.1.0, from 11o's merge commit,** with `notes/review-11o.md`'s commands. Tag `v1.1.0`, and make its GitHub release the latest.
+2. **Then 1.1.0, from 11o2's merge commit,** with `notes/review-11o.md`'s commands. 11o2 came after 11o, to write the company's state of incorporation as OCF 1.2.0 takes it, so 1.1.0 is published from its merge commit, not 11o's. Tag `v1.1.0`, and make its GitHub release the latest.
 
 **Why in that order:** `pnpm publish` makes what it publishes npm's `latest`. So 1.0.0 published after 1.1.0 would become what `npm install spillpoint` gives.
 
@@ -78,6 +78,7 @@ Both go on npm once 1.0's second gate is met: a few outside users. Until then np
    - **Never guessed:** what OCF asks for and the ledger doesn't record is left out and listed in `toFill`, by file, object and field, and written in with `fill`. Examples are votes per share, a price paid that wasn't entered, and a holder's kind.
    - **Its notes:** what OCF has no field for is listed in `notes` with a stable code, `OcfExportNoteCode`, and so is each choice the export makes. Each note has its `text` (11n).
    - **As OCF 1.2.0 has it:** a SAFE's and a note's exit multiple is written as a Ratio. A grant repriced by the date is written at its new price, its earlier one in its comments.
+   - **The company's state of incorporation** (11o2) is written only as a US state's or DC's code, read from its name or its code. "State of Delaware" and "Commonwealth of Massachusetts", as a certificate of incorporation words them, are `DE` and `MA`. OCF 1.2.0 takes a state only as its code, so any other state isn't written, with a note, `state_not_written`, naming it as the record has it.
    - **TypeScript reports:** nothing for code written for 1.0.
    - **Changed answers:** none. Every ledger case and fixture, and every round case read as a ledger, comes back through `readOcf` as its table, at each event's date (`packages/engine/test/ocf-write.test.ts`).
 6. **`readOcf` reads an exit multiple written as a Ratio** (11m's review; O8, O9).
@@ -107,7 +108,7 @@ Two changes to what the engine says, from a second test pass of spillpoint.io (1
 
 **Two new lists, each marked *(1.1.0)* in the README:**
 - `LedgerWarningCode`, the 15 codes a ledger's warnings carry (11h, 11i)
-- `OcfExportNoteCode`, the 20 codes an OCF export's notes carry (11m)
+- `OcfExportNoteCode`, the 21 codes an OCF export's notes carry (11m; `state_not_written`, 11o2)
 
 No other list changes: nothing new is refused with `UnsupportedTermError` or `ImportRefusal`.
 
@@ -151,7 +152,7 @@ Checked on the packed build (11o) against 1.0's, built from 27a697f, 10m's merge
 - **The cap table as of a date, the Table** (11l1; ASSUMPTIONS P15). In the Cap table part, the record as of any date, worked out by `ledgerAsOf`, each class of stock with its authorized shares recorded by then, and the events after the date greyed on the Ledger. "Model from this date" starts Modeling there (version 8's `modeling.from: {"as_of"}`). "Download as CSV" saves the table as a file made on this computer.
 - **Holders** (11l2; ASSUMPTIONS P16). Each holder's history from the ledger's movements: every event that moved what they hold, their grants, and their SAFEs and notes with what each converted into and whether its cap or its discount set its price. Its CSV too. A holder's payout says it's Modeling's.
 - **Fixes from a test pass of spillpoint.io** (11l3; ASSUMPTIONS P17): 23 items, among them selects that start on "Choose one", blanks shown once a field is left and listed as what's left to finish, a ledger refusal from an edit shown as that edit's problem, and the headline on a phone's first screen.
-- **"Export to OCF"** (11n; ASSUMPTIONS P18, O16 to O21, C13). On the Table, the record as of its date, written by `writeOcf` and downloaded as a .zip made on this computer. What OCF asks for that the record doesn't hold is asked in plain words, grouped. An answer with a home in the record is written there: a stock issue's price paid, a cancellation's reason, a class's authorized shares. The rest is kept in the saved file as `ocf_answers`. The export's notes are the engine's, in its words.
+- **"Export to OCF"** (11n, 11o2; ASSUMPTIONS P18, O16 to O21, C13). On the Table, the record as of its date, written by `writeOcf` and downloaded as a .zip made on this computer. What OCF asks for that the record doesn't hold is asked in plain words, grouped. An answer with a home in the record is written there: a stock issue's price paid, a cancellation's reason, a class's authorized shares. The rest is kept in the saved file as `ocf_answers`. The export's notes are the engine's, in its words. The Company card's state says the export reads a US state by its name or its code (11o2).
 - **Fixes from a second test pass,** recording Millrace's rounds from their papers (11n2; ASSUMPTIONS P19, L14):
   - a difference within the rounding of a stated price listed apart in "Worth checking", in no count, and read as information on its event's card
   - "From the term sheet, for the check" open on a round recorded from its papers
@@ -175,7 +176,7 @@ Checked on the packed build (11o) against 1.0's, built from 27a697f, 10m's merge
 - **Every round case, at the price it solves to,** builds the same tables at a stated price (11b).
 - **The export's round trip** (11m): every ledger case and fixture, and every round case read as a ledger, written and read back as its table at each event's date. Every package from the round trip was checked against OCF 1.2.0's schemas, locally, in `local/` (`scripts/ocf-schema-check.py`).
 - **The fuzz:** the ledger against the reference's `build_ledger`, locally (`scripts/ledger-fuzz.py`, `scripts/ledger-fuzz.ts`).
-- **The packed build** (11o), `pnpm packed-check` (`scripts/packed-check.mjs`):
+- **The packed build** (11o, again in 11o2), `pnpm packed-check` (`scripts/packed-check.mjs`), its tarball's shasum `ebaca18e1c2ab33731dc6dde3deec8ce9a2d672b`:
   - the engine packed as `pnpm publish` packs it and installed into a clean folder, with decimal.js from pnpm's store when the store has it and from the npm registry otherwise
   - its 23 exports as the API test pins them, and nothing inside reachable
   - each new export run once from the tarball, as ESM and in TypeScript typechecked under `nodenext`:

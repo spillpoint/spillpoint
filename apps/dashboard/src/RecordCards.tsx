@@ -146,7 +146,7 @@ export function CompanyFields({ draft, onDraft, problem, classes }: { draft: Rou
   return (
     <>
       <Field id={recordFieldId("company", "legal_name")} label="Legal name" value={text(company?.legal_name)} onChange={(v) => set("legal_name", v.trim() === "" ? "" : v)} error={errorFor(problem, recordFieldId("company", "legal_name"))} />
-      <Field id={recordFieldId("company", "state")} label="State of incorporation" value={text(company?.state)} onChange={(v) => set("state", v.trim() === "" ? "" : v)} error={errorFor(problem, recordFieldId("company", "state"))} hint="Delaware, say." />
+      <Field id={recordFieldId("company", "state")} label="State of incorporation" value={text(company?.state)} onChange={(v) => set("state", v.trim() === "" ? "" : v)} error={errorFor(problem, recordFieldId("company", "state"))} hint="Delaware or DE, say. The OCF export reads a US state by its name or its code." />
       <Field
         id={recordFieldId("company", "incorporated")}
         type="date"

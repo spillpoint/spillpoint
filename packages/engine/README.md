@@ -1183,6 +1183,7 @@ How it wrote what it did:
 - `plan_overdrawn`: as of the date, grants are more than the plan reserves. OCF records it; `readOcf` refuses an overdrawn plan.
 - `start_issue_order`: a starting table's order puts a SAFE or note before a series, which can't come back from one date.
 - `start_class_renamed`: a starting table's option or warrant class with a name other than an import gives it.
+- `state_not_written`: the company's state of incorporation, left out because the export doesn't read it as a US state, by its name or its code. OCF 1.2.0 takes a state only as its code. The country is left to fill in.
 
 ## License
 

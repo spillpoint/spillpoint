@@ -104,6 +104,11 @@ describe("the company, the plan, holders' kind and the papers, on Millrace's Led
     openTab("Ledger");
 
     enterCompany({ "Legal name": "Millrace Robotics, Inc.", "State of incorporation": "Delaware", "Date of incorporation": "2021-01-15", "Par value ($ a share)": "$0.00001" });
+    // 11o2: the state's hint says how the OCF export reads it (O17).
+    const stateField = within(region("Company")).getByLabelText("State of incorporation");
+    expect(document.getElementById(stateField.getAttribute("aria-describedby")!.split(" ")[0]!)!.textContent).toBe(
+      "Delaware or DE, say. The OCF export reads a US state by its name or its code.",
+    );
     fireEvent.click(within(region("Company")).getByRole("button", { name: "Add a class" }));
     // 11l3, item 1: a new row's class starts unchosen; item 2: its blanks are listed, named, its shares by its class.
     expect((within(region("Company")).getByLabelText("Class") as HTMLSelectElement).value).toBe("");

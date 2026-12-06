@@ -180,6 +180,75 @@ describe("the package", () => {
     });
   });
 
+  // O17 (11o2): OCF 1.2.0's issuer takes the state of formation only as a code, country_subdivision_of_formation, and
+  // allows no other field. Checked against OCF 1.2.0's schemas with scripts/ocf-schema-check.py on each of these.
+  describe("the state of incorporation, written only as a US state's code (11o2)", () => {
+    const withState = (state: string) => {
+      const ledger = { ...(quillfern as Json), company: { ...((quillfern as Json).company as Json), state } };
+      const blank = writeOcf(ledger, "2025-12-31");
+      return { blank, issuer: blank.files[0]!.content.issuer as Json };
+    };
+
+    it.each([
+      ["Delaware", "DE"],
+      ["DE", "DE"],
+      ["de", "DE"],
+      ["State of Delaware", "DE"],
+      ["state of delaware", "DE"],
+      ["Commonwealth of Massachusetts", "MA"],
+      ["Commonwealth of Pennsylvania", "PA"],
+      ["District of Columbia", "DC"],
+    ])("%s, as a US state or DC, is written as its code, %s, the country US, with no note", (state, code) => {
+      const { blank, issuer } = withState(state);
+      expect(issuer.country_of_formation).toBe("US");
+      expect(issuer.country_subdivision_of_formation).toBe(code);
+      expect(issuer).not.toHaveProperty("country_subdivision_name_of_formation");
+      expect(blank.toFill).not.toContainEqual(expect.objectContaining({ field: "country_of_formation" }));
+      expect(blank.notes.map((n) => n.code)).not.toContain("state_not_written");
+    });
+
+    it.each(["Deleware", "Ontario", "Cayman Islands", "State of Ontario"])(
+      "%s isn't written: the country is asked, and a note names the state as the record has it",
+      (state) => {
+        const { blank, issuer } = withState(state);
+        expect(issuer).not.toHaveProperty("country_subdivision_of_formation");
+        expect(issuer).not.toHaveProperty("country_subdivision_name_of_formation");
+        expect(issuer).not.toHaveProperty("country_of_formation");
+        expect(blank.toFill).toContainEqual({ file: "Manifest.ocf.json", id: "issuer", field: "country_of_formation" });
+        expect(blank.notes.filter((n) => n.code === "state_not_written")).toEqual([
+          {
+            code: "state_not_written",
+            subject: "issuer",
+            field: "country_subdivision_of_formation",
+            text: `The company's state of incorporation, recorded as ${state}, isn't written: OCF 1.2.0 takes a state only as its code, and the export reads a US state by its name or its code.`,
+          },
+        ]);
+      },
+    );
+
+    it("names the state without the spaces around it, and gives no note for a state left blank", () => {
+      expect(withState("  Ontario ").blank.notes.find((n) => n.code === "state_not_written")!.text).toContain("recorded as Ontario, isn't");
+      const { blank, issuer } = withState("  ");
+      expect(issuer).not.toHaveProperty("country_subdivision_of_formation");
+      expect(blank.notes.map((n) => n.code)).not.toContain("state_not_written");
+    });
+
+    it("never writes country_subdivision_name_of_formation, which OCF 1.2.0's issuer doesn't have", () => {
+      for (const state of ["Delaware", "State of Delaware", "Deleware", "Ontario", "Cayman Islands", "Commonwealth of Massachusetts"]) {
+        expect(JSON.stringify(withState(state).blank.files[0]!.content), state).not.toContain("country_subdivision_name_of_formation");
+      }
+    });
+
+    it("reads back through readOcf, its blanks filled, to the same table whatever the state", () => {
+      const back = (state: string) => {
+        const ledger = { ...(quillfern as Json), company: { ...((quillfern as Json).company as Json), state } };
+        return readOcf(written(ledger, "2025-12-31").files.map((f) => ({ name: f.name, content: f.content })));
+      };
+      const delaware = back("Delaware");
+      for (const state of ["State of Delaware", "Ontario"]) expect(back(state), state).toEqual(delaware);
+    });
+  });
+
   it("writes every number to at most 10 decimal places, as OCF's Numeric is", () => {
     const numbers: string[] = [];
     const walk = (v: unknown, key = "") => {

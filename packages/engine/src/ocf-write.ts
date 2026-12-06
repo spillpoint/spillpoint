@@ -97,8 +97,12 @@ const US_STATES: Record<string, string> = {
   vermont: "VT", virginia: "VA", washington: "WA", "west virginia": "WV", wisconsin: "WI", wyoming: "WY",
 };
 
+/**
+ * O17: a state's two-letter code. A certificate of incorporation names its state as "the State of Delaware" or "the
+ * Commonwealth of Massachusetts", so "State of X" and "Commonwealth of X" read as X (11o2).
+ */
 function stateCode(state: string): string | null {
-  const s = state.trim();
+  const s = state.trim().replace(/^(state|commonwealth)\s+of\s+/i, "");
   if (/^[A-Za-z]{2}$/.test(s) && Object.values(US_STATES).includes(s.toUpperCase())) return s.toUpperCase();
   return US_STATES[s.toLowerCase()] ?? null;
 }
@@ -1020,14 +1024,23 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
   else w.blank(OCF_FILES.manifest, issuerId, "legal_name", issuer);
   if (ledger.incorporated) issuer.formation_date = ledger.incorporated;
   else w.blank(OCF_FILES.manifest, issuerId, "formation_date", issuer);
-  const state = typeof company?.state === "string" ? company.state : null;
+  const state = typeof company?.state === "string" && company.state.trim() !== "" ? company.state.trim() : null;
   const code = state ? stateCode(state) : null;
   if (code) {
     issuer.country_of_formation = "US";
     issuer.country_subdivision_of_formation = code;
   } else {
     w.blank(OCF_FILES.manifest, issuerId, "country_of_formation", issuer);
-    if (state) issuer.country_subdivision_name_of_formation = state;
+    // O17 (11o2): OCF 1.2.0's issuer takes the state of formation only as its subdivision's code, and allows no other
+    // field, so a state the export can't give a code for isn't written. The country is still asked.
+    if (state) {
+      w.note(
+        "state_not_written",
+        `The company's state of incorporation, recorded as ${state}, isn't written: OCF 1.2.0 takes a state only as its code, and the export reads a US state by its name or its code.`,
+        issuerId,
+        "country_subdivision_of_formation",
+      );
+    }
   }
 
   const manifest: Json = { file_type: "OCF_MANIFEST_FILE", ocf_version: "1.2.0", as_of: asOf, issuer };

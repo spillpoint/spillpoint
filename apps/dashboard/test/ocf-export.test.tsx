@@ -414,6 +414,32 @@ describe("the notes, in the engine's words", () => {
     );
     expect(left()).toBe("33 answers are left before the download.");
   });
+
+  // 11o2: OCF 1.2.0's issuer takes the state of formation only as its code (O17).
+  it("say when the company's state isn't written, naming it as the record has it, and the country is asked", async () => {
+    render(<App />);
+    await openFile("quillfern.json", JSON.stringify(quillfernFile((l) => ((l.company as Json).state = "Ontario"))));
+    openExport("2024-08-01");
+    const notes = [...exportPanel()!.querySelectorAll(".ocf-export__notes > li")].map((li) => li.textContent);
+    expect(notes).toContain(
+      "The company's state of incorporation, recorded as Ontario, isn't written: OCF 1.2.0 takes a state only as its code, and the export reads a US state by its name or its code.",
+    );
+    expect(questions().map((q) => q.label)).toContain("The country it's incorporated in, by its two-letter code");
+  });
+
+  it("write a state worded as its certificate of incorporation words it, State of Delaware, as DE, with no note and no country asked", async () => {
+    render(<App />);
+    await openFile("quillfern.json", JSON.stringify(quillfernFile((l) => ((l.company as Json).state = "State of Delaware"))));
+    openExport("2024-08-01");
+    const notes = [...exportPanel()!.querySelectorAll(".ocf-export__notes > li")].map((li) => li.textContent ?? "");
+    expect(notes.filter((n) => n.includes("state of incorporation"))).toEqual([]);
+    expect(questions().map((q) => q.label)).not.toContain("The country it's incorporated in, by its two-letter code");
+    answerAll();
+    click("Download the OCF package");
+    const { files } = await downloadedPackage();
+    const issuer = (files.find((f) => f.name === "Manifest.ocf.json")!.content as Json).issuer as Json;
+    expect([issuer.country_of_formation, issuer.country_subdivision_of_formation]).toEqual(["US", "DE"]);
+  });
 });
 
 describe("the questions", () => {
