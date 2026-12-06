@@ -1,0 +1,1057 @@
+{
+  "case": "history-03-read",
+  "worked_by": "hand (DERIVATION.md)",
+  "base": "history-01-quillfern",
+  "package": "ocf-12-ledger",
+  "fixtures": {
+    "authorized-shares-adjusted.json": {
+      "ledger_change": [
+        {"op": "set", "path": "company.authorized[0].shares", "value": 40000000},
+        {"op": "set", "path": "events.seed.series.authorized_shares", "value": 5000000}
+      ],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {"TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT": 2},
+        "notes_added": [{"code": "authorized_as_of", "subject": "common"}, {"code": "authorized_as_of", "subject": "seed"}]
+      },
+      "left_out_added": ["tx-au1", "tx-au2"]
+    },
+    "cost-basis.json": {
+      "ledger_change": [],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_removed": [{"code": "purchase_amounts_worked_out", "subject": "seed"}]
+      }
+    },
+    "financing-dated-otherwise.json": {
+      "ledger_change": [{"op": "set", "path": "events.seed.id", "value": "fin-seed"}],
+      "report": {
+        "read": {
+          "FINANCING": 1,
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_added": [
+          {"code": "financing_name_not_kept", "subject": "fin-seed"},
+          {"code": "financing_date_differs", "subject": "fin-seed"},
+          {"code": "purchase_amounts_worked_out", "subject": "fin-seed"},
+          {"code": "no_term_sheet_field", "subject": "fin-seed"}
+        ],
+        "notes_removed": [{"code": "purchase_amounts_worked_out", "subject": "seed"}, {"code": "no_term_sheet_field", "subject": "seed"}]
+      },
+      "sources": [{"event": "fin-seed", "from": ["fin-seed", "tx-11", "tx-12", "tx-13", "tx-14"]}],
+      "sources_removed": ["seed"]
+    },
+    "grant-expiring-after-the-last-transaction.json": {
+      "ledger_change": [{"op": "set", "path": "events.tx-08.grants[0].expires", "value": "2025-06-30"}],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {}
+      }
+    },
+    "grant-past-expiry.json": {
+      "ledger_change": [{"op": "set", "path": "events.tx-08.grants[0].expires", "value": "2024-12-31"}],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {}
+      }
+    },
+    "later-closing-in-a-financing.json": {
+      "ledger_change": [
+        {"op": "set", "path": "events.series_a.id", "value": "fin-series-a"},
+        {
+          "op": "insert_after",
+          "event": "fin-series-a",
+          "new": {
+            "id": "tx-lc1",
+            "date": "2024-06-15",
+            "type": "later_closing",
+            "round": "fin-series-a",
+            "purchases": [{"lot": "pa-v1", "holder": "trust_v", "amount": "250000", "shares": 250000}]
+          }
+        }
+      ],
+      "report": {
+        "read": {
+          "FINANCING": 1,
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 14,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_added": [
+          {"code": "financing_name_not_kept", "subject": "fin-series-a"},
+          {"code": "purchase_amounts_worked_out", "subject": "fin-series-a"},
+          {"code": "no_term_sheet_field", "subject": "fin-series-a"},
+          {"code": "purchase_amounts_worked_out", "subject": "tx-lc1"}
+        ],
+        "notes_removed": [{"code": "purchase_amounts_worked_out", "subject": "series_a"}, {"code": "no_term_sheet_field", "subject": "series_a"}]
+      },
+      "export_answers_added": [
+        {"file": "Transactions.ocf.json", "id": "tx:fin-series-a:3", "field": "new_ratio_conversion_mechanism.rounding_type", "value": "NORMAL"}
+      ],
+      "export_answers_removed": [{"file": "Transactions.ocf.json", "id": "tx:series_a:3", "field": "new_ratio_conversion_mechanism.rounding_type"}],
+      "sources": [{"event": "fin-series-a", "from": ["fin-series-a", "tx-26", "tx-27", "tx-28", "tx-29"]}, {"event": "tx-lc1", "from": ["tx-lc1"]}],
+      "sources_removed": ["series_a"]
+    },
+    "later-closing-readjusts.json": {
+      "ledger_change": [
+        {
+          "op": "insert_after",
+          "event": "series_a",
+          "new": {
+            "id": "tx-lc1",
+            "date": "2024-06-15",
+            "type": "later_closing",
+            "round": "series_a",
+            "purchases": [{"lot": "pa-v1", "holder": "trust_v", "amount": "250000", "shares": 250000}]
+          }
+        },
+        {"op": "set", "path": "events.series_a.conversion_prices", "value": {"seed": "0.98"}}
+      ],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 2,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 14,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_added": [{"code": "purchase_amounts_worked_out", "subject": "tx-lc1"}, {"code": "later_closing_conversion_price", "subject": "tx-lc2"}]
+      },
+      "sources": [{"event": "series_a", "from": ["tx-26", "tx-27", "tx-28", "tx-29", "tx-lc2"]}, {"event": "tx-lc1", "from": ["tx-lc1"]}]
+    },
+    "later-closing.json": {
+      "ledger_change": [
+        {
+          "op": "insert_after",
+          "event": "series_a",
+          "new": {
+            "id": "tx-lc1",
+            "date": "2024-06-15",
+            "type": "later_closing",
+            "round": "series_a",
+            "purchases": [{"lot": "pa-v1", "holder": "trust_v", "amount": "250000", "shares": 250000}]
+          }
+        }
+      ],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 14,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_added": [{"code": "purchase_amounts_worked_out", "subject": "tx-lc1"}]
+      },
+      "sources": [{"event": "tx-lc1", "from": ["tx-lc1"]}]
+    },
+    "note.json": {
+      "ledger_change": [
+        {
+          "op": "insert_after",
+          "event": "tx-31",
+          "new": {
+            "id": "tx-n1",
+            "date": "2025-01-15",
+            "type": "notes",
+            "notes": [
+              {
+                "id": "note-v1",
+                "holder": "trust_v",
+                "principal": "200000",
+                "interest_rate": "0.06",
+                "interest_method": "simple",
+                "issue_date": "2025-01-15",
+                "valuation_cap": "15000000",
+                "cap_type": "pre_money",
+                "conversion_base": "with_pool",
+                "discount": "0.2",
+                "repayment_multiple": "1"
+              }
+            ]
+          }
+        }
+      ],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 2,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_added": [{"code": "note_cap_read_as_pre_money", "subject": "note-v1"}]
+      },
+      "export_answers_added": [{"file": "Transactions.ocf.json", "id": "tx:tx-n1:1", "field": "seniority", "value": 1}],
+      "sources": [{"event": "tx-n1", "from": ["tx-n1"]}]
+    },
+    "option-grant-type.json": {
+      "ledger_change": [{"op": "set", "path": "events.tx-15.grants[0].kind", "value": "nso"}],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {}
+      }
+    },
+    "plan-defined-all-returned.json": {
+      "ledger_change": [],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_PLAN_RETURN_TO_POOL": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_added": [
+          {"code": "plan_answer_from_returns", "subject": "plan"},
+          {"code": "text_not_carried", "subject": "tx-rp1", "field": "reason_text"},
+          {"code": "text_not_carried", "subject": "tx-rp2", "field": "reason_text"}
+        ]
+      },
+      "left_out_added": ["tx-rp1", "tx-rp2"]
+    },
+    "plan-defined-none-returned.json": {
+      "ledger_change": [{"op": "set", "path": "plan.returns_to_pool", "value": false}],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_added": [{"code": "plan_answer_from_returns", "subject": "plan"}]
+      }
+    },
+    "plan-hold-as-capital-stock.json": {
+      "ledger_change": [{"op": "set", "path": "plan.returns_to_pool", "value": false}],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {}
+      }
+    },
+    "plan-no-approval-date.json": {
+      "ledger_change": [],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_added": [{"code": "plan_adoption_dated", "subject": "plan"}],
+        "notes_removed": [{"code": "plan_adoption_dated", "subject": "plan", "field": "board_approval_date"}]
+      }
+    },
+    "plan-no-behavior-nothing-cancelled.json": {
+      "ledger_change": [
+        {"op": "remove", "path": "events[20]"},
+        {"op": "remove", "path": "events[11]"},
+        {"op": "set", "path": "plan.returns_to_pool", "value": null}
+      ],
+      "fill": [{"plan": "plan", "field": "returns_to_pool", "value": true}],
+      "to_fill_added": [{"plan": "plan", "field": "returns_to_pool"}],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_removed": [
+          {"code": "text_not_carried", "subject": "tx-16", "field": "reason_text"},
+          {"code": "text_not_carried", "subject": "tx-32", "field": "reason_text"}
+        ]
+      },
+      "export_answers_removed": [
+        {"file": "Transactions.ocf.json", "id": "tx:tx-16:1", "field": "reason_text"},
+        {"file": "Transactions.ocf.json", "id": "tx:tx-32:1", "field": "reason_text"}
+      ],
+      "sources_removed": ["tx-16", "tx-32"]
+    },
+    "plan-retire.json": {
+      "ledger_change": [{"op": "set", "path": "plan.returns_to_pool", "value": false}],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {}
+      }
+    },
+    "plan-stock-repurchased.json": {
+      "ledger_change": [
+        {
+          "op": "insert_after",
+          "event": "tx-09",
+          "new": {
+            "id": "tx-ps1",
+            "date": "2022-01-10",
+            "type": "issue",
+            "security": {"id": "common", "name": "Common Stock", "kind": "common"},
+            "issues": [{"lot": "cs-f1", "holder": "employee_f", "shares": 50000, "under_plan": true, "price_paid": "0.1"}]
+          }
+        },
+        {
+          "op": "insert_after",
+          "event": "tx-19",
+          "new": {"id": "tx-ps2", "date": "2023-06-15", "type": "repurchase", "lot": "cs-f1", "shares": 20000, "price_paid": "0.1"}
+        }
+      ],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 14,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 2,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_added": [{"code": "plan_stock_returned", "subject": "tx-ps2"}]
+      },
+      "sources": [{"event": "tx-ps1", "from": ["tx-ps1"]}, {"event": "tx-ps2", "from": ["tx-ps2"]}]
+    },
+    "plan-stockholder-approval.json": {
+      "ledger_change": [{"op": "set", "path": "events.plan.date", "value": "2021-09-15"}],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_added": [{"code": "plan_adoption_dated", "subject": "plan", "field": "stockholder_approval_date"}],
+        "notes_removed": [{"code": "plan_adoption_dated", "subject": "plan", "field": "board_approval_date"}]
+      }
+    },
+    "reissuance.json": {
+      "ledger_change": [
+        {
+          "op": "insert_after",
+          "event": "tx-24",
+          "new": {"id": "tx-ri3", "date": "2024-03-01", "type": "repurchase", "lot": "cs-b1", "shares": 250000, "price_paid": "0.25"}
+        }
+      ],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 14,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REISSUANCE": 1,
+          "TX_STOCK_REPURCHASE": 2,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_added": [{"code": "kept_in_lot", "subject": "cs-b2"}]
+      },
+      "sources": [{"event": "tx-ri3", "from": ["tx-ri3"]}],
+      "left_out_added": ["tx-ri1", "tx-ri2"]
+    },
+    "round-price-from-purchases.json": {
+      "ledger_change": [],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_added": [{"code": "round_price_from_purchases", "subject": "series_a"}]
+      }
+    },
+    "safe-changes-hands-twice.json": {
+      "ledger_change": [
+        {"op": "set", "path": "events.tx-10.safes[0].id", "value": "safe-s3"},
+        {
+          "op": "insert_after",
+          "event": "tx-10",
+          "new": {"id": "tx-st1", "date": "2022-03-01", "type": "transfer", "safe": "safe-s3", "to": "trust_v"}
+        },
+        {
+          "op": "insert_after",
+          "event": "tx-st1",
+          "new": {"id": "tx-st3", "date": "2022-05-01", "type": "transfer", "safe": "safe-s3", "to": "fund_u"}
+        },
+        {"op": "set", "path": "events.seed.conversions[0].safe", "value": "safe-s3"}
+      ],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 3,
+          "TX_CONVERTIBLE_TRANSFER": 2,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_added": [{"code": "convertible_named_by_last_id", "subject": "safe-s3"}]
+      },
+      "export_answers_added": [
+        {"file": "Transactions.ocf.json", "id": "tx:tx-st1:2", "field": "seniority", "value": 1},
+        {"file": "Transactions.ocf.json", "id": "tx:tx-st3:2", "field": "seniority", "value": 1}
+      ],
+      "sources": [{"event": "tx-st1", "from": ["tx-st1", "tx-st2"]}, {"event": "tx-st3", "from": ["tx-st3", "tx-st4"]}]
+    },
+    "safe-repaid.json": {
+      "ledger_change": [
+        {
+          "op": "insert_after",
+          "event": "tx-10",
+          "new": {
+            "id": "tx-sv1",
+            "date": "2022-03-01",
+            "type": "safes",
+            "safes": [{"id": "safe-v1", "holder": "trust_v", "purchase_amount": "100000", "post_money_cap": "6000000", "discount": "0"}]
+          }
+        },
+        {
+          "op": "insert_after",
+          "event": "tx-sv1",
+          "new": {"id": "tx-sv2", "date": "2022-06-01", "type": "end_convertible", "safe": "safe-v1", "reason": "repaid"}
+        }
+      ],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CANCELLATION": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 2,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {}
+      },
+      "export_answers_added": [{"file": "Transactions.ocf.json", "id": "tx:tx-sv1:1", "field": "seniority", "value": 1}],
+      "sources": [{"event": "tx-sv1", "from": ["tx-sv1"]}, {"event": "tx-sv2", "from": ["tx-sv2"]}]
+    },
+    "series-of-its-own.json": {
+      "ledger_change": [
+        {
+          "op": "set",
+          "path": "events.seed.conversions[0].series",
+          "value": {"id": "seed_safes", "name": "Seed Preferred (from SAFEs)", "original_issue_price": "0.96", "authorized_shares": 300000}
+        },
+        {"op": "set", "path": "events.seed.seniority", "value": [["seed", "seed_safes"]]},
+        {"op": "set", "path": "events.series_a.seniority", "value": [["series_a"], ["seed", "seed_safes"]]}
+      ],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 4,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_added": [
+          {"code": "no_anti_dilution_field", "subject": "seed_safes"},
+          {"code": "participation_cap_includes_preference", "subject": "seed_safes"},
+          {"code": "conversion_rounding_not_modeled", "subject": "seed_safes"}
+        ]
+      },
+      "export_answers_added": [
+        {"file": "StockClasses.ocf.json", "id": "seed_safes", "field": "votes_per_share", "value": "1"},
+        {"file": "StockClasses.ocf.json", "id": "seed_safes", "field": "conversion_rights[0].conversion_mechanism.rounding_type", "value": "NORMAL"}
+      ]
+    },
+    "set-aside.json": {
+      "ledger_change": [],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {
+          "CE_STAKEHOLDER_RELATIONSHIP": 1,
+          "CE_STAKEHOLDER_STATUS": 1,
+          "DOCUMENT": 1,
+          "STOCK_LEGEND_TEMPLATE": 1,
+          "TX_CONVERTIBLE_ACCEPTANCE": 1,
+          "TX_EQUITY_COMPENSATION_ACCEPTANCE": 1,
+          "TX_ISSUER_AUTHORIZED_SHARES_ADJUSTMENT": 1,
+          "TX_PLAN_SECURITY_ACCEPTANCE": 1,
+          "TX_STOCK_ACCEPTANCE": 1,
+          "TX_VESTING_ACCELERATION": 1,
+          "TX_VESTING_EVENT": 1,
+          "TX_VESTING_START": 1,
+          "VALUATION": 1,
+          "VESTING_TERMS": 1
+        },
+        "notes_added": [{"code": "issuer_authorized_set_aside", "subject": "issuer-quillfern"}]
+      },
+      "left_out_added": ["tx-sa1", "tx-sa2", "tx-sa3", "tx-sa4", "tx-sa5", "tx-sa6", "tx-sa7", "tx-sa8", "tx-sa9", "tx-sa10"]
+    },
+    "stock-cancellation.json": {
+      "ledger_change": [
+        {
+          "op": "insert_after",
+          "event": "tx-24",
+          "new": {"id": "tx-sc1", "date": "2024-03-01", "type": "repurchase", "lot": "cs-b1", "shares": 400000}
+        }
+      ],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CANCELLATION": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_added": [
+          {"code": "stock_cancellation_as_repurchase", "subject": "tx-sc1"},
+          {"code": "text_not_carried", "subject": "tx-sc1", "field": "reason_text"}
+        ]
+      },
+      "sources": [{"event": "tx-sc1", "from": ["tx-sc1"]}]
+    },
+    "transfer-at-its-own-price.json": {
+      "ledger_change": [],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_added": [{"code": "transfer_price_not_kept", "subject": "cs-v1"}]
+      }
+    },
+    "two-rounds-on-one-date.json": {
+      "ledger_change": [
+        {
+          "op": "insert_after",
+          "event": "series_a",
+          "new": {
+            "id": "series_a2",
+            "date": "2024-05-01",
+            "type": "recorded_round",
+            "series": {
+              "id": "series_a2",
+              "name": "Series A-2 Preferred",
+              "kind": "preferred",
+              "preference_multiple": "1",
+              "participation": "non_participating",
+              "cap_multiple": null,
+              "anti_dilution": "none",
+              "authorized_shares": 1000000
+            },
+            "price_per_share": "1.10",
+            "purchases": [{"lot": "pa2-v1", "holder": "trust_v", "amount": "220000", "shares": 200000}],
+            "conversions": [],
+            "seniority": [["series_a", "series_a2"], ["seed"]]
+          }
+        }
+      ],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 4,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 14,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2
+        },
+        "not_needed": {},
+        "notes_added": [
+          {"code": "no_anti_dilution_field", "subject": "series_a2"},
+          {"code": "participation_cap_includes_preference", "subject": "series_a2"},
+          {"code": "conversion_rounding_not_modeled", "subject": "series_a2"},
+          {"code": "purchase_amounts_worked_out", "subject": "series_a2"},
+          {"code": "no_term_sheet_field", "subject": "series_a2"}
+        ]
+      },
+      "export_answers_added": [
+        {"file": "StockClasses.ocf.json", "id": "series_a2", "field": "votes_per_share", "value": "1"},
+        {"file": "StockClasses.ocf.json", "id": "series_a2", "field": "conversion_rights[0].conversion_mechanism.rounding_type", "value": "NORMAL"}
+      ],
+      "sources": [{"event": "series_a2", "from": ["tx-a2"]}]
+    },
+    "warrant-exercised-in-part.json": {
+      "ledger_change": [
+        {
+          "op": "insert_after",
+          "event": "tx-15",
+          "new": {
+            "id": "tx-w1",
+            "date": "2023-01-10",
+            "type": "issue_warrants",
+            "warrants": [{"lot": "wt-t1", "holder": "seed_fund_t", "shares": 100000, "strike": "0.5", "underlying": "common"}]
+          }
+        },
+        {
+          "op": "insert_after",
+          "event": "tx-24",
+          "new": {"id": "tx-w2", "date": "2024-03-01", "type": "exercise", "lot": "wt-t1", "shares": 40000, "new_lot": "cs-t1", "price_paid": "0.5"}
+        },
+        {"op": "insert_after", "event": "tx-w2", "new": {"id": "tx-w2:rest", "date": "2024-03-01", "type": "cancel", "lot": "wt-t1", "shares": 60000}}
+      ],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 14,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2,
+          "TX_WARRANT_EXERCISE": 1,
+          "TX_WARRANT_ISSUANCE": 1
+        },
+        "not_needed": {},
+        "notes_added": [{"code": "warrant_expiry_not_kept", "subject": "wt-t1"}, {"code": "warrant_rest_cancelled", "subject": "tx-w2"}]
+      },
+      "export_answers_added": [
+        {"file": "Transactions.ocf.json", "id": "tx:tx-w1:1", "field": "purchase_price", "value": {"amount": "0.00", "currency": "USD"}}
+      ],
+      "sources": [{"event": "tx-w1", "from": ["tx-w1"]}, {"event": "tx-w2", "from": ["tx-w2", "tx-w3"]}, {"event": "tx-w2:rest", "from": ["tx-w2"]}]
+    },
+    "warrant-expired.json": {
+      "ledger_change": [
+        {
+          "op": "insert_after",
+          "event": "tx-09",
+          "new": {
+            "id": "tx-w4",
+            "date": "2022-01-10",
+            "type": "issue_warrants",
+            "warrants": [{"lot": "wt-u1", "holder": "fund_u", "shares": 50000, "strike": "0.8", "underlying": "common"}]
+          }
+        },
+        {
+          "op": "insert_after",
+          "event": "series_a",
+          "new": {"id": "wt-u1:expired", "date": "2024-07-01", "type": "cancel", "lot": "wt-u1", "shares": 50000, "reason": "expired"}
+        }
+      ],
+      "report": {
+        "read": {
+          "ISSUER": 1,
+          "STAKEHOLDER": 10,
+          "STOCK_CLASS": 3,
+          "STOCK_PLAN": 1,
+          "TX_CONVERTIBLE_CONVERSION": 1,
+          "TX_CONVERTIBLE_ISSUANCE": 1,
+          "TX_EQUITY_COMPENSATION_CANCELLATION": 2,
+          "TX_EQUITY_COMPENSATION_EXERCISE": 2,
+          "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+          "TX_EQUITY_COMPENSATION_REPRICING": 1,
+          "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+          "TX_STOCK_CLASS_SPLIT": 1,
+          "TX_STOCK_ISSUANCE": 13,
+          "TX_STOCK_PLAN_POOL_ADJUSTMENT": 2,
+          "TX_STOCK_REPURCHASE": 1,
+          "TX_STOCK_RETRACTION": 1,
+          "TX_STOCK_TRANSFER": 2,
+          "TX_WARRANT_ISSUANCE": 1
+        },
+        "not_needed": {},
+        "notes_added": [{"code": "warrant_expiry_cancelled", "subject": "wt-u1"}]
+      },
+      "export_answers_added": [
+        {"file": "Transactions.ocf.json", "id": "tx:tx-w4:1", "field": "purchase_price", "value": {"amount": "0.00", "currency": "USD"}}
+      ],
+      "sources": [{"event": "tx-w4", "from": ["tx-w4"]}, {"event": "wt-u1:expired", "from": ["tx-w4"]}]
+    }
+  }
+}

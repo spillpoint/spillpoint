@@ -85,7 +85,7 @@ const historyDirs = readdirSync(CASES, { withFileTypes: true })
 
 describe("history cases (C22)", () => {
   it("are left out of the exit and round cases, and of every runner's list", () => {
-    expect(historyDirs).toEqual(["history-01-quillfern", "history-02-millrace"]);
+    expect(historyDirs).toEqual(["history-01-quillfern", "history-02-millrace", "history-03-read"]);
     expect(caseDirs.filter((d) => d.startsWith("history-"))).toEqual([]);
     expect(ALL_CASES.filter((d) => d.startsWith("history-"))).toEqual([]);
   });

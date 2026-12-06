@@ -1,0 +1,101 @@
+{
+  "about": "Angel S transfers the SAFE whole to Trust V on Mar 1, 2022, and Trust V to Fund U on May 1, 2022; it converts in the Seed for Fund U. A SAFE that changed hands whole is one, named by its last security's id, safe-s3, from its issuance on Feb 1, 2022 (O24).",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-10",
+      "object": {
+        "object_type": "TX_CONVERTIBLE_TRANSFER",
+        "id": "tx-st1",
+        "date": "2022-03-01",
+        "security_id": "safe-s1",
+        "amount": {"amount": "250000", "currency": "USD"},
+        "resulting_security_ids": ["safe-s2"]
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-st1",
+      "object": {
+        "object_type": "TX_CONVERTIBLE_ISSUANCE",
+        "id": "tx-st2",
+        "date": "2022-03-01",
+        "security_id": "safe-s2",
+        "custom_id": "SAFE-S2",
+        "stakeholder_id": "trust_v",
+        "convertible_type": "SAFE",
+        "investment_amount": {"amount": "250000", "currency": "USD"},
+        "seniority": 1,
+        "security_law_exemptions": [],
+        "conversion_triggers": [
+          {
+            "type": "AUTOMATIC_ON_CONDITION",
+            "trigger_id": "equity-financing",
+            "trigger_condition": "An equity financing.",
+            "conversion_right": {
+              "type": "CONVERTIBLE_CONVERSION_RIGHT",
+              "converts_to_future_round": true,
+              "conversion_mechanism": {
+                "type": "SAFE_CONVERSION",
+                "conversion_mfn": false,
+                "exit_multiple": {"numerator": "1", "denominator": "1"},
+                "conversion_discount": "0.20"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-st2",
+      "object": {
+        "object_type": "TX_CONVERTIBLE_TRANSFER",
+        "id": "tx-st3",
+        "date": "2022-05-01",
+        "security_id": "safe-s2",
+        "amount": {"amount": "250000", "currency": "USD"},
+        "resulting_security_ids": ["safe-s3"]
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-st3",
+      "object": {
+        "object_type": "TX_CONVERTIBLE_ISSUANCE",
+        "id": "tx-st4",
+        "date": "2022-05-01",
+        "security_id": "safe-s3",
+        "custom_id": "SAFE-S3",
+        "stakeholder_id": "fund_u",
+        "convertible_type": "SAFE",
+        "investment_amount": {"amount": "250000", "currency": "USD"},
+        "seniority": 1,
+        "security_law_exemptions": [],
+        "conversion_triggers": [
+          {
+            "type": "AUTOMATIC_ON_CONDITION",
+            "trigger_id": "equity-financing",
+            "trigger_condition": "An equity financing.",
+            "conversion_right": {
+              "type": "CONVERTIBLE_CONVERSION_RIGHT",
+              "converts_to_future_round": true,
+              "conversion_mechanism": {
+                "type": "SAFE_CONVERSION",
+                "conversion_mfn": false,
+                "exit_multiple": {"numerator": "1", "denominator": "1"},
+                "conversion_discount": "0.20"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {"op": "set", "path": "tx-13.security_id", "value": "safe-s3"},
+    {"op": "set", "path": "tx-14.stakeholder_id", "value": "fund_u"}
+  ]
+}

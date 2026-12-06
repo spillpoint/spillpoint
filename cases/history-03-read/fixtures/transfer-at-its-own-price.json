@@ -1,0 +1,4 @@
+{
+  "about": "Trust V's 500,000 from Founder A's transfer on Sep 1, 2023 are issued at $0.50 a share, what it paid, where A's were $0.0001. A transfer moves shares at their terms, so the price isn't kept (O23).",
+  "change": [{"op": "set", "path": "tx-21.share_price", "value": {"amount": "0.50", "currency": "USD"}}]
+}

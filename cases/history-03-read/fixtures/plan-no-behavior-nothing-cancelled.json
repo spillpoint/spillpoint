@@ -1,0 +1,4 @@
+{
+  "about": "The plan gives no cancellation behavior, and nothing under it is cancelled: the two cancellations are left out. OCF doesn't settle whether cancelled grants go back, so the plan's question is asked (O23, L4).",
+  "change": [{"op": "remove", "path": "plan.default_cancellation_behavior"}, {"op": "remove", "path": "tx-16"}, {"op": "remove", "path": "tx-32"}]
+}

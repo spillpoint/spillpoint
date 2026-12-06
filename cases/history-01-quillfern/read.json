@@ -191,7 +191,18 @@
         {"code": "no_term_sheet_field", "subject": "series_a"},
         {"code": "text_not_carried", "subject": "tx-32", "field": "reason_text"}
       ]
-    }
+    },
+    "export_answers": [
+      {"file": "StockClasses.ocf.json", "id": "common", "field": "votes_per_share", "value": "1"},
+      {"file": "Transactions.ocf.json", "id": "tx:tx-10:1", "field": "seniority", "value": 1},
+      {"file": "StockClasses.ocf.json", "id": "seed", "field": "votes_per_share", "value": "1"},
+      {"file": "StockClasses.ocf.json", "id": "seed", "field": "conversion_rights[0].conversion_mechanism.rounding_type", "value": "NORMAL"},
+      {"file": "Transactions.ocf.json", "id": "tx:tx-16:1", "field": "reason_text", "value": "Unvested when Employee E left."},
+      {"file": "Transactions.ocf.json", "id": "tx:series_a:3", "field": "new_ratio_conversion_mechanism.rounding_type", "value": "NORMAL"},
+      {"file": "StockClasses.ocf.json", "id": "series_a", "field": "votes_per_share", "value": "1"},
+      {"file": "StockClasses.ocf.json", "id": "series_a", "field": "conversion_rights[0].conversion_mechanism.rounding_type", "value": "NORMAL"},
+      {"file": "Transactions.ocf.json", "id": "tx:tx-32:1", "field": "reason_text", "value": "Left before the one-year cliff."}
+    ]
   },
   "sources": [
     {"event": "tx-01", "from": ["tx-01"]},

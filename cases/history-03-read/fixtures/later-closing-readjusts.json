@@ -1,0 +1,40 @@
+{
+  "about": "The later closing on Jun 15, 2024, with the Seed's conversion price readjusted that day to $0.98, a ratio of 60 for 49, on the round's whole size. Within the 90 days, it's the round's conversion price as readjusted at its last closing (O23, L12).",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-29",
+      "object": {
+        "object_type": "TX_STOCK_ISSUANCE",
+        "id": "tx-lc1",
+        "date": "2024-06-15",
+        "security_id": "pa-v1",
+        "custom_id": "PA-V1",
+        "stakeholder_id": "trust_v",
+        "stock_class_id": "series_a",
+        "share_price": {"amount": "1.00", "currency": "USD"},
+        "quantity": "250000",
+        "security_law_exemptions": [],
+        "stock_legend_ids": []
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-lc1",
+      "object": {
+        "object_type": "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT",
+        "id": "tx-lc2",
+        "date": "2024-06-15",
+        "stock_class_id": "seed",
+        "new_ratio_conversion_mechanism": {
+          "type": "RATIO_CONVERSION",
+          "conversion_price": {"amount": "0.98", "currency": "USD"},
+          "ratio": {"numerator": "60", "denominator": "49"},
+          "rounding_type": "NORMAL"
+        }
+      }
+    }
+  ]
+}

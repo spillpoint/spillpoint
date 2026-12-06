@@ -1,0 +1,23 @@
+{
+  "about": "Trust V buys 250,000 more Series A at $1.00 on Jun 15, 2024, 45 days after the round's first closing, with no Financing. A later issuance of the round's class, not another transaction's result, is a later closing (O25, L12).",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-29",
+      "object": {
+        "object_type": "TX_STOCK_ISSUANCE",
+        "id": "tx-lc1",
+        "date": "2024-06-15",
+        "security_id": "pa-v1",
+        "custom_id": "PA-V1",
+        "stakeholder_id": "trust_v",
+        "stock_class_id": "series_a",
+        "share_price": {"amount": "1.00", "currency": "USD"},
+        "quantity": "250000",
+        "security_law_exemptions": [],
+        "stock_legend_ids": []
+      }
+    }
+  ]
+}

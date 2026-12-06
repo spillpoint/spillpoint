@@ -1,0 +1,48 @@
+{
+  "about": "Founder B's certificate is reissued on Jan 20, 2023, as cs-b2, and the company repurchases 250,000 of cs-b2 at $0.25 on Mar 1, 2024. The reissuance moves no shares, so it's no event: cs-b2 stays in B's lot cs-b1, and the repurchase names that lot (O24).",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-15",
+      "object": {
+        "object_type": "TX_STOCK_REISSUANCE",
+        "id": "tx-ri1",
+        "date": "2023-01-20",
+        "security_id": "cs-b1",
+        "resulting_security_ids": ["cs-b2"]
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-ri1",
+      "object": {
+        "object_type": "TX_STOCK_ISSUANCE",
+        "id": "tx-ri2",
+        "date": "2023-01-20",
+        "security_id": "cs-b2",
+        "custom_id": "CS-B2",
+        "stakeholder_id": "founder_b",
+        "stock_class_id": "common",
+        "share_price": {"amount": "0.0001", "currency": "USD"},
+        "quantity": "4000000",
+        "security_law_exemptions": [],
+        "stock_legend_ids": []
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-25",
+      "object": {
+        "object_type": "TX_STOCK_REPURCHASE",
+        "id": "tx-ri3",
+        "date": "2024-03-01",
+        "security_id": "cs-b2",
+        "quantity": "250000",
+        "price": {"amount": "0.25", "currency": "USD"}
+      }
+    }
+  ]
+}

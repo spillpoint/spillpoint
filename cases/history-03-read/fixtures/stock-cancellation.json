@@ -1,0 +1,18 @@
+{
+  "about": "400,000 of Founder B's common cancelled on Mar 1, 2024, unvested when B left. The ledger's one event that takes shares out of a stock lot is a repurchase, so it's one with no price paid (O23); B's stock isn't the plan's, so the shares are retired, as readOcf has them.",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-25",
+      "object": {
+        "object_type": "TX_STOCK_CANCELLATION",
+        "id": "tx-sc1",
+        "date": "2024-03-01",
+        "security_id": "cs-b1",
+        "quantity": "400000",
+        "reason_text": "Unvested shares forfeited when Founder B left."
+      }
+    }
+  ]
+}

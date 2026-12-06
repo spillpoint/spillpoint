@@ -1,0 +1,34 @@
+{
+  "about": "Fund U holds a warrant for 50,000 common at $0.80 from Jan 10, 2022, which expires unexercised on Jun 30, 2024. A ledger warrant has no expiry, so the import records it as cancelled, expired, the day after (O23).",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-09",
+      "object": {
+        "object_type": "TX_WARRANT_ISSUANCE",
+        "id": "tx-w4",
+        "date": "2022-01-10",
+        "security_id": "wt-u1",
+        "custom_id": "WT-U1",
+        "stakeholder_id": "fund_u",
+        "quantity": "50000",
+        "exercise_price": {"amount": "0.80", "currency": "USD"},
+        "purchase_price": {"amount": "0.00", "currency": "USD"},
+        "security_law_exemptions": [],
+        "warrant_expiration_date": "2024-06-30",
+        "exercise_triggers": [
+          {
+            "type": "ELECTIVE_AT_WILL",
+            "trigger_id": "wt-u1-exercise",
+            "conversion_right": {
+              "type": "WARRANT_CONVERSION_RIGHT",
+              "converts_to_stock_class_id": "common",
+              "conversion_mechanism": {"type": "FIXED_AMOUNT_CONVERSION", "converts_to_quantity": "50000"}
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

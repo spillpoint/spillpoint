@@ -1,0 +1,29 @@
+{
+  "about": "Common's authorized shares are raised to 40,000,000 and the Seed's to 5,000,000 on Apr 15, 2024. Each class's are its latest as of the package's date (O23, answer 7); the adjustments are set aside, as readOcf sets them aside.",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-25",
+      "object": {
+        "object_type": "TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT",
+        "id": "tx-au1",
+        "date": "2024-04-15",
+        "stock_class_id": "common",
+        "new_shares_authorized": "40000000"
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-au1",
+      "object": {
+        "object_type": "TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT",
+        "id": "tx-au2",
+        "date": "2024-04-15",
+        "stock_class_id": "seed",
+        "new_shares_authorized": "5000000"
+      }
+    }
+  ]
+}

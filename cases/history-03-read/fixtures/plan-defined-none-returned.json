@@ -1,0 +1,4 @@
+{
+  "about": "The plan decides grant by grant (DEFINED_PER_PLAN_SECURITY), and no share is returned. None of the cancelled shares is, so the plan doesn't return them (O23).",
+  "change": [{"op": "set", "path": "plan.default_cancellation_behavior", "value": "DEFINED_PER_PLAN_SECURITY"}]
+}

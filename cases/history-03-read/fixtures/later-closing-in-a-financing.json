@@ -1,0 +1,34 @@
+{
+  "about": "The same later closing, with a Financing, \"Series A\", naming the round's two first issuances and the later one. The round takes the Financing's id, and its name isn't kept (O24, O25).",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-29",
+      "object": {
+        "object_type": "TX_STOCK_ISSUANCE",
+        "id": "tx-lc1",
+        "date": "2024-06-15",
+        "security_id": "pa-v1",
+        "custom_id": "PA-V1",
+        "stakeholder_id": "trust_v",
+        "stock_class_id": "series_a",
+        "share_price": {"amount": "1.00", "currency": "USD"},
+        "quantity": "250000",
+        "security_law_exemptions": [],
+        "stock_legend_ids": []
+      }
+    },
+    {
+      "op": "add_file",
+      "name": "Financings.ocf.json",
+      "content": {
+        "file_type": "OCF_FINANCINGS_FILE",
+        "items": [
+          {"object_type": "FINANCING", "id": "fin-series-a", "name": "Series A", "date": "2024-05-01", "issuance_ids": ["tx-27", "tx-28", "tx-lc1"]}
+        ]
+      }
+    },
+    {"op": "set", "path": "manifest.financings_files", "value": [{"filepath": "Financings.ocf.json"}]}
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "about": "Angel S's SAFE converts into a class of its own, Seed Preferred (from SAFEs), at $0.96, with the Seed's rights and seniority, first issued only by its conversion. It's a series of its own in the Seed (R5, L13), and its preference is at its own price.",
+  "change": [
+    {
+      "op": "add",
+      "file": "StockClasses.ocf.json",
+      "after": "seed",
+      "object": {
+        "object_type": "STOCK_CLASS",
+        "id": "seed_safes",
+        "name": "Seed Preferred (from SAFEs)",
+        "class_type": "PREFERRED",
+        "default_id_prefix": "P-",
+        "initial_shares_authorized": "300000",
+        "votes_per_share": "1",
+        "seniority": "2",
+        "board_approval_date": "2022-08-01",
+        "price_per_share": {"amount": "0.96", "currency": "USD"},
+        "liquidation_preference_multiple": "1",
+        "conversion_rights": [
+          {
+            "type": "STOCK_CLASS_CONVERSION_RIGHT",
+            "converts_to_stock_class_id": "common",
+            "conversion_mechanism": {
+              "type": "RATIO_CONVERSION",
+              "conversion_price": {"amount": "0.96", "currency": "USD"},
+              "ratio": {"numerator": "1", "denominator": "1"},
+              "rounding_type": "NORMAL"
+            }
+          }
+        ],
+        "participation_cap_multiple": "1"
+      }
+    },
+    {"op": "set", "path": "tx-14.stock_class_id", "value": "seed_safes"}
+  ]
+}

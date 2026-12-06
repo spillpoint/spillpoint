@@ -421,7 +421,7 @@ Each is one branch and one PR, a review note, then a stop. The page builds from 
   - **`cases/history-04-refused`:** one for each `HistoryRefusal` term but the last two, each with its term, transaction and words.
   - **`cases/history-05-every-ocf-case`:** what each existing OCF case and fixture gives: its history read, refused by term, or `readOcf`'s own refusal. Larkspur's is refused at whatever comes first by date: it has an RSU, a transfer of options and a stock conversion, each of which refuses a history. Its consolidation joins two securities that may be one lot after its reissuance; 12b2 works that out.
 - **C22**, the history case folder. 0.8.0's plan holds C20 for Carta's, and C21 is the ledger's.
-- **Where it splits:** if 12b1 is more than an evening, Millrace moves to 12b2. If 12b2 is, the refusals go to a 12b3.
+- **Where it splits:** if 12b1 is more than an evening, Millrace moves to 12b2. If 12b2 is, the refusals go to a 12b3. It was (12b2's review note): 12b2 is `export_answers` in the two whole packages and `history-03-read`, and 12b3 is `history-04-refused` and `history-05-every-ocf-case`, which is mostly which refusal each existing package meets.
 
 **12c, the engine** (the lock back on), in two parts:
 - **12c1, `readOcfLedger`:**
@@ -432,7 +432,6 @@ Each is one branch and one PR, a review note, then a stop. The page builds from 
   - `writeOcf`'s Financing for each round, and each recorded round's purchase amounts as `cost_basis` (answer 3)
   - check 3 on every ledger case, fixture and round case
   - `scripts/ocf-schema-check.py` taking the Financing file and `cost_basis`
-  - **one more for it to check:** `writeOcf` writes `country_subdivision_name_of_formation` for a state that isn't a US state (`ocf-write.ts`, the issuer). OCF 1.2.0's issuer gives the state only as a code, so a test ledger with such a state shows whether that passes the schema. No case has one.
   - check 4's fuzz, `scripts/history-fuzz.ts`
 - **Where it splits:** 12c1 is the evening's. 12c2 is where a surprise in the round trip would show.
 

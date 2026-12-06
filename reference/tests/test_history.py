@@ -8,6 +8,8 @@
   named once, in an event or left out.
 - `reference/generate.py` passes `history-` folders by.
 - A fill names a blank, never what the package says.
+- history-03's fixtures (12b2): each has its reading and its results, and each ledger_change is C21's steps, made to
+  history-01's ledger without error, so a fixture can't drift from its base.
 """
 
 import contextlib
@@ -21,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import generate  # noqa: E402
 from spillpoint_ref.history import filled, run_history_case  # noqa: E402
-from spillpoint_ref.ledger import build_ledger  # noqa: E402
+from spillpoint_ref.ledger import apply_change, build_ledger  # noqa: E402
 
 CASES = Path(__file__).resolve().parent.parent.parent / "cases"
 HISTORY = sorted(p for p in CASES.iterdir() if p.name.startswith("history-"))
@@ -32,8 +34,8 @@ def read_json(path):
 
 
 class HistoryCases(unittest.TestCase):
-    def test_there_are_the_two_whole_packages(self):
-        self.assertEqual([p.name for p in HISTORY], ["history-01-quillfern", "history-02-millrace"])
+    def test_there_are_the_two_whole_packages_and_the_fixtures(self):
+        self.assertEqual([p.name for p in HISTORY], ["history-01-quillfern", "history-02-millrace", "history-03-read"])
 
     def test_history_02_is_what_the_reference_builds_from_its_ledger_and_its_fixture(self):
         folder = CASES / "history-02-millrace"
@@ -74,7 +76,7 @@ class HistoryCases(unittest.TestCase):
         self.assertEqual(same(last), same(imported))
 
     def test_sources_name_every_transaction_once(self):
-        for folder in HISTORY:
+        for folder in (p for p in HISTORY if "result" in read_json(p / "read.json")):
             read = read_json(folder / "read.json")
             events = [e["id"] for e in read["result"]["ledger"]["events"]]
             self.assertEqual([s["event"] for s in read["sources"]], events, folder.name)
@@ -82,6 +84,25 @@ class HistoryCases(unittest.TestCase):
             named = [x for s in read["sources"] for x in s["from"] if x in transactions] + read["left_out"]
             self.assertEqual(sorted(named), sorted(transactions), folder.name)
             self.assertEqual(len(named), len(set(named)), folder.name)
+
+    def test_history_03s_fixtures_each_have_a_reading_and_results(self):
+        folder = CASES / "history-03-read"
+        read, expected = read_json(folder / "read.json"), read_json(folder / "expected.json")
+        names = sorted(p.name for p in (folder / "fixtures").glob("*.json"))
+        self.assertEqual(len(names), 29)
+        self.assertEqual(sorted(read["fixtures"]), names)
+        self.assertEqual(sorted(expected["fixtures"]), names)
+        base = read_json(CASES / read["base"] / "read.json")["result"]["ledger"]
+        for name in names:
+            fixture = read_json(folder / "fixtures" / name)
+            self.assertEqual(sorted(fixture), sorted(k for k in ("about", "ocf_version", "change") if k in fixture), name)
+            fx = read["fixtures"][name]
+            changed = {e["id"] for e in apply_change(base, fx["ledger_change"])["events"]}
+            before = {e["id"] for e in base["events"]}
+            given = {src["event"] for src in fx.get("sources", [])}
+            self.assertLessEqual(given, changed, name)
+            self.assertFalse(set(fx.get("sources_removed", [])) & changed, name)
+            self.assertLessEqual(changed - before, given, name)
 
     def test_generate_passes_history_folders_by(self):
         out = io.StringIO()

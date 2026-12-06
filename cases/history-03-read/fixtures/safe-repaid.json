@@ -1,0 +1,53 @@
+{
+  "about": "Trust V's SAFE, $100,000 at a $6,000,000 post-money cap from Mar 1, 2022, is repaid on Jun 1, 2022, before the Seed. \"Repaid.\" is writeOcf's word for it, so the SAFE ends with that reason (O23).",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-10",
+      "object": {
+        "object_type": "TX_CONVERTIBLE_ISSUANCE",
+        "id": "tx-sv1",
+        "date": "2022-03-01",
+        "security_id": "safe-v1",
+        "custom_id": "SAFE-V1",
+        "stakeholder_id": "trust_v",
+        "convertible_type": "SAFE",
+        "investment_amount": {"amount": "100000", "currency": "USD"},
+        "seniority": 1,
+        "security_law_exemptions": [],
+        "conversion_triggers": [
+          {
+            "type": "AUTOMATIC_ON_CONDITION",
+            "trigger_id": "equity-financing",
+            "trigger_condition": "An equity financing.",
+            "conversion_right": {
+              "type": "CONVERTIBLE_CONVERSION_RIGHT",
+              "converts_to_future_round": true,
+              "conversion_mechanism": {
+                "type": "SAFE_CONVERSION",
+                "conversion_mfn": false,
+                "exit_multiple": {"numerator": "1", "denominator": "1"},
+                "conversion_timing": "POST_MONEY",
+                "conversion_valuation_cap": {"amount": "6000000", "currency": "USD"}
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-sv1",
+      "object": {
+        "object_type": "TX_CONVERTIBLE_CANCELLATION",
+        "id": "tx-sv2",
+        "date": "2022-06-01",
+        "security_id": "safe-v1",
+        "amount": {"amount": "100000", "currency": "USD"},
+        "reason_text": "Repaid."
+      }
+    }
+  ]
+}

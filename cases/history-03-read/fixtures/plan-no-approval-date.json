@@ -1,0 +1,4 @@
+{
+  "about": "The plan gives no approval date. Its adoption is dated by the first transaction naming it, tx-07's grant on Oct 1, 2021 (O23).",
+  "change": [{"op": "remove", "path": "plan.board_approval_date"}]
+}
