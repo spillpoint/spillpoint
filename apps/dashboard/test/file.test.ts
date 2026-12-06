@@ -235,7 +235,7 @@ describe("version 8: the record and the modeling apart (11j1a)", () => {
     // 11l1: Modeling as of a date, readable, on a record of events with one dated on or before it.
     expect(refusal({ ...millraceFile(), modeling: { ...modeling, from: { as_of: "Mar 1" } } })).toBe("Its modeling's date isn't readable: it should be a date, like 2024-03-01.");
     expect(refusal({ ...millraceFile(), modeling: { ...modeling, from: { as_of: "2020-12-31" } } })).toBe(
-      "Its modeling starts as of 2020-12-31, and no event in its record is dated on or before it.",
+      "Its modeling starts as of Dec 31, 2020, and no event in its record is dated on or before it.",
     );
     expect(refusal({ ...tableFile(), modeling: { ...tableFile().modeling, from: { as_of: "2026-12-01" } } })).toBe(
       "Its modeling starts as of a date, which only a record of events can: Modeling starts from a cap table entered directly or imported itself.",
@@ -373,7 +373,7 @@ describe("a file that can't be opened", () => {
     const note = good();
     note.cap_table.unconverted_notes = [{ id: "note_z", holder: "ana", principal: "100000", interest_rate: "0.06", issue_date: "2023-01-01", valuation_cap: "8000000", repayment_multiple: "2" }];
     expect(refusal(note)).toBe("Its cap table can't be used. file.exit_date: note_z accrues interest, so the exit needs an exit_date");
-    expect(refusal({ ...note, exit_date: "2022-12-31" })).toBe("Its cap table can't be used. file.exit_date: 2022-12-31 is before note_z was issued, 2023-01-01");
+    expect(refusal({ ...note, exit_date: "2022-12-31" })).toBe("Its cap table can't be used. file.exit_date: Dec 31, 2022 is before note_z was issued, Jan 1, 2023");
   });
 
   it("has a security of a kind the page doesn't know: refused, never treated as common", () => {

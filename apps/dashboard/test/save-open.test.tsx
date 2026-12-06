@@ -162,6 +162,29 @@ describe("what isn't saved, and what can't be opened", () => {
     expect((await screen.findByText(/^Couldn't open notes\.json\./)).textContent).toBe("Couldn't open notes.json. It isn't a spillpoint file: it isn't valid JSON.");
     expect(headline()).toBe("At $100M you get $9.75M");
   });
+
+  it("writes the engine's dates in its words as the page writes them, \"Jan 5, 2023\" (11o, item 1)", async () => {
+    // A record whose grant is dated before the plan above it: the ledger refuses it (L2), naming both dates.
+    const file = {
+      format: "spillpoint",
+      version: 8,
+      name: "Small Co",
+      holders: [{ id: "ana", name: "Ana" }, { id: "ben", name: "Ben" }],
+      plan: { id: "plan", name: "2023 Stock Plan", returns_to_pool: true },
+      events: [
+        { id: "founding", date: "2023-01-02", type: "issue", security: { id: "common", name: "Common Stock", kind: "common" }, issues: [{ holder: "ana", shares: 10000000 }] },
+        { id: "plan_adopted", date: "2023-01-10", type: "plan_increase", shares_reserved: 1000000 },
+        { id: "grants", date: "2023-01-05", type: "grant_options", grants: [{ holder: "ben", shares: 100000, strike: "0.1" }] },
+      ],
+      modeling: { from: { after_event: "grants" }, holders: [], rounds: [], range: ["0", "50000000"] },
+    };
+    render(<App />);
+    await openFile("small.json", JSON.stringify(file));
+    const alert = (await screen.findByText(/^Couldn't open small\.json\./)).textContent!;
+    expect(alert).toContain("Jan 5, 2023 is before Jan 10, 2023, the date of plan_adopted above it");
+    expect(alert).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(headline()).toBe("At $100M you get $9.75M");
+  });
 });
 
 describe("unsaved changes", () => {

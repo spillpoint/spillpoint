@@ -13,6 +13,7 @@ from fractions import Fraction
 
 from .model import CapTable, note_from_json, note_interest, security_from_json, safe_from_json
 from .num import parse, floor, exact, decimal, strike_name, usd
+from .words import possessive
 
 
 def build(inputs):
@@ -825,7 +826,7 @@ def ev_priced_round(ct, ev):
             if amount > entitlement:
                 allowed = Fraction(floor(entitlement * 100), 100)
                 raise ValueError(
-                    f"round {ev['id']}: {ct.holders[holder]}'s pro-rata investment of {usd(amount)} is more than its pro-rata "
+                    f"round {ev['id']}: {possessive(ct.holders[holder])} pro-rata investment of {usd(amount)} is more than its pro-rata "
                     f"entitlement of {usd(allowed)} ({decimal(held / base * 100, 6)}% of the {usd(money_in)} round). "
                     f"Mark {usd(allowed)} as pro-rata and enter the other {usd(amount - allowed)} as an ordinary investment in the same round."
                 )

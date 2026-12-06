@@ -9,6 +9,7 @@ import datetime
 from fractions import Fraction
 
 from .num import parse, exact, decimal
+from .words import possessive
 
 PARTICIPATION = ("non_participating", "participating", "participating_capped")
 ANTI_DILUTION = ("none", "broad_based", "narrow_based", "full_ratchet")
@@ -331,7 +332,7 @@ def note_interest(n, exit_date):
         raise ValueError(f"{n['id']} accrues interest, so the exit needs an exit_date")
     days = (exit_date - n["issue_date"]).days
     if days < 0:
-        raise ValueError(f"exit date is before {n['id']}'s issue date")
+        raise ValueError(f"exit date is before {possessive(n['id'])} issue date")
     return n["principal"] * n["interest_rate"] * Fraction(days, 365)
 
 
@@ -433,7 +434,7 @@ def accrued_dividend_per_share(sec, exit_date):
         raise ValueError(f"{sec['id']} accrues cumulative dividends, so the exit needs an exit_date")
     days = (exit_date - d["accrual_start"]).days
     if days < 0:
-        raise ValueError(f"exit date is before {sec['id']}'s dividend accrual start")
+        raise ValueError(f"exit date is before {possessive(sec['id'])} dividend accrual start")
     oip = sec["original_issue_price"]
     if d["method"] == "compounding":
         years, stub = compounding_periods(d["accrual_start"], exit_date)

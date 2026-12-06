@@ -290,3 +290,23 @@ describe("warrants (E4, E12, R29; M5d)", () => {
     expect(converts!.reasons[0]!.text).toMatch(/^Seed Preferred converts to common here\. Its 2,200,000 as-converted shares are worth \$2,200,000/);
   });
 });
+
+describe("a holder's name ending in s, in a breakpoint's reasons (11n2, item 5; 11o)", () => {
+  it("takes the apostrophe alone, as the reference writes it (reference/tests/test_possessive.py)", () => {
+    // A $200,000 post-money SAFE at an $8,000,000 cap beside 6,000,000 common: its Cash-Out Amount paid in full at
+    // $200,000, and its switch to the Conversion Amount at $8,000,000. The engine's reasons are worded for founders
+    // (M2d), the reference's as it was, so only whose SAFE it is is compared.
+    const capTable = readCapTable({
+      holders: [{ id: "founder", name: "Founder" }, { id: "angels", name: "Seed Angels" }],
+      securities: [{ id: "common", name: "Common Stock", kind: "common" }],
+      seniority: [],
+      positions: [{ holder: "founder", security: "common", shares: 6000000 }],
+      unconverted_safes: [{ id: "safe_1", holder: "angels", purchase_amount: "200000", post_money_cap: "8000000" }],
+    });
+    const found = findBreakpoints(prepare(capTable), [new D(0), new D(20000000)]);
+    expect(found.flatMap((b) => b.reasons.map((r) => [b.exitValue.toFixed(), r.text.split(" SAFE ")[0]]))).toEqual([
+      ["200000", "Seed Angels'"],
+      ["8000000", "Seed Angels'"],
+    ]);
+  });
+});

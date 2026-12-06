@@ -38,7 +38,7 @@ import type { Draft, DraftHolder } from "./draft.ts";
 import type { Paper } from "./papers.ts";
 import { lastOnOrBefore, ledgerInput } from "./rounds.ts";
 import type { Rounds } from "./rounds.ts";
-import { dateText, dollars, parseDollars, possessive } from "./format.ts";
+import { dollars, pageDates, parseDollars, possessive } from "./format.ts";
 
 type Json = Record<string, unknown>;
 
@@ -1085,7 +1085,7 @@ export function namingEvents(d: Pick<RoundsDraft, "events"> & { holders?: Rounds
       .replace(new RegExp(`(^|gives )${at}${end}`, "g"), (_, lead: string, more: string | undefined) => `${lead}${c.label}${more ? ", " : ""}`);
   }
   // 11n2, item 7: dates as the page writes them, "Sep 30, 2023", as it names events for their ids.
-  return out.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => dateText(iso) ?? iso);
+  return pageDates(out);
 }
 
 /**

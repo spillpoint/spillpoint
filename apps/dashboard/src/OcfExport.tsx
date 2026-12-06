@@ -15,7 +15,7 @@ import { useMemo, useRef, useState } from "react";
 import { writeOcf } from "spillpoint";
 
 import { Field, SelectField } from "./fields.tsx";
-import { dateText } from "./format.ts";
+import { dateText, pageDates } from "./format.ts";
 import { CHOICES, HINTS, blankKey, leftToAnswer, questionsFor, typedOf, valueOf } from "./ocfExport.ts";
 import type { OcfAnswer, Question } from "./ocfExport.ts";
 import { companyWith, holderKindWith } from "./RecordCards.tsx";
@@ -48,14 +48,14 @@ interface Props {
 export function namingEvents(text: string, events: Json[]): string {
   const titles = titlesOf(events);
   const at = new Map(events.map((e, i) => [String(e.id ?? ""), i] as const).filter(([id]) => id !== ""));
-  if (at.size === 0) return text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => dateText(iso) ?? iso);
+  if (at.size === 0) return pageDates(text);
   const ids = [...at.keys()].sort((a, b) => b.length - a.length).map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const named = text.replace(new RegExp(`\\b([Ee])vent (${ids.join("|")})(?=['\\s,.:;]|$)( (?=[a-z]))?`, "g"), (_, e: string, id: string, more: string | undefined) => {
     const i = at.get(id)!;
     return `${e}vent ${i + 1}, ${titles[i]}${more ? ", " : ""}`;
   });
   // 11n2, item 7: dates as the page writes them.
-  return named.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => dateText(iso) ?? iso);
+  return pageDates(named);
 }
 
 /** The engine's notes in its words, with numbers rounded to OCF's 10 places apart: there can be many of those. */
