@@ -140,6 +140,31 @@ An import reads an Open Cap Format package into a cap table, as `docs/ASSUMPTION
 7. **A ledger** (`ocf-12-ledger`): a fictional company's five years of transactions, a split, a SAFE converting, a down round adjusting the Seed's conversion price, exercises, cancellations back to the pool, a repricing, a retraction, a repurchase and two transfers, worked by hand into a cap table that settles every term. That table is edge case 25, so its payouts and breakpoints come from the reference.
 8. **A note's base that counts other converting securities** (`ocf-13-note-base`, 0.5.0): a note with nothing else outstanding beside it, added to case 12's package, read with a report line (O9). Beside a SAFE or note it's refused, in case 03. The engine reads it since 05c2.
 
+### An import's history (12)
+
+`readOcf` reads a package into one cap table, as of its date. `readOcfLedger` reads the same package into a ledger, its history as dated events (`docs/ASSUMPTIONS.md` O22–O28, `notes/plan-ocf-history.md`). So the Table works at any date, each holder has a history, and each round is checked as a round recorded from its papers is. `readOcf`, `buildLedger` and every locked case are unchanged, and the ledger's table as of the package's date is `readOcf`'s.
+
+- **What it gives.**
+  - The ledger as `buildLedger` reads it: company, holders, plan and events, each blank `null`.
+  - The blanks to fill, listed as `readOcf` lists them, for every SAFE, note and series in the history, converted ones too, and the plan's question where OCF doesn't settle it.
+  - The report: what was read and set aside, `readOcf`'s notes that still apply, and the history's own.
+
+  `readOcf` runs first, and what it refuses is refused.
+- **One event for each transaction.** Where OCF writes one thing as several transactions, they're one event: an exercise and the stock it issues; a transfer, its results and its balance; a round. A retracted issuance is left out with its retraction. A lot is named by its first OCF security, and a balance stays in its lot. Free text isn't carried.
+- **A round is a recorded round** (L13): a preferred class's first issuances, the SAFEs and notes converting into it, and that date's new plan total and conversion prices, gathered by a Financing where the package has one. Its price is the class's, as written. A purchase's amount is its `cost_basis`; without one, it's the shares × the price, and the report says so. So the round's check (L14) runs on it, and Worth checking says what it says on any round recorded from its papers.
+- **Order on one date** is `readOcf`'s (O2): splits first, then file order. Each event takes its first transaction's place, and the plan's adoption comes first after the splits.
+- **What the ledger can't hold** is a `HistoryRefusal`, naming the transaction and the rule. The page then opens the package as a starting table, as `readOcf` reads it.
+- **Checked three ways:**
+  - the ledger as of each transaction's date, against `readOcf` on the package cut at that date, but for what the notes name
+  - the last table against `readOcf`'s, every time, the issue order as R25 reads it
+  - `writeOcf`'s packages read back to the same tables
+
+1. **Quillfern's history** (`history-01-quillfern`, 12b1): OCF case 12's package read as a ledger, by hand. Its 34 transactions are 22 events: two are left out, an issuance and its retraction, and the plan's adoption is an event of its own. The report leaves no blanks. As of each of ledger-01's 17 dates, its table is ledger-01's, and it gives ledger-01's two warnings in the same words: Quillfern's five years entered by hand and read from its export agree. Worked by hand. The acceptance case.
+2. **Millrace's history** (`history-02-millrace`, 12b1): OCF case 11's package read as a ledger, by hand: 23 transactions as 15 events, the plan's adoption among them.
+   - **What it has:** a Seed with a series of its own for its two SAFEs, a pool adjustment in each round, and Series A's conversion price lowered in the Series B, every price to ten places. One blank, Series B's participation.
+   - **Its tables and warnings** come from the reference: the SAFEs' conversion prices within the rounding of their ten places, and the conversion price lowered with no anti-dilution. Its last table is case 11's import.
+   - **Its amounts:** the package gives no `cost_basis`, so its purchases' amounts are worked out. One fixture gives the four their papers' amounts, and they check clean.
+
 
 ## The ledger (2.0)
 

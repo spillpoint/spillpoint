@@ -1,0 +1,9 @@
+{
+  "about": "The four purchases with their papers' amounts as cost_basis, OCF 1.2.0's total paid for an issuance: Harbor Lane's $2,500,000 in the Seed, Ridgeline's $9,000,000 and Harbor Lane's $3,000,000 in the Series A, and Cobalt's $10,000,000 in the Series B. Each is read as its purchase's amount, and each checks clean at its round's price written to ten places.",
+  "change": [
+    {"op": "set", "path": "tx-09.cost_basis", "value": {"amount": "2500000", "currency": "USD"}},
+    {"op": "set", "path": "tx-16.cost_basis", "value": {"amount": "9000000", "currency": "USD"}},
+    {"op": "set", "path": "tx-17.cost_basis", "value": {"amount": "3000000", "currency": "USD"}},
+    {"op": "set", "path": "tx-22.cost_basis", "value": {"amount": "10000000", "currency": "USD"}}
+  ]
+}

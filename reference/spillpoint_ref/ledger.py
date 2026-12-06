@@ -236,9 +236,11 @@ def check_recorded_round(before, ev, holders, recorded_pool_after, later_closing
         if cp_lo <= sec["conversion_price"] <= cp_hi:
             continue
         rec = parse(given[sid])
+        # L15: what was entered, so the recorded price as its papers write it, as recorded_differs words a recorded
+        # price (12b1: a price written to ten places, as an OCF package's is, was rounded to six here, not in the engine).
         warnings.append({"code": "conversion_price_without_anti_dilution", "event": ev["id"], "subject": sid,
                          "text": f"{possessive(sec['name'])} conversion price is recorded as {'falling' if rec < sec['conversion_price'] else 'rising'} from {per_share(sec['conversion_price'])} "
-                                 f"to {per_share(rec)} in this round, but {sec['name']} has no anti-dilution recorded. A conversion price usually changes in a round only "
+                                 f"to {as_written(given[sid])} in this round, but {sec['name']} has no anti-dilution recorded. A conversion price usually changes in a round only "
                                  "under the series' anti-dilution. If its charter gives it some, record it."})
     # L14 (11i): the round is worked out only when there's something to compare with it.
     protected = [sid for sid in before.preferred_ids() if before.securities[sid]["anti_dilution"] != "none"]

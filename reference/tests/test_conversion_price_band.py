@@ -53,6 +53,15 @@ class ConversionPriceBand(unittest.TestCase):
         for written in ["0.333334", "0.3", "0.30"]:
             self.assertEqual(codes(written), ["conversion_price_without_anti_dilution"], written)
 
+    def test_the_recorded_price_is_in_the_words_as_written(self):
+        # 12b1: as the engine words it (L15), the price entered as its papers write it, to the cent at least, never
+        # rounded to six places: an OCF package writes prices to ten (history-02, Millrace's Series B).
+        for written, words in [("0.2", "$0.20"), ("0.300000", "$0.300000"), ("0.2083333333", "$0.2083333333")]:
+            ledger = copy.deepcopy(BASE)
+            ledger["events"][2]["conversion_prices"] = {"seed": written}
+            [w] = [w for w in build_ledger(ledger)[2]["warnings"] if w["code"] == "conversion_price_without_anti_dilution"]
+            self.assertIn(f"from $0.333333 to {words} in this round", w["text"], written)
+
 
 if __name__ == "__main__":
     unittest.main()
