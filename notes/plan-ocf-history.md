@@ -1,6 +1,15 @@
 # Plan: an OCF import that keeps its history
 
-**Where this stands:** 12a, the plan only: no code and no case. Nothing is built until you answer the questions at the end (section 10). 1.1.0 is ready on main (11o, #176), to publish after 1.0.0 once 1.0's second gate is met. This work goes ahead meanwhile. The cases lock stays on in 12a.
+**Where this stands:** answered (2026-12-06), every question as recommended (section 10, "Your answers"). 12a is the plan only: no code and no case, and the cases lock stays on. Next is 12b1, the rules and the two whole packages, which lifts the lock (section 8). 1.1.0 is ready on main (11o, #176), to publish after 1.0.0 once 1.0's second gate is met. This work goes ahead meanwhile.
+
+**Changed from your review (2026-12-06), in the second commit:**
+- **The issue order is compared as R25 reads it:** whether each SAFE or note came before each series. That applies in checks 1 and 2 and in `readOcfLedger`'s own check of its last table (sections 1, 5 and 7). Compared exactly, Millrace's package would end in `last_table_differs`. `readOcf` lists the Seed's two series as its classes file does, `seed_safes` then `seed`. A recorded round lists its series before a series of its own, `seed` then `seed_safes`, as ledger-04's tables do. The order of series on one date changes nothing (O14).
+- **A purchase's amount is its `cost_basis`** when the package gives one above $0 (section 3). Otherwise it's the shares × the price, with a note on the round that its purchases aren't checked. In 12c2, `writeOcf` writes a recorded round's purchase amounts as `cost_basis`.
+- **A warrant's exercise has no balance** in OCF 1.2.0, and neither has an equity compensation exercise (section 2).
+- **Three small ones:**
+  - the issuer's state is its code
+  - an option's kind is also read from `option_grant_type`
+  - Modeling starts as of the package's date, so Payouts pays `readOcf`'s starting table exactly (sections 2 and 6)
 
 **Your three corrections (2026-12-06), checked against OCF's v1.2.0 schemas, are written in:**
 - **OCF 1.2.0 has a round object,** the optional Financing: a name, a date and its issuances' ids, with no price or terms. Section 3 says how a round is found with one and without, and whether `writeOcf` should write one. O1's "an import builds no rounds" and O10's Financing line are among the lines this plan changes (section 9).
@@ -43,14 +52,14 @@ interface OcfLedgerImport {
   to_fill: ImportBlank[];
   /** O10's report: what was read and set aside, readOcf's notes that still apply, and the history's own. */
   report: ImportReport;
-  /** What the package says that a later export would ask, by the blank writeOcf lists for it (question 9). */
+  /** What the package says that a later export would ask, by the blank writeOcf lists for it (answer 9). */
   export_answers: OcfFill[];
 }
 ```
 
-- **Snake_case, as `CapTableImport` is.** It's case-file data, saved in the file as the record (C13). The name follows `readOcf`, `readOcx`, `buildLedger` and `ledgerAsOf` (question 1).
+- **Snake_case, as `CapTableImport` is.** It's case-file data, saved in the file as the record (C13). The name follows `readOcf`, `readOcx`, `buildLedger` and `ledgerAsOf` (answer 1).
 - **It runs `readOcf` first.** What `readOcf` refuses, it refuses, with the same `ImportRefusal`. The history is checked against `readOcf`'s table, and the page needs that table when the history can't be read.
-- **Then it reads the history** (sections 2 to 4), builds it with `buildLedger`, and compares its last table with `readOcf`'s (section 7). Anything it can't hold, a refusal from `buildLedger`, or a last table that differs, is a **`HistoryRefusal`** (section 5). That's a new error class beside `ImportRefusal` and `LedgerRefusal`: a `term`, the OCF `transaction` id, its `date`, and words naming the transaction and the rule.
+- **Then it reads the history** (sections 2 to 4), builds it with `buildLedger`, and compares its last table with `readOcf`'s (section 7). It compares the issue order as R25 reads it, whether each SAFE or note came before each series, since the order of series on one date changes nothing (O14). Anything it can't hold, a refusal from `buildLedger`, or a last table that differs, is a **`HistoryRefusal`** (section 5). That's a new error class beside `ImportRefusal` and `LedgerRefusal`: a `term`, the OCF `transaction` id, its `date`, and words naming the transaction and the rule.
 - **Blanks** are the terms `readOcf` leaves to fill: a SAFE's cap with no timing, a note's base, a series' participation with no cap, a missing preference multiple. Here they're asked for every SAFE, note and series in the history, converted ones too, since a round's check reads a converted SAFE's terms. The plan's question is asked when OCF doesn't settle it (section 2): "Do cancelled grants under the 2021 Stock Plan go back to the pool?" (L4: asked, never preset). No blank changes a count. So the build that checks the history needs only the counts; how it sets the blanks aside is for 12c to settle.
 - **The report.** `read` and `not_needed` count objects as `readOcf`'s do, but the Financing moves to `read` (section 3). Its notes are one line each, by code, stable from the release:
   - **Kept from `readOcf`'s:**
@@ -63,9 +72,9 @@ interface OcfLedgerImport {
     - A preferred share issued at another price (O5) is the round's check: `conversion_preference_above_price`, or `recorded_differs` (L14).
     - An expired grant left out (O6) is `grant_past_expiry` (L18).
     - Nothing is "left out" as a stakeholder or class: the ledger keeps every holder, and each table lists those holding something (L21).
-  - **The history's own,** each in section 2 or 3 where it comes up. Working names, settled in 12c as 11m's were: `retracted_left_out`, `kept_in_lot`, `stock_cancellation_as_repurchase`, `warrant_rest_cancelled`, `warrant_expiry_cancelled`, `warrant_expiry_not_kept`, `plan_adoption_dated`, `plan_answer_from_returns`, `authorized_as_of`, `issuer_authorized_set_aside`, `convertible_named_by_last_id`, `plan_stock_returned`, `transfer_price_not_kept`, `text_not_carried`, `financing_name_not_kept`, `financing_date_differs`, `round_price_from_purchases`, `later_closing_conversion_price` and `no_term_sheet_field`.
+  - **The history's own,** each in section 2 or 3 where it comes up. Working names, settled in 12c as 11m's were: `retracted_left_out`, `kept_in_lot`, `stock_cancellation_as_repurchase`, `warrant_rest_cancelled`, `warrant_expiry_cancelled`, `warrant_expiry_not_kept`, `plan_adoption_dated`, `plan_answer_from_returns`, `authorized_as_of`, `issuer_authorized_set_aside`, `convertible_named_by_last_id`, `plan_stock_returned`, `transfer_price_not_kept`, `text_not_carried`, `financing_name_not_kept`, `financing_date_differs`, `round_price_from_purchases`, `purchase_amounts_worked_out`, `later_closing_conversion_price` and `no_term_sheet_field`.
 
-**Additions only.** `readOcf`, `buildLedger`, `ledgerAsOf`, every locked case and every test of them stay as they are. If you agree, `writeOcf` gains a Financing for each round (question 3), an addition to its package.
+**Additions only.** `readOcf`, `buildLedger`, `ledgerAsOf`, every locked case and every test of them stay as they are. `writeOcf` gains two additions to its package (answer 3, in 12c2): a Financing for each round, and each of a recorded round's purchases' amounts as its `cost_basis`.
 
 ## 2. Each OCF object and transaction
 
@@ -75,7 +84,7 @@ Each row says what it becomes in the ledger, and why. **Set aside** means counte
 
 | OCF | In the ledger | Why |
 |---|---|---|
-| The manifest's issuer | `company`: legal name; `incorporated` from its formation date; `state` from the subdivision's name, else its code ("DE"); par value from the common class | L1. The record has no country field. A US state's code gives `US` back in the export (O17), and another country is noted. |
+| The manifest's issuer | `company`: legal name; `incorporated` from its formation date; `state`, its `country_subdivision_of_formation`, the code as written ("DE"); par value from the common class | L1. OCF 1.2.0's issuer gives the state of formation only as a code, so there's no name to read. The record has no country field. A US state's code gives `US` back in the export (O17), and another country is noted. |
 | Its `initial_shares_authorized` | Set aside, `issuer_authorized_set_aside` | The ledger holds authorized shares by class (L16). |
 | Stakeholder | A holder, by its id and legal name. `INDIVIDUAL` is a person, `INSTITUTION` an organization | L20, as `writeOcf` writes them. Every stakeholder is kept, since tables list only those holding something (L21). |
 | Stock class, common | The `security` of its `issue` events, with its authorized shares in `company.authorized` | L16. **More than one common class is refused:** a grant's exercise, a split and `over_authorized` each take the ledger's one common class. |
@@ -89,23 +98,23 @@ Each row says what it becomes in the ledger, and why. **Set aside** means counte
 
 | OCF | In the ledger | Why |
 |---|---|---|
-| `TX_STOCK_ISSUANCE` | Common: an `issue`, one line, its lot the security id, `price_paid` its share price, `under_plan` when it names the plan. Preferred: a round's purchase, or a later closing (section 3). An issuance that's another transaction's result or balance is part of that transaction's event | L3, L4, L13, L12 |
+| `TX_STOCK_ISSUANCE` | Common: an `issue`, one line, its lot the security id, `price_paid` its share price, `under_plan` when it names the plan. Preferred: a round's purchase, or a later closing, its amount its `cost_basis` when that's above $0 (section 3). An issuance that's another transaction's result or balance is part of that transaction's event | L3, L4, L13, L12 |
 | `TX_STOCK_REPURCHASE` | `repurchase`, `price_paid` its price | L8 |
-| `TX_STOCK_CANCELLATION` | `repurchase` with no price paid (`stock_cancellation_as_repurchase`) | The ledger's one event that takes shares out of a stock lot. The table is the same: the shares are retired, or go back to a plan that returns plan stock (question 6). |
+| `TX_STOCK_CANCELLATION` | `repurchase` with no price paid (`stock_cancellation_as_repurchase`) | The ledger's one event that takes shares out of a stock lot. The table is the same: the shares are retired, or go back to a plan that returns plan stock (answer 6). |
 | `TX_STOCK_TRANSFER` | A `transfer` for each result: `to` its stakeholder, `new_lot` its security id. A balance stays in the lot (below). The transferee's price isn't kept (`transfer_price_not_kept`, O18). **Refused** when the results don't add up to the quantity, or are in another class | L9. `readOcf` doesn't check results (O5), but the ledger moves exactly what's transferred. |
 | `TX_STOCK_CONVERSION` | **Refused** | Stock converting outside a sale or a round is out (L19), and so is pay-to-play in a recorded round (L13). |
 | `TX_STOCK_RETRACTION` | The issuance and its retraction are left out (`retracted_left_out`). **Refused** when something named the security in between | O5: void, as if never issued, which is how a ledger corrects a mistake (ledger-01 leaves out D's 400,000). "As if never issued" can't hold for a security something happened to. |
 | `TX_STOCK_REISSUANCE` | No event: its results stay in the lot (`kept_in_lot`) | It moves no shares. `readOcf` already checks the results are the same holder, class and total (O5). |
-| `TX_STOCK_CONSOLIDATION` (not in OCF 1.2.0) | No event when its sources are one lot. **Refused** when they're several | Lots are the ledger's own, and no ledger event joins two. A later transaction naming the result could be split across its sources, earliest first, as pay-to-play takes lots (L23), but that's one OCF transaction becoming several events. I'd wait for an export that has one. |
+| `TX_STOCK_CONSOLIDATION` (not in OCF 1.2.0) | No event when its sources are one lot. **Refused** when they're several | Lots are the ledger's own, and no ledger event joins two. A later transaction naming the result could be split across its sources, earliest first, as pay-to-play takes lots (L23), but that's one OCF transaction becoming several events. Refused until an export has one (answer 8). |
 | `TX_STOCK_ACCEPTANCE` | Set aside | O10 |
 | `TX_STOCK_CLASS_SPLIT` | `split`, its ratio as numerator ÷ denominator, first on its date (section 4). **Refused** where L10 refuses one that `readOcf` reads: with a SAFE or note outstanding, or shares reserved under the plan | L10 |
 | `TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT` | On a round's date, the round's `conversion_prices`. On a later closing's date within its 90 days, the round's, as readjusted at its last closing (`later_closing_conversion_price`). **Refused** on any other date | L12, L13. A conversion price changes only in a round. |
-| `TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT` | Set aside. The class's authorized shares are its latest as of the package's date (`authorized_as_of`; question 7) | L16 holds one number per class. A change to authorized shares is later. |
+| `TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT` | Set aside. The class's authorized shares are its latest as of the package's date (`authorized_as_of`; answer 7) | L16 holds one number per class. A change to authorized shares is later. |
 | `TX_ISSUER_AUTHORIZED_SHARES_ADJUSTMENT` | Set aside | As the issuer's own count |
 | `TX_STOCK_PLAN_POOL_ADJUSTMENT` | `plan_increase` to its total. On a round's date, the round's `plan_shares_reserved`. **Refused** when the total goes down | L4. The round's pool is its own, so a post-money SAFE's Company Capitalization leaves it out (R4). |
 | `TX_STOCK_PLAN_RETURN_TO_POOL` | Into the plan's one answer (the stock plan row) | O6, L4 |
-| `TX_EQUITY_COMPENSATION_ISSUANCE` | `grant_options`, one grant: its strike, `expires`, and `kind` "iso" or "nso" from the compensation type. **Refused:** an RSU; a grant naming no plan when the package has one | L18, L19. With one plan, every grant draws on it, where `readOcf` draws one with no plan on none (O6). |
-| `..._EXERCISE` | `exercise`: its quantity, `new_lot` its result, `price_paid` the result's share price. A balance stays in the lot. **Refused** when its results aren't its quantity of common | L5 |
+| `TX_EQUITY_COMPENSATION_ISSUANCE` | `grant_options`, one grant: its strike, `expires`, and `kind` "iso" or "nso" from the compensation type, or from `option_grant_type` beside a compensation type of `OPTION`. That's how an OCF 1.0 or 1.1 package can give it, and 1.2.0 still allows it, though deprecated. **Refused:** an RSU; a grant naming no plan when the package has one | L18, L19. With one plan, every grant draws on it, where `readOcf` draws one with no plan on none (O6). |
+| `..._EXERCISE` | `exercise`: its quantity, `new_lot` its result, `price_paid` the result's share price. The rest stays in the grant. **Refused** when its results aren't its quantity of common | L5. OCF 1.2.0's exercise has no balance, so what's left is the grant's (O18). |
 | `..._RELEASE` | **Refused** | An RSU's (L19) |
 | `..._CANCELLATION` | `cancel`. Its reason is "cancelled", "expired" or "forfeited" when its words are `writeOcf`'s "Cancelled.", "Expired." or "Forfeited."; otherwise none, and the words aren't kept (`text_not_carried`) | L6. The reason is information only, and reading another's would be a guess. |
 | `..._TRANSFER` | **Refused** | A transfer of options (L9) |
@@ -113,7 +122,7 @@ Each row says what it becomes in the ledger, and why. **Set aside** means counte
 | `..._ACCEPTANCE` | Set aside | O10 |
 | `TX_EQUITY_COMPENSATION_REPRICING` (not in OCF 1.2.0) | `reprice` to its new exercise price | L7. `readOcf` reads one from a newer package, as case 12's is (O18). |
 | `TX_WARRANT_ISSUANCE` | `issue_warrants`, one warrant: its holder, shares, strike, and its class as underlying. Its expiry, if before the package's date, is a `cancel`, reason "expired", the day after (`warrant_expiry_cancelled`). One on or after it isn't kept (`warrant_expiry_not_kept`) | C15, O7. A ledger warrant has no expiry (L18 is a grant's). `readOcf` leaves one out after its expiry date, so the cancel matches it at every date up to the package's. |
-| `TX_WARRANT_EXERCISE` | `exercise`: its results' shares, `new_lot` its result. A balance stays in the lot. With no balance, what wasn't exercised is a `cancel` right after it (`warrant_rest_cancelled`). **Refused** when a result isn't its underlying class | O7: OCF's exercise closes the warrant. |
+| `TX_WARRANT_EXERCISE` | `exercise`: its results' shares, `new_lot` its result. What wasn't exercised is a `cancel` right after it (`warrant_rest_cancelled`). **Refused** when a result isn't its underlying class | O7: OCF 1.2.0's warrant exercise has no quantity and no balance, and its schema allows no other fields, so it closes the warrant. |
 | `TX_WARRANT_CANCELLATION`, `TX_WARRANT_TRANSFER` | `cancel`, `transfer` | L6, L9 |
 | `TX_WARRANT_RETRACTION` | Left out | O7 |
 | `TX_WARRANT_ACCEPTANCE` | Set aside | O10 |
@@ -144,7 +153,7 @@ Any other object type is refused by `readOcf`, by name, as now.
 
 ## 3. Rounds
 
-**OCF's round object.** OCF 1.2.0's Financing is optional. It gives a name, a date and its issuances' ids, and no price or terms. `readOcf` sets it aside (O10), and `writeOcf` writes none. A round is still mostly what the transactions show: a new preferred class's issuances, and the conversions into it. O1's "an import builds no rounds" is a line this plan changes (section 9).
+**OCF's round object.** OCF 1.2.0's Financing is optional. It gives a name, a date and its issuances' ids, and no price or terms. `readOcf` sets it aside (O10), and `writeOcf` writes none until 12c2 (answer 3). A round is still mostly what the transactions show: a new preferred class's issuances, and the conversions into it. O1's "an import builds no rounds" is a line this plan changes (section 9).
 
 **Finding a round.**
 - **With a Financing** naming stock issuances of a preferred class: those issuances are the round. Its date is the earliest of them, and its series is the class first issued there.
@@ -176,32 +185,46 @@ Any other object type is refused by `readOcf`, by name, as now.
 |---|---|
 | `series` | The class: id, name, preference multiple, participation (O4), `anti_dilution` "none" (O11), `authorized_shares` |
 | `price_per_share` | The class's price per share, as written (L14 reads its places). With none, its purchases' share price when they agree (`round_price_from_purchases`) |
-| `purchases` | Each issuance's lot, holder and shares. Its `amount` is shares × its share price: OCF gives each issuance's price, not what was paid |
+| `purchases` | Each issuance's lot, holder and shares. Its `amount` is its `cost_basis`, the total paid, when the package gives one above $0. Otherwise it's the shares × its share price (below) |
 | `conversions` | Each conversion's SAFE or note, its result's lot and shares, and its series: the round's, or a series of its own, `{id, name, original_issue_price}` |
 | `seniority` | Every series issued by then, in tiers by class seniority, the highest first (O4) |
 | `plan_shares_reserved`, `conversion_prices` | That date's pool adjustment and ratio adjustments |
 | `pre_money`, `pool_target_unissued_percent_post`, the toggles | Not in OCF (below) |
 
-**A recorded round, or separate issues and conversions** (question 2). With either, the tables are the same. What differs is what the round's events are, and what Worth checking says.
+**A purchase's amount** (from your review). OCF 1.2.0's stock issuance has an optional `cost_basis`, the total paid. It's read as the purchase's amount when the package gives one above $0, a later closing's purchases too.
+- **Without one,** the amount is the shares × the share price. That's an amount on no paper. Millrace's package gives none, so its purchases would read:
+
+  | Purchase | The papers | Shares × price |
+  |---|---|---|
+  | Harbor Lane, Seed | $2,500,000 | $2,499,999.79 |
+  | Ridgeline, Series A | $9,000,000 | $8,999,998.24 |
+  | Harbor Lane, Series A | $3,000,000 | $2,999,998.72 |
+  | Cobalt, Series B | $10,000,000 | $9,999,999.89 |
+
+  The round's card would show these amounts, and the export would write them back. The check can never question such a purchase, since its amount ÷ the price gives back its recorded shares.
+- **So such a round gets `purchase_amounts_worked_out`,** a note in the import's report about the round. It says its amounts are worked out from the shares and the price, not read, so its purchases aren't checked, and that the round's form takes the papers' amounts. It shows on the review before Use, as the report's notes do (section 6). It isn't a warning, since nothing in the record is wrong.
+- **With the papers' amounts, Millrace's four check clean** at its 10-place prices: $9,000,000 at $2.0754715977 is 4,336,363.85 shares, recorded as 4,336,363. The other three come out 5,393,570.45, 1,445,454.62 and 9,241,189.10, each recorded as its whole shares.
+- **In 12c2, `writeOcf` writes `cost_basis`:** each of a recorded round's purchases' amounts, its later closings' too. So its own packages read back with the record's amounts.
+
+**A recorded round, or separate issues and conversions** (answer 2: (a)). With either, the tables are the same. What differs is what the round's events are, and what Worth checking says.
 - **(a) A recorded round.** L14's check runs on it, as on any round recorded from its papers. For a company whose record matches its papers, Worth checking shows:
   - **`conversion_price_without_anti_dilution`** on each round that lowers an earlier series' conversion price. OCF has no anti-dilution field, so every series reads as having none (O11). That's ledger-01's second warning on Quillfern's Series A, and Millrace's Series B would show one too. Setting the series' anti-dilution on its round's form, as its charter gives it, turns this into the check proper. The later round then works out the adjustment, and a recorded price that matches says nothing.
   - **`conversion_preference_above_price`** where a SAFE or note converts into the round's own series below its price. That's ledger-01's first warning, Angel S's 260,416 Seed at $0.96 carrying the $1.20 preference. It's O5's report line, kept where the founder will see it again.
-  - **`recorded_differs` within rounding** where a count was worked out at a price more exact than the one OCF writes; beyond rounding only where the papers really differ. Millrace's prices are written to 10 places, so 12b works out whether any of its counts differ.
+  - **`recorded_differs` within rounding** where a count was worked out at a price more exact than the one OCF writes; beyond rounding only where the papers really differ. Millrace's prices are written to 10 places. Its four purchases check clean at the papers' amounts (above), and 12b works out its conversions.
   - **The rest only where they apply:** `not_converted_in_round` for a SAFE or note outstanding through a round, `check_not_worked_out` where the round can't be worked out at its price, `over_pool` where grants come before the increase that covers them, and `no_authorized` where a class gives no number.
   - **Then the papers not marked as had** (P8), event by event: 40 for Quillfern's 22 events, with its certificate of incorporation.
 - **(b) Separate issues and conversions.** The series' shares as an `issue` of preferred, which the ledger takes. But it has no event for a SAFE converting outside a round, or a conversion price changing outside one. Both would be new ledger events, with rules and cases of their own. Worth checking would show none of the check's warnings, so a record whose counts differ from the terms would say nothing. Nor would Angel S's preference above the price paid for those shares, which today's import reports.
 
-I'd take (a).
+You took (a).
 
 **What a recorded round asks for that OCF doesn't give:** the term sheet's pre-money, the pool target, and the toggles the round is worked out under (L13). They're optional, for the check, and they're left out. The round's check then compares its purchases, its conversions and each earlier series' conversion price, but not the pre-money or the pool against a target. Each round gets `no_term_sheet_field`, the code the export gives the same terms (O21), saying so. Its form on the Ledger has the fields (P9), for a founder who has the term sheet. Nothing is asked at the import: they're the term sheet's, not the closing papers', and a round recorded from its papers needs neither.
 
-**`writeOcf` writing a Financing for each round** (question 3). Without one, `writeOcf`'s packages still read back as rounds, by the class. With one, a series of its own on a date with two rounds is placed, the one case the class can't settle. The package also says all OCF can say about a round.
+**`writeOcf` writing a Financing for each round** (answer 3: yes, in 12c2). Without one, `writeOcf`'s packages still read back as rounds, by the class. With one, a series of its own on a date with two rounds is placed, the one case the class can't settle. The package also says all OCF can say about a round.
 - **What it writes:** one Financing for each round, recorded or worked out, naming its purchases' issuances, its conversions' results and its later closings' issuances. Its name is the series' name, and its date the round's.
 - **Where:** a sixth file, `Financings.ocf.json`, listed in the manifest.
 - **What reads it:** `readOcf` counts it in `not_needed`, as now, so its table doesn't change. `readOcfLedger` reads it, and `scripts/ocf-schema-check.py` checks it against OCF 1.2.0's schemas, locally.
-- **Lines that change:** O16 ("five files") and P18 (a .zip of "the package's five files").
-
-I'd add it, in 12c2.
+- **With it, `cost_basis`** on each of a recorded round's purchases (above).
+- **Lines that change:** O16 ("five files", and a purchase's `cost_basis`) and P18 (a .zip of "the package's five files").
 
 ## 4. Order on one date
 
@@ -260,14 +283,14 @@ The import then opens as a starting table, as now, saying why.
 | `results_dont_add_up` | An exercise's or transfer's results that aren't its quantity, or are in another class | L5, L9 |
 | `outstanding_terms` | A SAFE's, note's or warrant's terms `readOcf` refuses for one outstanding, on a date it was | O7 to O9 |
 | `ledger_refused` | `buildLedger` refuses an event: one before the issuer's formation date (L1), say | The ledger's words, naming the transactions the event came from |
-| `last_table_differs` | The ledger's last table isn't `readOcf`'s, but for the notes | Section 7. A safety net: no case should reach it |
+| `last_table_differs` | The ledger's last table isn't `readOcf`'s, but for the notes, its issue order compared as R25 reads it | Section 7. A safety net: no case should reach it |
 
 **What isn't a refusal:**
 - **A plan overdrawn on some earlier date.** The ledger records it with `over_pool`, the pool at 0 (L4). That's what Worth checking is for.
 - **A plan with no answer to the plan's question,** which is asked (section 1).
 - **No plan at all.** Each grant is then `over_pool`, the pool 0 as `readOcf` has it, and Worth checking says so.
 
-**Two of `readOcf`'s refusals a ledger could answer** are `pool_overdrawn` on the package's date (L4's `over_pool`) and `cancellation_behavior_missing` (the plan's question). They stay refused here: the history is checked against `readOcf`'s table, and a starting table is what it falls back to. I'd list both on the Later list.
+**Two of `readOcf`'s refusals a ledger could answer** are `pool_overdrawn` on the package's date (L4's `over_pool`) and `cancellation_behavior_missing` (the plan's question). They stay refused here: the history is checked against `readOcf`'s table, and a starting table is what it falls back to. Both go on the Later list (section 9).
 
 **What only a real export can settle:** how often a package's history reads. These are the guesses a run on real exports would count:
 - a series whose class gives its current conversion price, with no ratio adjustment to say when it changed (refused, `conversion_price_not_issue_price`)
@@ -278,7 +301,7 @@ The import then opens as a starting table, as now, saying why.
 ## 6. The page
 
 **Opening an export** ("Open a cap table export", O13). An OCF package goes to `readOcfLedger`:
-- **Its history reads.** The review says "This export has its history: 22 events, from Jan 15, 2021 to Mar 1, 2025," with two choices (question 5):
+- **Its history reads.** The review says "This export has its history: 22 events, from Jan 15, 2021 to Mar 1, 2025," with two choices (answer 5):
   - "Open it with its history", chosen to start
   - "Open it as a cap table as of Dec 31, 2025", today's import
 
@@ -293,14 +316,17 @@ The import then opens as a starting table, as now, saying why.
   - the plan, with its answer
   - the events, each as `readOcfLedger` gives it and kept as given (P6)
   - nothing in `documents`, so its papers aren't marked as had
-  - `ocf_answers` from `export_answers` (question 9)
+  - `ocf_answers` from `export_answers` (answer 9)
+  - `modeling.from: {"as_of": <the package's date>}` (below)
 
   Everything in it is version 8's (C13), so there's no new file version.
 - **Where it opens:** Cap table, Ledger.
   - The events, each with what it moved.
   - Worth checking: the ledger's warnings, then the papers not marked as had (P8), the certificate of incorporation first.
   - The table after the last event beside them.
-  - Modeling starts after the last event (P4), so Payouts pays the same cap table the starting table would.
+  - **Modeling starts as of the package's date** (from your review), as "Model from this date" would start it (P15), not after the last event. So Payouts pays `readOcf`'s starting table exactly, and Rounds says it starts "as of Dec 31, 2025".
+    - **Why it matters:** a grant expiring between the last transaction and the package's date counts in the table after the last event, but not in the table as of the date (O6, L18).
+    - **Not in the two packages:** case 12's and case 11's grants expire from 2031, so neither shows it. A 12b2 fixture does (section 8).
   - The Table at any date (P15) and each holder's history (P16) work as on any record. The Table as of Dec 31, 2022 shows Quillfern after its Seed, where today it shows nothing (your Dec 5 note).
 - **The import's report (O10)** shows on the review before Use, as now, and isn't saved, as now. What's worth a second look later is in Worth checking as the ledger's own warnings. The review says so under its notes: "Once it's opened, what's worth checking shows on the Ledger."
 - **The export's answers (P18).**
@@ -314,22 +340,23 @@ The import then opens as a starting table, as now, saying why.
 
 **1. As of each transaction's date.**
 - **What's compared:** for every date the package has a transaction on, `ledgerAsOf(ledger, date)` against `readOcf` on the package cut at that date. The cut sets its manifest's `as_of` to the date and leaves out every transaction dated after it, keeping its other objects.
-- **How:** as C16 compares an import: holders, classes and positions in no order; tiers in order; the pool; SAFEs and notes; and the issue order (O14, L24). Each blank is filled the same in both.
+- **How:** as C16 compares an import: holders, classes and positions in no order; tiers in order; the pool; SAFEs and notes. Each blank is filled the same in both.
+- **The issue order as R25 reads it** (from your review): whether each SAFE or note came before each series, as 11m's round trip compares a round case's. The order of series on one date changes nothing (O14), and compared exactly, Millrace's package would fail. `readOcf` lists the Seed's two series as its classes file does, `seed_safes` then `seed`. A recorded round lists its series before a series of its own, `seed` then `seed_safes`, as ledger-04's tables do.
 - **But for what the notes say.** Each of these is a difference a note names, and the check allows exactly that:
   - **A retracted security.** `readOcf`, cut between its issuance and its retraction, holds it. The ledger never does. Case 12: D's 400,000 as of Mar 1, 2021.
   - **A plan's reserve before its adoption's date.** `readOcf` counts a plan's initial reserve from the package's first day. Case 12: a pool of 1,000,000 as of Jan 15, Mar 1, Mar 8 and Sep 1, 2021, where the ledger's is 0 until Oct 1.
   - **A pool `readOcf` refuses as overdrawn on a cut.** The ledger has it at 0, with `over_pool`.
-  - **Plan stock repurchased or cancelled under a plan that returns it,** with question 6's (a).
+  - **Plan stock repurchased or cancelled under a plan that returns it,** back to the pool (answer 6).
   - **A SAFE or note transferred:** named by its last id.
   - **A series whose shares have all gone,** repurchased, which `readOcf` leaves out (O4) and the ledger lists from its first issuance (L21). Likewise common before its first issuance, which `readOcf` lists from the start.
   - **A ratio adjustment at a later closing,** which the ledger puts on the round (L12).
 
-**2. The last one.** `ledgerAsOf(ledger, as_of)` equals `readOcf(files)`, issue order included, but for the same notes. `readOcfLedger` checks this every time, as its safety net (section 5).
+**2. The last one.** `ledgerAsOf(ledger, as_of)` equals `readOcf(files)`, its issue order as R25 reads it, but for the same notes. `readOcfLedger` checks this every time, the same way, as its safety net (section 5).
 
 **3. `writeOcf`'s round trip.**
-- **The runs:** every ledger case and fixture the engine builds, and every round case read as a ledger, at each event's date. `writeOcf(ledger, date)` with its blanks filled, read by `readOcfLedger` and built by `buildLedger`, has to give the original's `ledgerAsOf` at every date up to the export's.
+- **The runs:** every ledger case and fixture the engine builds, and every round case read as a ledger, at each event's date. `writeOcf(ledger, date)` with its blanks filled, read by `readOcfLedger` and built by `buildLedger`, has to give the original's `ledgerAsOf` at every date up to the export's, its issue order as R25 reads it, as in checks 1 and 2.
 - **Compared as of dates, not event by event.** The events differ in shape:
-  - an `issue` of two lines comes back as two events (question 4)
+  - an `issue` of two lines comes back as two events (answer 4)
   - undated events come back dated (O19)
   - a split's date's quantities are written as O19 writes them
 - **But for what `writeOcf`'s own notes say it writes differently:**
@@ -341,9 +368,10 @@ The import then opens as a starting table, as now, saying why.
   - **A starting table** (R31; `start_issue_order`, `start_class_renamed`) comes back as its date's events, its series as rounds. One whose series converts at other than its issue price, as case 26's Seed does at $1.00 against $1.20, comes back as `readOcf`'s starting table, compared as 11m's round trip compares it.
   - **Pay-to-play** (a stock conversion) and **an overdrawn plan** (`plan_overdrawn`) come back as `readOcf` reads them, as in 11m's round trip.
 - **No longer differences:**
-  - Plan stock repurchased back to a plan that returns it (O20's `repurchase_return_left_out`) comes back as recorded, with question 6's (a).
+  - Plan stock repurchased back to a plan that returns it (O20's `repurchase_return_left_out`) comes back as recorded (answer 6).
   - A SAFE that changed hands keeps its id.
-  - With question 3's Financing, a series of its own comes back in its round on any date.
+  - With the Financing (answer 3), a series of its own comes back in its round on any date.
+  - With `cost_basis` (answer 3), a recorded round's purchases come back with their amounts. A worked-out round's come back as the shares × the price, with `purchase_amounts_worked_out`, which changes no table.
 - **Prices** are compared at 10 places, as 11m's are (`price_rounded`).
 
 **4. The fuzz** (12c2, run locally, as 11h's is). Random dated ledgers from 11h's generator go through check 3's round trip. Each ledger read back is also built by the reference's `build_ledger`, and the two are compared as 11h's fuzz compares them.
@@ -360,11 +388,14 @@ Each is one branch and one PR, a review note, then a stop. The page builds from 
   - `docs/SPEC.md`, a section under "OCF import": "An import's history".
   - `docs/ASSUMPTIONS.md`: section 9's lines.
   - **`cases/history-01-quillfern`:** case 12's package, read as a ledger by hand. Its 22 events, its report and no blanks. As of each of ledger-01's 17 dates, ledger-01's table, and ledger-01's two warnings in the same words. The acceptance case.
-  - **`cases/history-02-millrace`:** case 11's package, read as a ledger by hand. Its tables and warnings come from that ledger by the reference's `build_ledger` (`generated_by`, as ledger-04), and its last table is case 11's import. It has a Seed with a series of its own for its two SAFEs, a pool adjustment in each round, and Series A's conversion price lowered in the Series B. Its warnings show what Worth checking says with prices to 10 places.
+  - **`cases/history-02-millrace`:** case 11's package, read as a ledger by hand. Its tables and warnings come from that ledger by the reference's `build_ledger` (`generated_by`, as ledger-04), and its last table is case 11's import, its issue order compared as R25 reads it.
+    - **What it has:** a Seed with a series of its own for its two SAFEs, a pool adjustment in each round, and Series A's conversion price lowered in the Series B. Its warnings show what Worth checking says with prices to 10 places.
+    - **Its amounts:** case 11's package gives no `cost_basis`, so its purchases' amounts are worked out, with `purchase_amounts_worked_out` on each round.
+    - **One fixture of its own** gives its four purchases their papers' amounts as `cost_basis`, and they check clean (section 3).
   - **The case runners** (`packages/engine/test/cases.test.ts`, `reference/generate.py`) leave `history-` folders out, one line each, as 11d did for `ledger-`.
 - **12b2, the fixtures,** each one change to case 12's package, as `ocf-03` is to Larkspur's:
   - **`cases/history-03-read`:** one for each rule case 12 doesn't use:
-    - a warrant exercised in part, with a balance and without
+    - a warrant exercised in part
     - a warrant expired
     - a stock cancellation
     - a reissuance
@@ -372,6 +403,7 @@ Each is one branch and one PR, a review note, then a stop. The page builds from 
     - a SAFE cancelled
     - a note
     - a later closing, with and without a Financing
+    - a round's purchases with a `cost_basis`, and one at $0, read as no amount
     - a Financing with a date of its own
     - a series of its own
     - two rounds on one date
@@ -379,8 +411,10 @@ Each is one branch and one PR, a review note, then a stop. The page builds from 
     - a plan with no approval date
     - each cancellation behavior
     - an authorized-shares adjustment
-    - plan stock repurchased (question 6)
+    - plan stock repurchased (answer 6)
     - a grant past its expiry by the package's date
+    - a grant expiring between the last transaction and the package's date: in the table after the last event, out of the table as of the date, which Modeling starts from (section 6)
+    - an option's kind given as `option_grant_type`, in an OCF 1.1 package
     - each set-aside type
 
     Each gives what it adds to or changes in the base's ledger, and its notes.
@@ -395,9 +429,10 @@ Each is one branch and one PR, a review note, then a stop. The page builds from 
   - `HistoryRefusal`, and the history's note codes in `stable-names.ts`
   - **Tests:** every history case exactly; checks 1 and 2 on every history case and fixture that reads; `api.test.ts` and `stable-names.test.ts` pin the new names; and the engine README gets a section.
 - **12c2, the round trip:**
-  - `writeOcf`'s Financing (question 3)
+  - `writeOcf`'s Financing for each round, and each recorded round's purchase amounts as `cost_basis` (answer 3)
   - check 3 on every ledger case, fixture and round case
-  - `scripts/ocf-schema-check.py` taking the Financing file
+  - `scripts/ocf-schema-check.py` taking the Financing file and `cost_basis`
+  - **one more for it to check:** `writeOcf` writes `country_subdivision_name_of_formation` for a state that isn't a US state (`ocf-write.ts`, the issuer). OCF 1.2.0's issuer gives the state only as a code, so a test ledger with such a state shows whether that passes the schema. No case has one.
   - check 4's fuzz, `scripts/history-fuzz.ts`
 - **Where it splits:** 12c1 is the evening's. 12c2 is where a surprise in the round trip would show.
 
@@ -409,14 +444,15 @@ Each is one branch and one PR, a review note, then a stop. The page builds from 
   - **Millrace's package** opens with its history.
   - **Earlier files** open as before.
   - **Saved and opened again**, unchanged.
-  - **An export after the import** asks only what the package didn't say (question 9).
+  - **An export after the import** asks only what the package didn't say (answer 9).
+  - **Modeling starts as of the package's date,** and Payouts pays `readOcf`'s starting table exactly, on case 12, case 11 and 12b2's fixture with a grant expiring before the package's date.
   - **The summary to share**, codes only.
   - **The privacy test.**
 - **Where it splits:** 12d1, opening with history; 12d2, `ocf_answers` from the package.
 
-**12e, the release** (question 10).
+**12e, the release:** 1.2.0, published after 1.1.0 (answer 10). It covers the version, `notes/release-1.2.0.md`, both READMEs, and the packed build checked as the release checklist has it, `pnpm packed-check` extended for `readOcfLedger` and Quillfern's history.
 
-`CLAUDE.md`'s "Where things stand" gets its line in 12b, once you've answered, and the repo layout's `cases/` line too.
+`CLAUDE.md`'s "Where things stand" gets its line in 12b, and the repo layout's `cases/` line too.
 
 ## 9. ASSUMPTIONS
 
@@ -440,15 +476,15 @@ Each is one branch and one PR, a review note, then a stop. The page builds from 
 **Lines this plan changes:**
 - **O1:** "OCF records a ledger of issuances and the like, not how a round was priced, so an import builds no rounds" becomes "`readOcf` builds no rounds; `readOcfLedger` reads a package's rounds as recorded rounds (O25)". And "Importing as of an earlier date is on the later list" becomes "a package whose history reads gives the Table at any date (O22)".
 - **O10:** Financing leaves the history's set-aside list; `readOcf` still sets it aside.
-- **O13:** the review's choice between history and a starting table, and the refusal's line.
-- **O16:** a Financing for each round, and six files (question 3).
+- **O13:** the review's choice between history and a starting table, the refusal's line, and an import with history starting Modeling as of the package's date.
+- **O16:** a Financing for each round, and six files; a recorded round's purchase amounts as `cost_basis` (answer 3).
 - **P18:** "the package's five files" becomes six.
 
 **The Later list:**
 - **Replaced:** "Rebuilding an import's history as events, from OCF's ledger, or from OCX 0.7's ledgers by issue date, as a company built from rounds…" becomes "Rebuilding an OCX 0.7 import's history from its ledgers by issue date. OCX stays a starting table, since Carta's report is a snapshot. For when a user asks."
 - **Narrowed:**
   - "OCF import as of an earlier date (O1)", to a package whose history isn't read.
-  - "What the OCF export can't say as `readOcf` reads it": plan stock repurchased back to a returning plan reads back right through `readOcfLedger`, with question 6's (a). An overdrawn plan doesn't.
+  - "What the OCF export can't say as `readOcf` reads it": plan stock repurchased back to a returning plan reads back right through `readOcfLedger` (answer 6). An overdrawn plan doesn't.
 - **Added:**
   - a consolidation of several lots
   - a warrant's expiry in the ledger
@@ -500,3 +536,26 @@ Each is one branch and one PR, a review note, then a stop. The page builds from 
     - (c) Not released until a user needs it on npm.
 
     I'd take (a): 1.1.0's tarball is checked and waiting, and the page doesn't wait on npm either way.
+
+## Your answers (2026-12-06)
+
+**Every question as recommended,** written into sections 1 to 9:
+1. **(a):** `readOcfLedger(files)` and a `HistoryRefusal`, the page then calling `readOcf`.
+2. **(a):** a round is a recorded round, so L14's check runs on it.
+3. **Yes:** `writeOcf` writes a Financing for each round, in 12c2, and each of a recorded round's purchases' amounts as its `cost_basis` (section 3).
+4. **One event per OCF transaction.**
+5. **(a):** both on the review, history first.
+6. **(a):** back to the pool, as the ledger has it, its difference from `readOcf`'s pool noted.
+7. **(a):** each class's latest authorized shares as of the package's date.
+8. **(a):** a consolidation refused unless its sources are one lot.
+9. **Yes:** `ocf_answers` from the package, in 12d.
+10. **(a):** 1.2.0, its own release step, 12e, published after 1.1.0.
+
+**And from your review,** each where it applies:
+1. **The issue order is compared as R25 reads it** in checks 1 and 2 and in `readOcfLedger`'s own check (sections 1, 5 and 7): whether each SAFE or note came before each series, as 11m's round trip compares a round case's. Exactly, Millrace's package would fail. `readOcf` lists `seed_safes` then `seed`, as its classes file does. A recorded round lists `seed` then `seed_safes`, as ledger-04 does. The order of series on one date changes nothing (O14). Check 3 compares it the same way.
+2. **A purchase's amount is its `cost_basis`** when the package gives one above $0. Otherwise it's the shares × the price, with `purchase_amounts_worked_out` on the round (section 3). With the papers' amounts, Millrace's four purchases check clean at its 10-place prices. `writeOcf` writes them in 12c2.
+3. **No balance on an exercise.** OCF 1.2.0's warrant exercise has no quantity and no balance, so its row no longer says a balance stays in the lot, and 12b2's fixture is a warrant exercised in part, without one. An equity compensation exercise leaves the rest in the grant (O18).
+4. **Three small ones:**
+   - the issuer's state is its code, as 1.2.0 gives only that (section 2)
+   - an option's kind is read from `option_grant_type` too (section 2)
+   - Modeling starts as of the package's date, so Payouts pays `readOcf`'s starting table exactly, with a 12b2 fixture for a grant that expires before it (sections 6 and 8)

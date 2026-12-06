@@ -76,7 +76,7 @@ The defaults you might not expect:
 
 ## Open questions
 
-The plan's ten, in its section 10, each with my recommendation:
+The plan's ten, in its section 10, as first asked, each with my recommendation. All ten are answered, below:
 1. **The export's name and shape:** `readOcfLedger` and a `HistoryRefusal`, the page then calling `readOcf`. I'd take that.
 2. **A round:** a recorded round (I'd take this) or separate issues and conversions.
 3. **`writeOcf` writes a Financing for each round,** a sixth file? I'd say yes, in 12c2.
@@ -87,3 +87,37 @@ The plan's ten, in its section 10, each with my recommendation:
 8. **A consolidation:** refused unless one lot (I'd take this), or split across its sources.
 9. **The export's answers from the package:** yes, in 12d, I'd say.
 10. **Which release:** 1.2.0, its own step, 12e, published after 1.1.0 (I'd take this); into 1.1.0; or not released until needed.
+
+## The second commit: your answers and the review
+
+**Your answers,** every one as recommended, are in the plan's new "Your answers (2026-12-06)". They're written into sections 1 to 9, so each "question N" there is now "answer N". The plan's top says it's answered, and that 12b1 is next.
+
+**From your review, four changes:**
+1. **The issue order, as R25 reads it.** Checks 1 and 2 and `readOcfLedger`'s own check now compare whether each SAFE or note came before each series, as 11m's round trip compares a round case's (sections 1, 5 and 7). Check 3 does the same. History-02-millrace's last table is held to that, so it no longer ends in `last_table_differs`. You'll find it in section 7's check 1, with the reason: `readOcf` lists `seed_safes` then `seed`, as its classes file does, and a recorded round lists `seed` then `seed_safes`, as ledger-04 does.
+2. **A purchase's amount** (section 3, "A purchase's amount"):
+   - **Its `cost_basis`** when the package gives one above $0.
+   - **Otherwise the shares × the price,** with `purchase_amounts_worked_out` in the import's report on the round. It says its purchases aren't checked and its form takes the papers' amounts.
+   - **In 12c2,** `writeOcf` writes a recorded round's purchase amounts as `cost_basis`, its later closings' too.
+   - **History-02-millrace** reads case 11's package with worked-out amounts, which has no `cost_basis`. One fixture of its own gives the papers' amounts, which check clean.
+
+   I checked your figures against case 11's package:
+   - **Shares × price,** as you had them: $2,499,999.79, $8,999,998.24 and $9,999,999.89. The fourth purchase, Harbor Lane's Series A, is $2,999,998.72 for $3,000,000.
+   - **At the papers' amounts,** the four come to 5,393,570.45, 4,336,363.85, 1,445,454.62 and 9,241,189.10 shares, each recorded as its whole shares.
+3. **No balance on an exercise** (section 2):
+   - The warrant exercise row no longer says a balance stays in the lot. What wasn't exercised is a cancellation right after it, since OCF 1.2.0's exercise closes the warrant (O7).
+   - The equity compensation exercise row says the rest stays in the grant (O18).
+   - 12b2's fixture is "a warrant exercised in part", without a balance.
+4. **Three small ones:**
+   - **The issuer's state is its code** ("DE"), since 1.2.0 gives only `country_subdivision_of_formation` (section 2).
+   - **An option's kind is read from `option_grant_type` too,** beside a compensation type of `OPTION`, as a 1.0 or 1.1 package can give it (section 2). There's a 12b2 fixture for it.
+   - **Modeling starts as of the package's date,** so Payouts pays `readOcf`'s starting table exactly (section 6). The file keeps `modeling.from: {"as_of": …}`, which version 8 already reads (C13, P15). 12b2 gets a fixture with a grant expiring between the last transaction and the package's date, and 12d's tests pay it out.
+
+**One thing your state point turned up, for 12c2.** `writeOcf` writes `country_subdivision_name_of_formation` when a state isn't a US state (`packages/engine/src/ocf-write.ts`, the issuer's lines). If 1.2.0's issuer has no such field, an export with a state like that wouldn't pass the schema. No case or test ledger has one, so 11m's schema check never met it. I've added a line under 12c2 to check it with `scripts/ocf-schema-check.py` on a ledger that has one. Nothing is changed here.
+
+**Also added, to match the answers:**
+- **12e,** the 1.2.0 release step, spelled out in section 8: `pnpm packed-check` extended for `readOcfLedger` and Quillfern's history.
+- **A 12b2 fixture:** a `cost_basis` of $0, read as no amount.
+- **O16's line** in section 9: the Financing and `cost_basis`.
+- **O13's line:** Modeling starting as of the package's date.
+
+Still a plan only. The lock stays on, and nothing under `cases/`, `reference/`, `apps/` or `packages/` changes.
