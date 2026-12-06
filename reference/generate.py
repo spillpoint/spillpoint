@@ -35,6 +35,7 @@ def main(argv):
     dirs = [CASES / n for n in names] if names else sorted(p for p in CASES.iterdir() if (p / "inputs.json").exists() or (p / "bases").is_dir())
     # C21: a ledger case worked by hand says so in its expected.json, and is passed by; the reference writes the others (11f).
     dirs = [d for d in dirs if not (d.name.startswith("ledger-") and hand_worked(d))]
+    dirs = [d for d in dirs if not d.name.startswith("history-")]  # C22: an OCF package read as a ledger; reference/history.py writes them.
     failed = []
     for d in dirs:
         if (d / "bases").is_dir():

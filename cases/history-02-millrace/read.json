@@ -1,0 +1,259 @@
+{
+  "case": "history-02-millrace",
+  "worked_by": "hand (DERIVATION.md)",
+  "tables_generated_by": "reference/history.py",
+  "package": "ocf-11-millrace",
+  "result": {
+    "as_of": "2025-03-31",
+    "ledger": {
+      "company": {
+        "legal_name": "Millrace Robotics, Inc.",
+        "state": "DE",
+        "incorporated": "2021-01-15",
+        "par_value": "0.00001",
+        "authorized": [{"class": "common", "shares": 60000000}]
+      },
+      "holders": [
+        {"id": "ana", "name": "Ana Ortiz", "kind": "person"},
+        {"id": "dev", "name": "Dev Patel", "kind": "person"},
+        {"id": "lena", "name": "Lena Fischer", "kind": "person"},
+        {"id": "other_employees", "name": "Other employees", "kind": "organization"},
+        {"id": "priya", "name": "Priya Shah", "kind": "person"},
+        {"id": "marcus", "name": "Marcus Lee", "kind": "person"},
+        {"id": "harbor_lane", "name": "Harbor Lane Ventures Fund I", "kind": "organization"},
+        {"id": "ridgeline", "name": "Ridgeline Capital Fund III", "kind": "organization"},
+        {"id": "cobalt", "name": "Cobalt Family Office LLC", "kind": "organization"}
+      ],
+      "plan": {"id": "plan", "name": "2021 Equity Incentive Plan", "returns_to_pool": true},
+      "events": [
+        {
+          "id": "tx-01",
+          "date": "2021-02-01",
+          "type": "issue",
+          "security": {"id": "common", "name": "Common Stock", "kind": "common"},
+          "issues": [{"lot": "sec-01", "holder": "ana", "shares": 5500000, "price_paid": "0.00001"}]
+        },
+        {
+          "id": "tx-02",
+          "date": "2021-02-01",
+          "type": "issue",
+          "security": {"id": "common", "name": "Common Stock", "kind": "common"},
+          "issues": [{"lot": "sec-02", "holder": "dev", "shares": 4500000, "price_paid": "0.00001"}]
+        },
+        {
+          "id": "tx-03",
+          "date": "2021-06-01",
+          "type": "issue",
+          "security": {"id": "common", "name": "Common Stock", "kind": "common"},
+          "issues": [{"lot": "sec-03", "holder": "lena", "shares": 638297, "price_paid": "0.00001"}]
+        },
+        {
+          "id": "tx-04",
+          "date": "2021-09-15",
+          "type": "safes",
+          "safes": [{"id": "safe_priya", "holder": "priya", "purchase_amount": "300000", "post_money_cap": "5000000", "discount": "0"}]
+        },
+        {
+          "id": "tx-05",
+          "date": "2021-09-15",
+          "type": "safes",
+          "safes": [{"id": "safe_marcus", "holder": "marcus", "purchase_amount": "150000", "post_money_cap": "5000000", "discount": "0"}]
+        },
+        {"id": "plan", "date": "2021-10-01", "type": "plan_increase", "shares_reserved": 1182033},
+        {
+          "id": "tx-06",
+          "date": "2021-10-01",
+          "type": "grant_options",
+          "grants": [{"lot": "opt-06", "holder": "lena", "shares": 40000, "strike": "0.05", "expires": "2031-10-01", "kind": "iso"}]
+        },
+        {
+          "id": "tx-07",
+          "date": "2021-10-01",
+          "type": "grant_options",
+          "grants": [{"lot": "opt-07", "holder": "other_employees", "shares": 450000, "strike": "0.05", "expires": "2031-10-01", "kind": "iso"}]
+        },
+        {
+          "id": "seed",
+          "date": "2022-06-30",
+          "type": "recorded_round",
+          "series": {
+            "id": "seed",
+            "name": "Seed Preferred",
+            "kind": "preferred",
+            "preference_multiple": "1.5",
+            "participation": "non_participating",
+            "cap_multiple": null,
+            "anti_dilution": "none",
+            "authorized_shares": 20000000
+          },
+          "price_per_share": "0.4635148503",
+          "purchases": [{"lot": "sec-09", "holder": "harbor_lane", "amount": "2499999.791132571", "shares": 5393570}],
+          "conversions": [
+            {
+              "safe": "safe_priya",
+              "lot": "sec-11",
+              "shares": 779362,
+              "series": {
+                "id": "seed_safes",
+                "name": "Seed Preferred (from SAFEs)",
+                "original_issue_price": "0.3849300316",
+                "authorized_shares": 20000000
+              }
+            },
+            {"safe": "safe_marcus", "lot": "sec-13", "shares": 389681, "series": "seed_safes"}
+          ],
+          "seniority": [["seed_safes", "seed"]],
+          "plan_shares_reserved": 4373370
+        },
+        {
+          "id": "tx-14",
+          "date": "2023-01-15",
+          "type": "grant_options",
+          "grants": [{"lot": "opt-14", "holder": "other_employees", "shares": 1100000, "strike": "0.11", "expires": "2033-01-15", "kind": "iso"}]
+        },
+        {
+          "id": "series_a",
+          "date": "2023-09-30",
+          "type": "recorded_round",
+          "series": {
+            "id": "series_a",
+            "name": "Series A Preferred",
+            "kind": "preferred",
+            "preference_multiple": "1.25",
+            "participation": "participating_capped",
+            "cap_multiple": "2.75",
+            "anti_dilution": "none",
+            "authorized_shares": 20000000
+          },
+          "price_per_share": "2.0754715977",
+          "purchases": [
+            {"lot": "sec-16", "holder": "ridgeline", "amount": "8999998.2438171651", "shares": 4336363},
+            {"lot": "sec-17", "holder": "harbor_lane", "amount": "2999998.7227818558", "shares": 1445454}
+          ],
+          "conversions": [],
+          "seniority": [["series_a"], ["seed_safes", "seed"]],
+          "plan_shares_reserved": 5926363
+        },
+        {
+          "id": "tx-18",
+          "date": "2024-06-01",
+          "type": "grant_options",
+          "grants": [{"lot": "opt-18", "holder": "dev", "shares": 250000, "strike": "0.42", "expires": "2034-06-01", "kind": "iso"}]
+        },
+        {
+          "id": "tx-19",
+          "date": "2024-06-01",
+          "type": "grant_options",
+          "grants": [{"lot": "opt-19", "holder": "lena", "shares": 300000, "strike": "0.42", "expires": "2034-06-01", "kind": "iso"}]
+        },
+        {
+          "id": "tx-20",
+          "date": "2024-06-01",
+          "type": "grant_options",
+          "grants": [{"lot": "opt-20", "holder": "other_employees", "shares": 2250000, "strike": "0.42", "expires": "2034-06-01", "kind": "iso"}]
+        },
+        {
+          "id": "series_b",
+          "date": "2025-03-31",
+          "type": "recorded_round",
+          "series": {
+            "id": "series_b",
+            "name": "Series B Preferred",
+            "kind": "preferred",
+            "preference_multiple": "2",
+            "participation": null,
+            "cap_multiple": null,
+            "anti_dilution": "none",
+            "authorized_shares": 20000000
+          },
+          "price_per_share": "1.0821118250",
+          "purchases": [{"lot": "sec-22", "holder": "cobalt", "amount": "9999999.893959925", "shares": 9241189}],
+          "conversions": [],
+          "seniority": [["series_b"], ["series_a"], ["seed_safes", "seed"]],
+          "plan_shares_reserved": 9491136,
+          "conversion_prices": {"series_a": "1.8247520242"}
+        }
+      ]
+    },
+    "to_fill": [{"security": "series_b", "field": "participation"}],
+    "report": {
+      "read": {
+        "ISSUER": 1,
+        "STAKEHOLDER": 9,
+        "STOCK_CLASS": 5,
+        "STOCK_PLAN": 1,
+        "TX_CONVERTIBLE_CONVERSION": 2,
+        "TX_CONVERTIBLE_ISSUANCE": 2,
+        "TX_EQUITY_COMPENSATION_ISSUANCE": 6,
+        "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT": 1,
+        "TX_STOCK_ISSUANCE": 9,
+        "TX_STOCK_PLAN_POOL_ADJUSTMENT": 3
+      },
+      "not_needed": {},
+      "notes": [
+        {"code": "no_dividend_field"},
+        {"code": "no_conversion_group_field"},
+        {"code": "no_carve_out_field"},
+        {"code": "no_sale_date_field"},
+        {"code": "convertible_seniority_ignored"},
+        {"code": "no_anti_dilution_field", "subject": "seed_safes"},
+        {"code": "no_anti_dilution_field", "subject": "seed"},
+        {"code": "no_anti_dilution_field", "subject": "series_a"},
+        {"code": "no_anti_dilution_field", "subject": "series_b"},
+        {"code": "participation_cap_includes_preference", "subject": "seed_safes"},
+        {"code": "participation_cap_includes_preference", "subject": "seed"},
+        {"code": "participation_cap_includes_preference", "subject": "series_a"},
+        {"code": "conversion_rounding_not_modeled", "subject": "seed_safes"},
+        {"code": "conversion_rounding_not_modeled", "subject": "seed"},
+        {"code": "conversion_rounding_not_modeled", "subject": "series_a"},
+        {"code": "conversion_rounding_not_modeled", "subject": "series_b"},
+        {"code": "conversion_ratio_rounded", "subject": "series_a"},
+        {"code": "plan_adoption_dated", "subject": "plan", "field": "board_approval_date"},
+        {"code": "purchase_amounts_worked_out", "subject": "seed"},
+        {"code": "no_term_sheet_field", "subject": "seed"},
+        {"code": "text_not_carried", "subject": "tx-10", "field": "reason_text"},
+        {"code": "text_not_carried", "subject": "tx-12", "field": "reason_text"},
+        {"code": "purchase_amounts_worked_out", "subject": "series_a"},
+        {"code": "no_term_sheet_field", "subject": "series_a"},
+        {"code": "purchase_amounts_worked_out", "subject": "series_b"},
+        {"code": "no_term_sheet_field", "subject": "series_b"}
+      ]
+    }
+  },
+  "sources": [
+    {"event": "tx-01", "from": ["tx-01"]},
+    {"event": "tx-02", "from": ["tx-02"]},
+    {"event": "tx-03", "from": ["tx-03"]},
+    {"event": "tx-04", "from": ["tx-04"]},
+    {"event": "tx-05", "from": ["tx-05"]},
+    {"event": "plan", "from": ["plan"]},
+    {"event": "tx-06", "from": ["tx-06"]},
+    {"event": "tx-07", "from": ["tx-07"]},
+    {"event": "seed", "from": ["tx-08", "tx-09", "tx-10", "tx-11", "tx-12", "tx-13"]},
+    {"event": "tx-14", "from": ["tx-14"]},
+    {"event": "series_a", "from": ["tx-15", "tx-16", "tx-17"]},
+    {"event": "tx-18", "from": ["tx-18"]},
+    {"event": "tx-19", "from": ["tx-19"]},
+    {"event": "tx-20", "from": ["tx-20"]},
+    {"event": "series_b", "from": ["tx-21", "tx-22", "tx-23"]}
+  ],
+  "left_out": [],
+  "fill": [{"security": "series_b", "field": "participation", "value": "participating"}],
+  "fixtures": {
+    "cost-basis.json": {
+      "ledger_change": [
+        {"op": "set", "path": "events.seed.purchases[0].amount", "value": "2500000"},
+        {"op": "set", "path": "events.series_a.purchases[0].amount", "value": "9000000"},
+        {"op": "set", "path": "events.series_a.purchases[1].amount", "value": "3000000"},
+        {"op": "set", "path": "events.series_b.purchases[0].amount", "value": "10000000"}
+      ],
+      "report": {
+        "notes_removed": [
+          {"code": "purchase_amounts_worked_out", "subject": "seed"},
+          {"code": "purchase_amounts_worked_out", "subject": "series_a"},
+          {"code": "purchase_amounts_worked_out", "subject": "series_b"}
+        ]
+      }
+    }
+  }
+}

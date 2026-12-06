@@ -1,0 +1,2184 @@
+{
+  "case": "history-02-millrace",
+  "generated_by": "reference/history.py",
+  "cap_tables": [
+    {
+      "after_event": "tx-01",
+      "date": "2021-02-01",
+      "movements": [
+        {
+          "lot": "sec-01",
+          "holder": "ana",
+          "security": "common",
+          "shares": 5500000,
+          "after": 5500000
+        }
+      ],
+      "pool_change": 0,
+      "warnings": [],
+      "cap_table": {
+        "holders": [
+          {
+            "id": "ana",
+            "name": "Ana Ortiz"
+          }
+        ],
+        "securities": [
+          {
+            "id": "common",
+            "name": "Common Stock",
+            "kind": "common"
+          }
+        ],
+        "seniority": [],
+        "positions": [
+          {
+            "holder": "ana",
+            "security": "common",
+            "shares": 5500000
+          }
+        ],
+        "unissued_pool": 0
+      }
+    },
+    {
+      "after_event": "tx-02",
+      "date": "2021-02-01",
+      "movements": [
+        {
+          "lot": "sec-02",
+          "holder": "dev",
+          "security": "common",
+          "shares": 4500000,
+          "after": 4500000
+        }
+      ],
+      "pool_change": 0,
+      "warnings": [],
+      "cap_table": {
+        "holders": [
+          {
+            "id": "ana",
+            "name": "Ana Ortiz"
+          },
+          {
+            "id": "dev",
+            "name": "Dev Patel"
+          }
+        ],
+        "securities": [
+          {
+            "id": "common",
+            "name": "Common Stock",
+            "kind": "common"
+          }
+        ],
+        "seniority": [],
+        "positions": [
+          {
+            "holder": "ana",
+            "security": "common",
+            "shares": 5500000
+          },
+          {
+            "holder": "dev",
+            "security": "common",
+            "shares": 4500000
+          }
+        ],
+        "unissued_pool": 0
+      }
+    },
+    {
+      "after_event": "tx-03",
+      "date": "2021-06-01",
+      "movements": [
+        {
+          "lot": "sec-03",
+          "holder": "lena",
+          "security": "common",
+          "shares": 638297,
+          "after": 638297
+        }
+      ],
+      "pool_change": 0,
+      "warnings": [],
+      "cap_table": {
+        "holders": [
+          {
+            "id": "ana",
+            "name": "Ana Ortiz"
+          },
+          {
+            "id": "dev",
+            "name": "Dev Patel"
+          },
+          {
+            "id": "lena",
+            "name": "Lena Fischer"
+          }
+        ],
+        "securities": [
+          {
+            "id": "common",
+            "name": "Common Stock",
+            "kind": "common"
+          }
+        ],
+        "seniority": [],
+        "positions": [
+          {
+            "holder": "ana",
+            "security": "common",
+            "shares": 5500000
+          },
+          {
+            "holder": "dev",
+            "security": "common",
+            "shares": 4500000
+          },
+          {
+            "holder": "lena",
+            "security": "common",
+            "shares": 638297
+          }
+        ],
+        "unissued_pool": 0
+      }
+    },
+    {
+      "after_event": "tx-04",
+      "date": "2021-09-15",
+      "movements": [
+        {
+          "safe": "safe_priya",
+          "holder": "priya",
+          "amount": "300000",
+          "after": "300000"
+        }
+      ],
+      "pool_change": 0,
+      "warnings": [],
+      "cap_table": {
+        "holders": [
+          {
+            "id": "ana",
+            "name": "Ana Ortiz"
+          },
+          {
+            "id": "dev",
+            "name": "Dev Patel"
+          },
+          {
+            "id": "lena",
+            "name": "Lena Fischer"
+          },
+          {
+            "id": "priya",
+            "name": "Priya Shah"
+          }
+        ],
+        "securities": [
+          {
+            "id": "common",
+            "name": "Common Stock",
+            "kind": "common"
+          }
+        ],
+        "seniority": [],
+        "positions": [
+          {
+            "holder": "ana",
+            "security": "common",
+            "shares": 5500000
+          },
+          {
+            "holder": "dev",
+            "security": "common",
+            "shares": 4500000
+          },
+          {
+            "holder": "lena",
+            "security": "common",
+            "shares": 638297
+          }
+        ],
+        "unissued_pool": 0,
+        "unconverted_safes": [
+          {
+            "id": "safe_priya",
+            "holder": "priya",
+            "purchase_amount": "300000",
+            "post_money_cap": "5000000",
+            "discount": "0"
+          }
+        ]
+      }
+    },
+    {
+      "after_event": "tx-05",
+      "date": "2021-09-15",
+      "movements": [
+        {
+          "safe": "safe_marcus",
+          "holder": "marcus",
+          "amount": "150000",
+          "after": "150000"
+        }
+      ],
+      "pool_change": 0,
+      "warnings": [],
+      "cap_table": {
+        "holders": [
+          {
+            "id": "ana",
+            "name": "Ana Ortiz"
+          },
+          {
+            "id": "dev",
+            "name": "Dev Patel"
+          },
+          {
+            "id": "lena",
+            "name": "Lena Fischer"
+          },
+          {
+            "id": "priya",
+            "name": "Priya Shah"
+          },
+          {
+            "id": "marcus",
+            "name": "Marcus Lee"
+          }
+        ],
+        "securities": [
+          {
+            "id": "common",
+            "name": "Common Stock",
+            "kind": "common"
+          }
+        ],
+        "seniority": [],
+        "positions": [
+          {
+            "holder": "ana",
+            "security": "common",
+            "shares": 5500000
+          },
+          {
+            "holder": "dev",
+            "security": "common",
+            "shares": 4500000
+          },
+          {
+            "holder": "lena",
+            "security": "common",
+            "shares": 638297
+          }
+        ],
+        "unissued_pool": 0,
+        "unconverted_safes": [
+          {
+            "id": "safe_priya",
+            "holder": "priya",
+            "purchase_amount": "300000",
+            "post_money_cap": "5000000",
+            "discount": "0"
+          },
+          {
+            "id": "safe_marcus",
+            "holder": "marcus",
+            "purchase_amount": "150000",
+            "post_money_cap": "5000000",
+            "discount": "0"
+          }
+        ]
+      }
+    },
+    {
+      "after_event": "plan",
+      "date": "2021-10-01",
+      "movements": [],
+      "pool_change": 1182033,
+      "warnings": [],
+      "cap_table": {
+        "holders": [
+          {
+            "id": "ana",
+            "name": "Ana Ortiz"
+          },
+          {
+            "id": "dev",
+            "name": "Dev Patel"
+          },
+          {
+            "id": "lena",
+            "name": "Lena Fischer"
+          },
+          {
+            "id": "priya",
+            "name": "Priya Shah"
+          },
+          {
+            "id": "marcus",
+            "name": "Marcus Lee"
+          }
+        ],
+        "securities": [
+          {
+            "id": "common",
+            "name": "Common Stock",
+            "kind": "common"
+          }
+        ],
+        "seniority": [],
+        "positions": [
+          {
+            "holder": "ana",
+            "security": "common",
+            "shares": 5500000
+          },
+          {
+            "holder": "dev",
+            "security": "common",
+            "shares": 4500000
+          },
+          {
+            "holder": "lena",
+            "security": "common",
+            "shares": 638297
+          }
+        ],
+        "unissued_pool": 1182033,
+        "unconverted_safes": [
+          {
+            "id": "safe_priya",
+            "holder": "priya",
+            "purchase_amount": "300000",
+            "post_money_cap": "5000000",
+            "discount": "0"
+          },
+          {
+            "id": "safe_marcus",
+            "holder": "marcus",
+            "purchase_amount": "150000",
+            "post_money_cap": "5000000",
+            "discount": "0"
+          }
+        ]
+      }
+    },
+    {
+      "after_event": "tx-06",
+      "date": "2021-10-01",
+      "movements": [
+        {
+          "lot": "opt-06",
+          "holder": "lena",
+          "security": "options_0.05",
+          "shares": 40000,
+          "after": 40000
+        }
+      ],
+      "pool_change": -40000,
+      "warnings": [],
+      "cap_table": {
+        "holders": [
+          {
+            "id": "ana",
+            "name": "Ana Ortiz"
+          },
+          {
+            "id": "dev",
+            "name": "Dev Patel"
+          },
+          {
+            "id": "lena",
+            "name": "Lena Fischer"
+          },
+          {
+            "id": "priya",
+            "name": "Priya Shah"
+          },
+          {
+            "id": "marcus",
+            "name": "Marcus Lee"
+          }
+        ],
+        "securities": [
+          {
+            "id": "common",
+            "name": "Common Stock",
+            "kind": "common"
+          },
+          {
+            "id": "options_0.05",
+            "name": "Options ($0.05 strike)",
+            "kind": "option",
+            "strike": "0.05"
+          }
+        ],
+        "seniority": [],
+        "positions": [
+          {
+            "holder": "ana",
+            "security": "common",
+            "shares": 5500000
+          },
+          {
+            "holder": "dev",
+            "security": "common",
+            "shares": 4500000
+          },
+          {
+            "holder": "lena",
+            "security": "common",
+            "shares": 638297
+          },
+          {
+            "holder": "lena",
+            "security": "options_0.05",
+            "shares": 40000
+          }
+        ],
+        "unissued_pool": 1142033,
+        "unconverted_safes": [
+          {
+            "id": "safe_priya",
+            "holder": "priya",
+            "purchase_amount": "300000",
+            "post_money_cap": "5000000",
+            "discount": "0"
+          },
+          {
+            "id": "safe_marcus",
+            "holder": "marcus",
+            "purchase_amount": "150000",
+            "post_money_cap": "5000000",
+            "discount": "0"
+          }
+        ]
+      }
+    },
+    {
+      "after_event": "tx-07",
+      "date": "2021-10-01",
+      "movements": [
+        {
+          "lot": "opt-07",
+          "holder": "other_employees",
+          "security": "options_0.05",
+          "shares": 450000,
+          "after": 450000
+        }
+      ],
+      "pool_change": -450000,
+      "warnings": [],
+      "cap_table": {
+        "holders": [
+          {
+            "id": "ana",
+            "name": "Ana Ortiz"
+          },
+          {
+            "id": "dev",
+            "name": "Dev Patel"
+          },
+          {
+            "id": "lena",
+            "name": "Lena Fischer"
+          },
+          {
+            "id": "other_employees",
+            "name": "Other employees"
+          },
+          {
+            "id": "priya",
+            "name": "Priya Shah"
+          },
+          {
+            "id": "marcus",
+            "name": "Marcus Lee"
+          }
+        ],
+        "securities": [
+          {
+            "id": "common",
+            "name": "Common Stock",
+            "kind": "common"
+          },
+          {
+            "id": "options_0.05",
+            "name": "Options ($0.05 strike)",
+            "kind": "option",
+            "strike": "0.05"
+          }
+        ],
+        "seniority": [],
+        "positions": [
+          {
+            "holder": "ana",
+            "security": "common",
+            "shares": 5500000
+          },
+          {
+            "holder": "dev",
+            "security": "common",
+            "shares": 4500000
+          },
+          {
+            "holder": "lena",
+            "security": "common",
+            "shares": 638297
+          },
+          {
+            "holder": "lena",
+            "security": "options_0.05",
+            "shares": 40000
+          },
+          {
+            "holder": "other_employees",
+            "security": "options_0.05",
+            "shares": 450000
+          }
+        ],
+        "unissued_pool": 692033,
+        "unconverted_safes": [
+          {
+            "id": "safe_priya",
+            "holder": "priya",
+            "purchase_amount": "300000",
+            "post_money_cap": "5000000",
+            "discount": "0"
+          },
+          {
+            "id": "safe_marcus",
+            "holder": "marcus",
+            "purchase_amount": "150000",
+            "post_money_cap": "5000000",
+            "discount": "0"
+          }
+        ]
+      }
+    },
+    {
+      "after_event": "seed",
+      "date": "2022-06-30",
+      "movements": [
+        {
+          "lot": "sec-09",
+          "holder": "harbor_lane",
+          "security": "seed",
+          "shares": 5393570,
+          "after": 5393570
+        },
+        {
+          "safe": "safe_priya",
+          "holder": "priya",
+          "amount": "-300000",
+          "after": "0"
+        },
+        {
+          "lot": "sec-11",
+          "holder": "priya",
+          "security": "seed_safes",
+          "shares": 779362,
+          "after": 779362
+        },
+        {
+          "safe": "safe_marcus",
+          "holder": "marcus",
+          "amount": "-150000",
+          "after": "0"
+        },
+        {
+          "lot": "sec-13",
+          "holder": "marcus",
+          "security": "seed_safes",
+          "shares": 389681,
+          "after": 389681
+        }
+      ],
+      "pool_change": 3191337,
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "seed",
+          "subject": "sec-11",
+          "text": "Priya Shah's SAFE converts into Seed Preferred (from SAFEs), recorded at $0.3849300316 a share. At $0.4635148503 it converts at its cap price, $0.3849300316, the lower of its cap price and its discount price, within the rounding of $0.3849300316. If the papers state that price more exactly, record it.",
+          "within_rounding": true
+        },
+        {
+          "code": "recorded_differs",
+          "event": "seed",
+          "subject": "sec-13",
+          "text": "Marcus Lee's SAFE converts into Seed Preferred (from SAFEs), recorded at $0.3849300316 a share. At $0.4635148503 it converts at its cap price, $0.3849300316, the lower of its cap price and its discount price, within the rounding of $0.3849300316. If the papers state that price more exactly, record it.",
+          "within_rounding": true
+        }
+      ],
+      "cap_table": {
+        "holders": [
+          {
+            "id": "ana",
+            "name": "Ana Ortiz"
+          },
+          {
+            "id": "dev",
+            "name": "Dev Patel"
+          },
+          {
+            "id": "lena",
+            "name": "Lena Fischer"
+          },
+          {
+            "id": "other_employees",
+            "name": "Other employees"
+          },
+          {
+            "id": "priya",
+            "name": "Priya Shah"
+          },
+          {
+            "id": "marcus",
+            "name": "Marcus Lee"
+          },
+          {
+            "id": "harbor_lane",
+            "name": "Harbor Lane Ventures Fund I"
+          }
+        ],
+        "securities": [
+          {
+            "id": "common",
+            "name": "Common Stock",
+            "kind": "common"
+          },
+          {
+            "id": "options_0.05",
+            "name": "Options ($0.05 strike)",
+            "kind": "option",
+            "strike": "0.05"
+          },
+          {
+            "id": "seed",
+            "name": "Seed Preferred",
+            "kind": "preferred",
+            "original_issue_price": "0.4635148503",
+            "conversion_price": "0.4635148503",
+            "preference_multiple": "1.5",
+            "participation": "non_participating",
+            "cap_multiple": null,
+            "anti_dilution": "none"
+          },
+          {
+            "id": "seed_safes",
+            "name": "Seed Preferred (from SAFEs)",
+            "kind": "preferred",
+            "original_issue_price": "0.3849300316",
+            "conversion_price": "0.3849300316",
+            "preference_multiple": "1.5",
+            "participation": "non_participating",
+            "cap_multiple": null,
+            "anti_dilution": "none"
+          }
+        ],
+        "seniority": [
+          [
+            "seed_safes",
+            "seed"
+          ]
+        ],
+        "positions": [
+          {
+            "holder": "ana",
+            "security": "common",
+            "shares": 5500000
+          },
+          {
+            "holder": "dev",
+            "security": "common",
+            "shares": 4500000
+          },
+          {
+            "holder": "lena",
+            "security": "common",
+            "shares": 638297
+          },
+          {
+            "holder": "lena",
+            "security": "options_0.05",
+            "shares": 40000
+          },
+          {
+            "holder": "other_employees",
+            "security": "options_0.05",
+            "shares": 450000
+          },
+          {
+            "holder": "harbor_lane",
+            "security": "seed",
+            "shares": 5393570
+          },
+          {
+            "holder": "priya",
+            "security": "seed_safes",
+            "shares": 779362
+          },
+          {
+            "holder": "marcus",
+            "security": "seed_safes",
+            "shares": 389681
+          }
+        ],
+        "unissued_pool": 3883370
+      }
+    },
+    {
+      "after_event": "tx-14",
+      "date": "2023-01-15",
+      "movements": [
+        {
+          "lot": "opt-14",
+          "holder": "other_employees",
+          "security": "options_0.11",
+          "shares": 1100000,
+          "after": 1100000
+        }
+      ],
+      "pool_change": -1100000,
+      "warnings": [],
+      "cap_table": {
+        "holders": [
+          {
+            "id": "ana",
+            "name": "Ana Ortiz"
+          },
+          {
+            "id": "dev",
+            "name": "Dev Patel"
+          },
+          {
+            "id": "lena",
+            "name": "Lena Fischer"
+          },
+          {
+            "id": "other_employees",
+            "name": "Other employees"
+          },
+          {
+            "id": "priya",
+            "name": "Priya Shah"
+          },
+          {
+            "id": "marcus",
+            "name": "Marcus Lee"
+          },
+          {
+            "id": "harbor_lane",
+            "name": "Harbor Lane Ventures Fund I"
+          }
+        ],
+        "securities": [
+          {
+            "id": "common",
+            "name": "Common Stock",
+            "kind": "common"
+          },
+          {
+            "id": "options_0.05",
+            "name": "Options ($0.05 strike)",
+            "kind": "option",
+            "strike": "0.05"
+          },
+          {
+            "id": "seed",
+            "name": "Seed Preferred",
+            "kind": "preferred",
+            "original_issue_price": "0.4635148503",
+            "conversion_price": "0.4635148503",
+            "preference_multiple": "1.5",
+            "participation": "non_participating",
+            "cap_multiple": null,
+            "anti_dilution": "none"
+          },
+          {
+            "id": "seed_safes",
+            "name": "Seed Preferred (from SAFEs)",
+            "kind": "preferred",
+            "original_issue_price": "0.3849300316",
+            "conversion_price": "0.3849300316",
+            "preference_multiple": "1.5",
+            "participation": "non_participating",
+            "cap_multiple": null,
+            "anti_dilution": "none"
+          },
+          {
+            "id": "options_0.11",
+            "name": "Options ($0.11 strike)",
+            "kind": "option",
+            "strike": "0.11"
+          }
+        ],
+        "seniority": [
+          [
+            "seed_safes",
+            "seed"
+          ]
+        ],
+        "positions": [
+          {
+            "holder": "ana",
+            "security": "common",
+            "shares": 5500000
+          },
+          {
+            "holder": "dev",
+            "security": "common",
+            "shares": 4500000
+          },
+          {
+            "holder": "lena",
+            "security": "common",
+            "shares": 638297
+          },
+          {
+            "holder": "lena",
+            "security": "options_0.05",
+            "shares": 40000
+          },
+          {
+            "holder": "other_employees",
+            "security": "options_0.05",
+            "shares": 450000
+          },
+          {
+            "holder": "harbor_lane",
+            "security": "seed",
+            "shares": 5393570
+          },
+          {
+            "holder": "priya",
+            "security": "seed_safes",
+            "shares": 779362
+          },
+          {
+            "holder": "marcus",
+            "security": "seed_safes",
+            "shares": 389681
+          },
+          {
+            "holder": "other_employees",
+            "security": "options_0.11",
+            "shares": 1100000
+          }
+        ],
+        "unissued_pool": 2783370
+      }
+    },
+    {
+      "after_event": "series_a",
+      "date": "2023-09-30",
+      "movements": [
+        {
+          "lot": "sec-16",
+          "holder": "ridgeline",
+          "security": "series_a",
+          "shares": 4336363,
+          "after": 4336363
+        },
+        {
+          "lot": "sec-17",
+          "holder": "harbor_lane",
+          "security": "series_a",
+          "shares": 1445454,
+          "after": 1445454
+        }
+      ],
+      "pool_change": 1552993,
+      "warnings": [],
+      "cap_table": {
+        "holders": [
+          {
+            "id": "ana",
+            "name": "Ana Ortiz"
+          },
+          {
+            "id": "dev",
+            "name": "Dev Patel"
+          },
+          {
+            "id": "lena",
+            "name": "Lena Fischer"
+          },
+          {
+            "id": "other_employees",
+            "name": "Other employees"
+          },
+          {
+            "id": "priya",
+            "name": "Priya Shah"
+          },
+          {
+            "id": "marcus",
+            "name": "Marcus Lee"
+          },
+          {
+            "id": "harbor_lane",
+            "name": "Harbor Lane Ventures Fund I"
+          },
+          {
+            "id": "ridgeline",
+            "name": "Ridgeline Capital Fund III"
+          }
+        ],
+        "securities": [
+          {
+            "id": "common",
+            "name": "Common Stock",
+            "kind": "common"
+          },
+          {
+            "id": "options_0.05",
+            "name": "Options ($0.05 strike)",
+            "kind": "option",
+            "strike": "0.05"
+          },
+          {
+            "id": "seed",
+            "name": "Seed Preferred",
+            "kind": "preferred",
+            "original_issue_price": "0.4635148503",
+            "conversion_price": "0.4635148503",
+            "preference_multiple": "1.5",
+            "participation": "non_participating",
+            "cap_multiple": null,
+            "anti_dilution": "none"
+          },
+          {
+            "id": "seed_safes",
+            "name": "Seed Preferred (from SAFEs)",
+            "kind": "preferred",
+            "original_issue_price": "0.3849300316",
+            "conversion_price": "0.3849300316",
+            "preference_multiple": "1.5",
+            "participation": "non_participating",
+            "cap_multiple": null,
+            "anti_dilution": "none"
+          },
+          {
+            "id": "options_0.11",
+            "name": "Options ($0.11 strike)",
+            "kind": "option",
+            "strike": "0.11"
+          },
+          {
+            "id": "series_a",
+            "name": "Series A Preferred",
+            "kind": "preferred",
+            "original_issue_price": "2.0754715977",
+            "conversion_price": "2.0754715977",
+            "preference_multiple": "1.25",
+            "participation": "participating_capped",
+            "cap_multiple": "2.75",
+            "anti_dilution": "none"
+          }
+        ],
+        "seniority": [
+          [
+            "series_a"
+          ],
+          [
+            "seed_safes",
+            "seed"
+          ]
+        ],
+        "positions": [
+          {
+            "holder": "ana",
+            "security": "common",
+            "shares": 5500000
+          },
+          {
+            "holder": "dev",
+            "security": "common",
+            "shares": 4500000
+          },
+          {
+            "holder": "lena",
+            "security": "common",
+            "shares": 638297
+          },
+          {
+            "holder": "lena",
+            "security": "options_0.05",
+            "shares": 40000
+          },
+          {
+            "holder": "other_employees",
+            "security": "options_0.05",
+            "shares": 450000
+          },
+          {
+            "holder": "harbor_lane",
+            "security": "seed",
+            "shares": 5393570
+          },
+          {
+            "holder": "priya",
+            "security": "seed_safes",
+            "shares": 779362
+          },
+          {
+            "holder": "marcus",
+            "security": "seed_safes",
+            "shares": 389681
+          },
+          {
+            "holder": "other_employees",
+            "security": "options_0.11",
+            "shares": 1100000
+          },
+          {
+            "holder": "ridgeline",
+            "security": "series_a",
+            "shares": 4336363
+          },
+          {
+            "holder": "harbor_lane",
+            "security": "series_a",
+            "shares": 1445454
+          }
+        ],
+        "unissued_pool": 4336363
+      }
+    },
+    {
+      "after_event": "tx-18",
+      "date": "2024-06-01",
+      "movements": [
+        {
+          "lot": "opt-18",
+          "holder": "dev",
+          "security": "options_0.42",
+          "shares": 250000,
+          "after": 250000
+        }
+      ],
+      "pool_change": -250000,
+      "warnings": [],
+      "cap_table": {
+        "holders": [
+          {
+            "id": "ana",
+            "name": "Ana Ortiz"
+          },
+          {
+            "id": "dev",
+            "name": "Dev Patel"
+          },
+          {
+            "id": "lena",
+            "name": "Lena Fischer"
+          },
+          {
+            "id": "other_employees",
+            "name": "Other employees"
+          },
+          {
+            "id": "priya",
+            "name": "Priya Shah"
+          },
+          {
+            "id": "marcus",
+            "name": "Marcus Lee"
+          },
+          {
+            "id": "harbor_lane",
+            "name": "Harbor Lane Ventures Fund I"
+          },
+          {
+            "id": "ridgeline",
+            "name": "Ridgeline Capital Fund III"
+          }
+        ],
+        "securities": [
+          {
+            "id": "common",
+            "name": "Common Stock",
+            "kind": "common"
+          },
+          {
+            "id": "options_0.05",
+            "name": "Options ($0.05 strike)",
+            "kind": "option",
+            "strike": "0.05"
+          },
+          {
+            "id": "seed",
+            "name": "Seed Preferred",
+            "kind": "preferred",
+            "original_issue_price": "0.4635148503",
+            "conversion_price": "0.4635148503",
+            "preference_multiple": "1.5",
+            "participation": "non_participating",
+            "cap_multiple": null,
+            "anti_dilution": "none"
+          },
+          {
+            "id": "seed_safes",
+            "name": "Seed Preferred (from SAFEs)",
+            "kind": "preferred",
+            "original_issue_price": "0.3849300316",
+            "conversion_price": "0.3849300316",
+            "preference_multiple": "1.5",
+            "participation": "non_participating",
+            "cap_multiple": null,
+            "anti_dilution": "none"
+          },
+          {
+            "id": "options_0.11",
+            "name": "Options ($0.11 strike)",
+            "kind": "option",
+            "strike": "0.11"
+          },
+          {
+            "id": "series_a",
+            "name": "Series A Preferred",
+            "kind": "preferred",
+            "original_issue_price": "2.0754715977",
+            "conversion_price": "2.0754715977",
+            "preference_multiple": "1.25",
+            "participation": "participating_capped",
+            "cap_multiple": "2.75",
+            "anti_dilution": "none"
+          },
+          {
+            "id": "options_0.42",
+            "name": "Options ($0.42 strike)",
+            "kind": "option",
+            "strike": "0.42"
+          }
+        ],
+        "seniority": [
+          [
+            "series_a"
+          ],
+          [
+            "seed_safes",
+            "seed"
+          ]
+        ],
+        "positions": [
+          {
+            "holder": "ana",
+            "security": "common",
+            "shares": 5500000
+          },
+          {
+            "holder": "dev",
+            "security": "common",
+            "shares": 4500000
+          },
+          {
+            "holder": "lena",
+            "security": "common",
+            "shares": 638297
+          },
+          {
+            "holder": "lena",
+            "security": "options_0.05",
+            "shares": 40000
+          },
+          {
+            "holder": "other_employees",
+            "security": "options_0.05",
+            "shares": 450000
+          },
+          {
+            "holder": "harbor_lane",
+            "security": "seed",
+            "shares": 5393570
+          },
+          {
+            "holder": "priya",
+            "security": "seed_safes",
+            "shares": 779362
+          },
+          {
+            "holder": "marcus",
+            "security": "seed_safes",
+            "shares": 389681
+          },
+          {
+            "holder": "other_employees",
+            "security": "options_0.11",
+            "shares": 1100000
+          },
+          {
+            "holder": "ridgeline",
+            "security": "series_a",
+            "shares": 4336363
+          },
+          {
+            "holder": "harbor_lane",
+            "security": "series_a",
+            "shares": 1445454
+          },
+          {
+            "holder": "dev",
+            "security": "options_0.42",
+            "shares": 250000
+          }
+        ],
+        "unissued_pool": 4086363
+      }
+    },
+    {
+      "after_event": "tx-19",
+      "date": "2024-06-01",
+      "movements": [
+        {
+          "lot": "opt-19",
+          "holder": "lena",
+          "security": "options_0.42",
+          "shares": 300000,
+          "after": 300000
+        }
+      ],
+      "pool_change": -300000,
+      "warnings": [],
+      "cap_table": {
+        "holders": [
+          {
+            "id": "ana",
+            "name": "Ana Ortiz"
+          },
+          {
+            "id": "dev",
+            "name": "Dev Patel"
+          },
+          {
+            "id": "lena",
+            "name": "Lena Fischer"
+          },
+          {
+            "id": "other_employees",
+            "name": "Other employees"
+          },
+          {
+            "id": "priya",
+            "name": "Priya Shah"
+          },
+          {
+            "id": "marcus",
+            "name": "Marcus Lee"
+          },
+          {
+            "id": "harbor_lane",
+            "name": "Harbor Lane Ventures Fund I"
+          },
+          {
+            "id": "ridgeline",
+            "name": "Ridgeline Capital Fund III"
+          }
+        ],
+        "securities": [
+          {
+            "id": "common",
+            "name": "Common Stock",
+            "kind": "common"
+          },
+          {
+            "id": "options_0.05",
+            "name": "Options ($0.05 strike)",
+            "kind": "option",
+            "strike": "0.05"
+          },
+          {
+            "id": "seed",
+            "name": "Seed Preferred",
+            "kind": "preferred",
+            "original_issue_price": "0.4635148503",
+            "conversion_price": "0.4635148503",
+            "preference_multiple": "1.5",
+            "participation": "non_participating",
+            "cap_multiple": null,
+            "anti_dilution": "none"
+          },
+          {
+            "id": "seed_safes",
+            "name": "Seed Preferred (from SAFEs)",
+            "kind": "preferred",
+            "original_issue_price": "0.3849300316",
+            "conversion_price": "0.3849300316",
+            "preference_multiple": "1.5",
+            "participation": "non_participating",
+            "cap_multiple": null,
+            "anti_dilution": "none"
+          },
+          {
+            "id": "options_0.11",
+            "name": "Options ($0.11 strike)",
+            "kind": "option",
+            "strike": "0.11"
+          },
+          {
+            "id": "series_a",
+            "name": "Series A Preferred",
+            "kind": "preferred",
+            "original_issue_price": "2.0754715977",
+            "conversion_price": "2.0754715977",
+            "preference_multiple": "1.25",
+            "participation": "participating_capped",
+            "cap_multiple": "2.75",
+            "anti_dilution": "none"
+          },
+          {
+            "id": "options_0.42",
+            "name": "Options ($0.42 strike)",
+            "kind": "option",
+            "strike": "0.42"
+          }
+        ],
+        "seniority": [
+          [
+            "series_a"
+          ],
+          [
+            "seed_safes",
+            "seed"
+          ]
+        ],
+        "positions": [
+          {
+            "holder": "ana",
+            "security": "common",
+            "shares": 5500000
+          },
+          {
+            "holder": "dev",
+            "security": "common",
+            "shares": 4500000
+          },
+          {
+            "holder": "lena",
+            "security": "common",
+            "shares": 638297
+          },
+          {
+            "holder": "lena",
+            "security": "options_0.05",
+            "shares": 40000
+          },
+          {
+            "holder": "other_employees",
+            "security": "options_0.05",
+            "shares": 450000
+          },
+          {
+            "holder": "harbor_lane",
+            "security": "seed",
+            "shares": 5393570
+          },
+          {
+            "holder": "priya",
+            "security": "seed_safes",
+            "shares": 779362
+          },
+          {
+            "holder": "marcus",
+            "security": "seed_safes",
+            "shares": 389681
+          },
+          {
+            "holder": "other_employees",
+            "security": "options_0.11",
+            "shares": 1100000
+          },
+          {
+            "holder": "ridgeline",
+            "security": "series_a",
+            "shares": 4336363
+          },
+          {
+            "holder": "harbor_lane",
+            "security": "series_a",
+            "shares": 1445454
+          },
+          {
+            "holder": "dev",
+            "security": "options_0.42",
+            "shares": 250000
+          },
+          {
+            "holder": "lena",
+            "security": "options_0.42",
+            "shares": 300000
+          }
+        ],
+        "unissued_pool": 3786363
+      }
+    },
+    {
+      "after_event": "tx-20",
+      "date": "2024-06-01",
+      "movements": [
+        {
+          "lot": "opt-20",
+          "holder": "other_employees",
+          "security": "options_0.42",
+          "shares": 2250000,
+          "after": 2250000
+        }
+      ],
+      "pool_change": -2250000,
+      "warnings": [],
+      "cap_table": {
+        "holders": [
+          {
+            "id": "ana",
+            "name": "Ana Ortiz"
+          },
+          {
+            "id": "dev",
+            "name": "Dev Patel"
+          },
+          {
+            "id": "lena",
+            "name": "Lena Fischer"
+          },
+          {
+            "id": "other_employees",
+            "name": "Other employees"
+          },
+          {
+            "id": "priya",
+            "name": "Priya Shah"
+          },
+          {
+            "id": "marcus",
+            "name": "Marcus Lee"
+          },
+          {
+            "id": "harbor_lane",
+            "name": "Harbor Lane Ventures Fund I"
+          },
+          {
+            "id": "ridgeline",
+            "name": "Ridgeline Capital Fund III"
+          }
+        ],
+        "securities": [
+          {
+            "id": "common",
+            "name": "Common Stock",
+            "kind": "common"
+          },
+          {
+            "id": "options_0.05",
+            "name": "Options ($0.05 strike)",
+            "kind": "option",
+            "strike": "0.05"
+          },
+          {
+            "id": "seed",
+            "name": "Seed Preferred",
+            "kind": "preferred",
+            "original_issue_price": "0.4635148503",
+            "conversion_price": "0.4635148503",
+            "preference_multiple": "1.5",
+            "participation": "non_participating",
+            "cap_multiple": null,
+            "anti_dilution": "none"
+          },
+          {
+            "id": "seed_safes",
+            "name": "Seed Preferred (from SAFEs)",
+            "kind": "preferred",
+            "original_issue_price": "0.3849300316",
+            "conversion_price": "0.3849300316",
+            "preference_multiple": "1.5",
+            "participation": "non_participating",
+            "cap_multiple": null,
+            "anti_dilution": "none"
+          },
+          {
+            "id": "options_0.11",
+            "name": "Options ($0.11 strike)",
+            "kind": "option",
+            "strike": "0.11"
+          },
+          {
+            "id": "series_a",
+            "name": "Series A Preferred",
+            "kind": "preferred",
+            "original_issue_price": "2.0754715977",
+            "conversion_price": "2.0754715977",
+            "preference_multiple": "1.25",
+            "participation": "participating_capped",
+            "cap_multiple": "2.75",
+            "anti_dilution": "none"
+          },
+          {
+            "id": "options_0.42",
+            "name": "Options ($0.42 strike)",
+            "kind": "option",
+            "strike": "0.42"
+          }
+        ],
+        "seniority": [
+          [
+            "series_a"
+          ],
+          [
+            "seed_safes",
+            "seed"
+          ]
+        ],
+        "positions": [
+          {
+            "holder": "ana",
+            "security": "common",
+            "shares": 5500000
+          },
+          {
+            "holder": "dev",
+            "security": "common",
+            "shares": 4500000
+          },
+          {
+            "holder": "lena",
+            "security": "common",
+            "shares": 638297
+          },
+          {
+            "holder": "lena",
+            "security": "options_0.05",
+            "shares": 40000
+          },
+          {
+            "holder": "other_employees",
+            "security": "options_0.05",
+            "shares": 450000
+          },
+          {
+            "holder": "harbor_lane",
+            "security": "seed",
+            "shares": 5393570
+          },
+          {
+            "holder": "priya",
+            "security": "seed_safes",
+            "shares": 779362
+          },
+          {
+            "holder": "marcus",
+            "security": "seed_safes",
+            "shares": 389681
+          },
+          {
+            "holder": "other_employees",
+            "security": "options_0.11",
+            "shares": 1100000
+          },
+          {
+            "holder": "ridgeline",
+            "security": "series_a",
+            "shares": 4336363
+          },
+          {
+            "holder": "harbor_lane",
+            "security": "series_a",
+            "shares": 1445454
+          },
+          {
+            "holder": "dev",
+            "security": "options_0.42",
+            "shares": 250000
+          },
+          {
+            "holder": "lena",
+            "security": "options_0.42",
+            "shares": 300000
+          },
+          {
+            "holder": "other_employees",
+            "security": "options_0.42",
+            "shares": 2250000
+          }
+        ],
+        "unissued_pool": 1536363
+      }
+    },
+    {
+      "after_event": "series_b",
+      "date": "2025-03-31",
+      "movements": [
+        {
+          "lot": "sec-22",
+          "holder": "cobalt",
+          "security": "series_b",
+          "shares": 9241189,
+          "after": 9241189
+        }
+      ],
+      "pool_change": 3564773,
+      "warnings": [
+        {
+          "code": "conversion_price_without_anti_dilution",
+          "event": "series_b",
+          "subject": "series_a",
+          "text": "Series A Preferred's conversion price is recorded as falling from $2.075472 to $1.8247520242 in this round, but Series A Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+        }
+      ],
+      "cap_table": {
+        "holders": [
+          {
+            "id": "ana",
+            "name": "Ana Ortiz"
+          },
+          {
+            "id": "dev",
+            "name": "Dev Patel"
+          },
+          {
+            "id": "lena",
+            "name": "Lena Fischer"
+          },
+          {
+            "id": "other_employees",
+            "name": "Other employees"
+          },
+          {
+            "id": "priya",
+            "name": "Priya Shah"
+          },
+          {
+            "id": "marcus",
+            "name": "Marcus Lee"
+          },
+          {
+            "id": "harbor_lane",
+            "name": "Harbor Lane Ventures Fund I"
+          },
+          {
+            "id": "ridgeline",
+            "name": "Ridgeline Capital Fund III"
+          },
+          {
+            "id": "cobalt",
+            "name": "Cobalt Family Office LLC"
+          }
+        ],
+        "securities": [
+          {
+            "id": "common",
+            "name": "Common Stock",
+            "kind": "common"
+          },
+          {
+            "id": "options_0.05",
+            "name": "Options ($0.05 strike)",
+            "kind": "option",
+            "strike": "0.05"
+          },
+          {
+            "id": "seed",
+            "name": "Seed Preferred",
+            "kind": "preferred",
+            "original_issue_price": "0.4635148503",
+            "conversion_price": "0.4635148503",
+            "preference_multiple": "1.5",
+            "participation": "non_participating",
+            "cap_multiple": null,
+            "anti_dilution": "none"
+          },
+          {
+            "id": "seed_safes",
+            "name": "Seed Preferred (from SAFEs)",
+            "kind": "preferred",
+            "original_issue_price": "0.3849300316",
+            "conversion_price": "0.3849300316",
+            "preference_multiple": "1.5",
+            "participation": "non_participating",
+            "cap_multiple": null,
+            "anti_dilution": "none"
+          },
+          {
+            "id": "options_0.11",
+            "name": "Options ($0.11 strike)",
+            "kind": "option",
+            "strike": "0.11"
+          },
+          {
+            "id": "series_a",
+            "name": "Series A Preferred",
+            "kind": "preferred",
+            "original_issue_price": "2.0754715977",
+            "conversion_price": "1.8247520242",
+            "preference_multiple": "1.25",
+            "participation": "participating_capped",
+            "cap_multiple": "2.75",
+            "anti_dilution": "none"
+          },
+          {
+            "id": "options_0.42",
+            "name": "Options ($0.42 strike)",
+            "kind": "option",
+            "strike": "0.42"
+          },
+          {
+            "id": "series_b",
+            "name": "Series B Preferred",
+            "kind": "preferred",
+            "original_issue_price": "1.082111825",
+            "conversion_price": "1.082111825",
+            "preference_multiple": "2",
+            "participation": "participating",
+            "cap_multiple": null,
+            "anti_dilution": "none"
+          }
+        ],
+        "seniority": [
+          [
+            "series_b"
+          ],
+          [
+            "series_a"
+          ],
+          [
+            "seed_safes",
+            "seed"
+          ]
+        ],
+        "positions": [
+          {
+            "holder": "ana",
+            "security": "common",
+            "shares": 5500000
+          },
+          {
+            "holder": "dev",
+            "security": "common",
+            "shares": 4500000
+          },
+          {
+            "holder": "lena",
+            "security": "common",
+            "shares": 638297
+          },
+          {
+            "holder": "lena",
+            "security": "options_0.05",
+            "shares": 40000
+          },
+          {
+            "holder": "other_employees",
+            "security": "options_0.05",
+            "shares": 450000
+          },
+          {
+            "holder": "harbor_lane",
+            "security": "seed",
+            "shares": 5393570
+          },
+          {
+            "holder": "priya",
+            "security": "seed_safes",
+            "shares": 779362
+          },
+          {
+            "holder": "marcus",
+            "security": "seed_safes",
+            "shares": 389681
+          },
+          {
+            "holder": "other_employees",
+            "security": "options_0.11",
+            "shares": 1100000
+          },
+          {
+            "holder": "ridgeline",
+            "security": "series_a",
+            "shares": 4336363
+          },
+          {
+            "holder": "harbor_lane",
+            "security": "series_a",
+            "shares": 1445454
+          },
+          {
+            "holder": "dev",
+            "security": "options_0.42",
+            "shares": 250000
+          },
+          {
+            "holder": "lena",
+            "security": "options_0.42",
+            "shares": 300000
+          },
+          {
+            "holder": "other_employees",
+            "security": "options_0.42",
+            "shares": 2250000
+          },
+          {
+            "holder": "cobalt",
+            "security": "series_b",
+            "shares": 9241189
+          }
+        ],
+        "unissued_pool": 5101136
+      }
+    }
+  ],
+  "fixtures": {
+    "cost-basis.json": {
+      "warnings": [
+        {
+          "code": "recorded_differs",
+          "event": "seed",
+          "subject": "sec-11",
+          "text": "Priya Shah's SAFE converts into Seed Preferred (from SAFEs), recorded at $0.3849300316 a share. At $0.4635148503 it converts at its cap price, $0.3849300316, the lower of its cap price and its discount price, within the rounding of $0.3849300316. If the papers state that price more exactly, record it.",
+          "within_rounding": true
+        },
+        {
+          "code": "recorded_differs",
+          "event": "seed",
+          "subject": "sec-13",
+          "text": "Marcus Lee's SAFE converts into Seed Preferred (from SAFEs), recorded at $0.3849300316 a share. At $0.4635148503 it converts at its cap price, $0.3849300316, the lower of its cap price and its discount price, within the rounding of $0.3849300316. If the papers state that price more exactly, record it.",
+          "within_rounding": true
+        },
+        {
+          "code": "conversion_price_without_anti_dilution",
+          "event": "series_b",
+          "subject": "series_a",
+          "text": "Series A Preferred's conversion price is recorded as falling from $2.075472 to $1.8247520242 in this round, but Series A Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+        }
+      ],
+      "cap_tables": [
+        {
+          "after_event": "seed",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "ana",
+                "name": "Ana Ortiz"
+              },
+              {
+                "id": "dev",
+                "name": "Dev Patel"
+              },
+              {
+                "id": "lena",
+                "name": "Lena Fischer"
+              },
+              {
+                "id": "other_employees",
+                "name": "Other employees"
+              },
+              {
+                "id": "priya",
+                "name": "Priya Shah"
+              },
+              {
+                "id": "marcus",
+                "name": "Marcus Lee"
+              },
+              {
+                "id": "harbor_lane",
+                "name": "Harbor Lane Ventures Fund I"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.05",
+                "name": "Options ($0.05 strike)",
+                "kind": "option",
+                "strike": "0.05"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "0.4635148503",
+                "conversion_price": "0.4635148503",
+                "preference_multiple": "1.5",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "seed_safes",
+                "name": "Seed Preferred (from SAFEs)",
+                "kind": "preferred",
+                "original_issue_price": "0.3849300316",
+                "conversion_price": "0.3849300316",
+                "preference_multiple": "1.5",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "seed_safes",
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "ana",
+                "security": "common",
+                "shares": 5500000
+              },
+              {
+                "holder": "dev",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "lena",
+                "security": "common",
+                "shares": 638297
+              },
+              {
+                "holder": "lena",
+                "security": "options_0.05",
+                "shares": 40000
+              },
+              {
+                "holder": "other_employees",
+                "security": "options_0.05",
+                "shares": 450000
+              },
+              {
+                "holder": "harbor_lane",
+                "security": "seed",
+                "shares": 5393570
+              },
+              {
+                "holder": "priya",
+                "security": "seed_safes",
+                "shares": 779362
+              },
+              {
+                "holder": "marcus",
+                "security": "seed_safes",
+                "shares": 389681
+              }
+            ],
+            "unissued_pool": 3883370
+          }
+        },
+        {
+          "after_event": "series_b",
+          "cap_table": {
+            "holders": [
+              {
+                "id": "ana",
+                "name": "Ana Ortiz"
+              },
+              {
+                "id": "dev",
+                "name": "Dev Patel"
+              },
+              {
+                "id": "lena",
+                "name": "Lena Fischer"
+              },
+              {
+                "id": "other_employees",
+                "name": "Other employees"
+              },
+              {
+                "id": "priya",
+                "name": "Priya Shah"
+              },
+              {
+                "id": "marcus",
+                "name": "Marcus Lee"
+              },
+              {
+                "id": "harbor_lane",
+                "name": "Harbor Lane Ventures Fund I"
+              },
+              {
+                "id": "ridgeline",
+                "name": "Ridgeline Capital Fund III"
+              },
+              {
+                "id": "cobalt",
+                "name": "Cobalt Family Office LLC"
+              }
+            ],
+            "securities": [
+              {
+                "id": "common",
+                "name": "Common Stock",
+                "kind": "common"
+              },
+              {
+                "id": "options_0.05",
+                "name": "Options ($0.05 strike)",
+                "kind": "option",
+                "strike": "0.05"
+              },
+              {
+                "id": "seed",
+                "name": "Seed Preferred",
+                "kind": "preferred",
+                "original_issue_price": "0.4635148503",
+                "conversion_price": "0.4635148503",
+                "preference_multiple": "1.5",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "seed_safes",
+                "name": "Seed Preferred (from SAFEs)",
+                "kind": "preferred",
+                "original_issue_price": "0.3849300316",
+                "conversion_price": "0.3849300316",
+                "preference_multiple": "1.5",
+                "participation": "non_participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.11",
+                "name": "Options ($0.11 strike)",
+                "kind": "option",
+                "strike": "0.11"
+              },
+              {
+                "id": "series_a",
+                "name": "Series A Preferred",
+                "kind": "preferred",
+                "original_issue_price": "2.0754715977",
+                "conversion_price": "1.8247520242",
+                "preference_multiple": "1.25",
+                "participation": "participating_capped",
+                "cap_multiple": "2.75",
+                "anti_dilution": "none"
+              },
+              {
+                "id": "options_0.42",
+                "name": "Options ($0.42 strike)",
+                "kind": "option",
+                "strike": "0.42"
+              },
+              {
+                "id": "series_b",
+                "name": "Series B Preferred",
+                "kind": "preferred",
+                "original_issue_price": "1.082111825",
+                "conversion_price": "1.082111825",
+                "preference_multiple": "2",
+                "participation": "participating",
+                "cap_multiple": null,
+                "anti_dilution": "none"
+              }
+            ],
+            "seniority": [
+              [
+                "series_b"
+              ],
+              [
+                "series_a"
+              ],
+              [
+                "seed_safes",
+                "seed"
+              ]
+            ],
+            "positions": [
+              {
+                "holder": "ana",
+                "security": "common",
+                "shares": 5500000
+              },
+              {
+                "holder": "dev",
+                "security": "common",
+                "shares": 4500000
+              },
+              {
+                "holder": "lena",
+                "security": "common",
+                "shares": 638297
+              },
+              {
+                "holder": "lena",
+                "security": "options_0.05",
+                "shares": 40000
+              },
+              {
+                "holder": "other_employees",
+                "security": "options_0.05",
+                "shares": 450000
+              },
+              {
+                "holder": "harbor_lane",
+                "security": "seed",
+                "shares": 5393570
+              },
+              {
+                "holder": "priya",
+                "security": "seed_safes",
+                "shares": 779362
+              },
+              {
+                "holder": "marcus",
+                "security": "seed_safes",
+                "shares": 389681
+              },
+              {
+                "holder": "other_employees",
+                "security": "options_0.11",
+                "shares": 1100000
+              },
+              {
+                "holder": "ridgeline",
+                "security": "series_a",
+                "shares": 4336363
+              },
+              {
+                "holder": "harbor_lane",
+                "security": "series_a",
+                "shares": 1445454
+              },
+              {
+                "holder": "dev",
+                "security": "options_0.42",
+                "shares": 250000
+              },
+              {
+                "holder": "lena",
+                "security": "options_0.42",
+                "shares": 300000
+              },
+              {
+                "holder": "other_employees",
+                "security": "options_0.42",
+                "shares": 2250000
+              },
+              {
+                "holder": "cobalt",
+                "security": "series_b",
+                "shares": 9241189
+              }
+            ],
+            "unissued_pool": 5101136
+          }
+        }
+      ]
+    }
+  }
+}

@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { Decimal } from "decimal.js";
 import { describe, expect, it } from "vitest";
 
+import { ALL_CASES } from "./support/cases.ts";
 import { applyOcxChange, cellPlace, readOcxFixture, readOcxWorkbook } from "./support/ocx.ts";
 import type { OcxWorkbookJson } from "./support/ocx.ts";
 
@@ -59,6 +60,7 @@ interface Inputs {
 const caseDirs = readdirSync(CASES, { withFileTypes: true })
   .filter((d) => d.isDirectory() && !d.name.startsWith("ocf-") && !d.name.startsWith("ocx-"))
   .filter((d) => !d.name.startsWith("ledger-")) // C21: a ledger (L1), with no exit; ledger.test.ts runs them.
+  .filter((d) => !d.name.startsWith("history-")) // C22: an OCF package read as a ledger (O22), with no exit; read from 12c1.
   .map((d) => d.name);
 // OCF cases (M6, C16) hold an OCF package of our own and a result worked by hand; checked below.
 const ocfDirs = readdirSync(CASES, { withFileTypes: true })
@@ -74,6 +76,26 @@ function readJson<T>(dir: string, file: string): T {
 function closeEnough(a: Decimal, b: Decimal, lines: number): boolean {
   return a.minus(b).abs().lte(CENT.times(lines).div(2));
 }
+
+// C22 (12b1): an OCF package read as a ledger (O22), with no inputs.json and no exit, so every case runner leaves these
+// out; the engine reads them from 12c1. Here only the files are checked.
+const historyDirs = readdirSync(CASES, { withFileTypes: true })
+  .filter((d) => d.isDirectory() && d.name.startsWith("history-"))
+  .map((d) => d.name);
+
+describe("history cases (C22)", () => {
+  it("are left out of the exit and round cases, and of every runner's list", () => {
+    expect(historyDirs).toEqual(["history-01-quillfern", "history-02-millrace"]);
+    expect(caseDirs.filter((d) => d.startsWith("history-"))).toEqual([]);
+    expect(ALL_CASES.filter((d) => d.startsWith("history-"))).toEqual([]);
+  });
+
+  it.each(historyDirs)("%s has read.json, expected.json and DERIVATION.md, each naming it", (dir) => {
+    for (const f of ["read.json", "expected.json", "DERIVATION.md"]) expect(existsSync(join(CASES, dir, f)), f).toBe(true);
+    expect(readJson<{ case: string }>(dir, "read.json").case).toBe(dir);
+    expect(readJson<{ case: string }>(dir, "expected.json").case).toBe(dir);
+  });
+});
 
 describe.each(caseDirs)("case %s", (dir) => {
   it("has inputs.json, expected.json, and DERIVATION.md", () => {

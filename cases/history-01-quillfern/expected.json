@@ -1,0 +1,40 @@
+{
+  "case": "history-01-quillfern",
+  "worked_by": "hand (DERIVATION.md)",
+  "tables_as_of": {
+    "ledger_case": "ledger-01-quillfern",
+    "dates": [
+      "2021-01-15",
+      "2021-03-01",
+      "2021-09-01",
+      "2021-10-01",
+      "2022-02-01",
+      "2022-08-01",
+      "2022-11-15",
+      "2023-03-01",
+      "2023-04-15",
+      "2023-06-01",
+      "2023-09-01",
+      "2023-12-01",
+      "2024-02-01",
+      "2024-05-01",
+      "2024-08-01",
+      "2025-01-31",
+      "2025-03-01"
+    ]
+  },
+  "warnings": [
+    {
+      "code": "conversion_preference_above_price",
+      "event": "seed",
+      "subject": "ps-s1",
+      "text": "Angel S's 260,416 Seed Preferred, from its SAFE, were issued at $0.96 a share but carry Seed Preferred's $1.20 preference. A SAFE's shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round."
+    },
+    {
+      "code": "conversion_price_without_anti_dilution",
+      "event": "series_a",
+      "subject": "seed",
+      "text": "Seed Preferred's conversion price is recorded as falling from $1.20 to $1.00 in this round, but Seed Preferred has no anti-dilution recorded. A conversion price usually changes in a round only under the series' anti-dilution. If its charter gives it some, record it."
+    }
+  ]
+}
