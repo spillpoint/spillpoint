@@ -2,11 +2,13 @@
 
 Who gets what when a company is sold. Give spillpoint a cap table and an exit value, and it pays out the waterfall: preferences, cumulative dividends, participation, caps, conversions, options, warrants, management carve-outs, and SAFEs and convertible notes still outstanding at the sale. It also finds every **breakpoint** where the payout curve bends or jumps, and explains each one in plain English.
 
-It can also build the cap table from the company's history: shares issued, the option pool, SAFEs and convertible notes, and priced rounds with their pool top-ups, pro-rata, anti-dilution and pay-to-play. Or it can read one from an Open Cap Format export *(0.4.0)* or an OCX workbook *(0.6.0)*, and build the next round on a cap table you already have *(0.5.0)*.
+It can also build the cap table from the company's history: shares issued, the option pool, SAFEs and convertible notes, and priced rounds with their pool top-ups, pro-rata, anti-dilution and pay-to-play. Or it can read one from an Open Cap Format export *(0.4.0)* or an OCX workbook *(0.6.0)*, and build the next round on a cap table you already have *(0.5.0)*. Or it can keep the cap table as the company keeps it, a ledger of its papers as dated events, give it as of any date, check a round recorded from its closing papers against its terms, and write it as an Open Cap Format package *(1.1.0)*.
 
 It runs entirely on your machine. There is no network access and no I/O; your cap table never leaves the process.
 
 **1.0 is the stability release** *(1.0)*. It has 0.7.0's API, settled in its naming review, and from 1.0 nothing breaks code written for it before a 2.0 (see [Versions](#versions-10)). Four behaviors change in 1.0, all fixes: `prepare` works on its own frozen copy of the cap table, `toCents` can't show an amount that's exactly a half cent a cent low, post-money SAFEs that own the whole company or more are refused, and an explicit null `unissued_pool`, `conversion_price` or `conversion_base` is refused. And where a workbook's Financing History lacks a participation column, `readOcx` asks for each series' participation, where 0.7.0 refused the workbook or guessed. And the breakpoint search is faster on tables with many SAFEs and option strikes, with no answer changed (see [the 1.0 release notes](https://github.com/spillpoint/spillpoint/blob/main/notes/release-1.0.md)). The names code can match on are listed, each with what it means, under [Stable from 1.0](#stable-from-10).
+
+**1.1.0 adds a company's ledger** *(1.1.0)*, and changes nothing in 1.0's API, as [Versions](#versions-10) says a minor release may: a priced round at a stated price, `price_per_share` in place of `pre_money`; [`buildLedger`](#a-companys-ledger-110) and its events, warnings and `LedgerRefusal`; `ledgerAsOf`, the cap table as of a date; `workOutRecordedRound`, a round recorded from its closing papers worked out at its stated price; and [`writeOcf`](#writing-a-ledger-as-an-open-cap-format-package-110), the ledger as of a date as an Open Cap Format package. `readOcf` reads a SAFE's or note's exit multiple written as OCF 1.2.0's Ratio. No answer changes: two things change in words, a name ending in s takes the apostrophe alone ("Other employees' grant"), and a conversion price recorded within the rounding of the one before is no change (see [the 1.1.0 release notes](https://github.com/spillpoint/spillpoint/blob/main/notes/release-1.1.0.md)).
 
 > **The charter and the signed documents govern, not this tool.** spillpoint models common terms with documented defaults. Your documents may differ, and where they do, they win.
 
@@ -299,7 +301,7 @@ earnout: $10000000.00, $20000000.00 so far (converts: seed)
 - **Lots.** Each stock issuance, grant and warrant has an id, its `lot`, which later events name. Give it the certificate or grant number from the papers. Left out, it's the event's id and the holder's, `founding:ana`.
 - **The plan's pool** is the shares the plan reserves, less grants outstanding, shares delivered from it, and cancelled or repurchased shares that don't go back. The `plan` says whether they go back (`returns_to_pool`), from the plan document: spillpoint never presets it.
 - **Warnings, not refusals.** A grant beyond what the plan has left is recorded, with the pool at 0, and a warning. So is an event with no date, a class over its authorized shares, a SAFE with no cap and no discount, and the rest listed under [`LedgerWarningCode`](#ledgerwarningcode). Each warning says what was entered, what usually holds, and what to record if it happened. These check what's entered. They aren't legal advice, and the company's counsel's records decide.
-- **What's refused** is what leaves no cap table: dates out of order, an event before the company's incorporation, more exercised, cancelled, transferred or repurchased than there is, a lot, SAFE, note or holder that doesn't exist, and the splits and transfers spillpoint doesn't model. A `LedgerRefusal` names the event and its field.
+- **What's refused** is what leaves no cap table: dates out of order, an event before the company's incorporation, more exercised, cancelled, transferred or repurchased than there is, a lot, SAFE, note or holder that doesn't exist, and the splits and transfers spillpoint doesn't model. A `LedgerRefusal` names the event and its field (an example is below).
 - **A round recorded as issued** (`recorded_round`) is built from its closing papers: the price per share the purchase agreement states, and the shares each investor, SAFE and note got. A later closing (`later_closing`) adds more of its series at its price.
 - **A recorded round is checked** against its terms: spillpoint works the same round out at the stated price, on its whole size, every closing in it, and gives each difference with both numbers. Its `withinRounding` says when the price's own rounding explains it, as when $1.0821 can issue a share or two more than $1.0821 exactly. An earlier series' conversion price counts only the closings within 90 days of the first.
 - **A recorded round worked out.** `workOutRecordedRound(ledger, event)` works a recorded round, or a later closing's round, out at its stated price as its check does, from everything it records but its counts: each purchase's shares, each conversion's price and shares and whether its cap or its discount set the price, the pool against its target and the plan's total that gives it, each earlier series' conversion price, and the pre-money the price implies. It never reads a count, so it works before they're entered. spillpoint's page shows each beside the count from the papers, and never fills one in.
@@ -373,6 +375,113 @@ As of 2023-12-31, after grant:
 - **The exercise** takes 200,000 from Ben's grant, `OPT-1`, into a new lot of common, `CS-2`. The pool doesn't move: the shares stay counted against the plan, delivered.
 - **As of the end of 2023,** the table runs to the grant, the last event on or before that date.
 
+**A refusal** names the event, by its id, and its field. Here a transfer moves more than its lot holds:
+
+```js
+import { LedgerRefusal, buildLedger } from "spillpoint";
+
+const ledger = {
+  holders: [{ id: "ana", name: "Ana (founder)" }, { id: "ben", name: "Ben (engineer)" }],
+  events: [
+    {
+      id: "founding",
+      date: "2023-01-10",
+      type: "issue",
+      security: { id: "common", name: "Common Stock", kind: "common" },
+      issues: [{ lot: "CS-1", holder: "ana", shares: 9000000 }],
+    },
+    { id: "gift", date: "2023-06-01", type: "transfer", lot: "CS-1", shares: 10000000, to: "ben" },
+  ],
+};
+
+try {
+  buildLedger(ledger);
+} catch (e) {
+  if (!(e instanceof LedgerRefusal)) throw e;
+  console.log(`${e.event}, ${e.field}: ${e.message}`);
+}
+```
+
+Output:
+
+```
+gift, shares: transfers 10,000,000 of CS-1, which holds 9,000,000 (L9)
+```
+
+**A recorded round, worked out** before its counts are typed. `workOutRecordedRound` gives what the round's terms give at its stated price, to check against the closing papers. Here the Series Seed at $1.0821, converting the Seed Fund's SAFE, with the term sheet's 10% pool target:
+
+```js
+import { workOutRecordedRound } from "spillpoint";
+
+const ledger = {
+  holders: [
+    { id: "ana", name: "Ana (founder)" },
+    { id: "seed", name: "Seed Fund" },
+    { id: "lead", name: "Lead Ventures" },
+  ],
+  plan: { id: "plan", name: "2023 Stock Plan", returns_to_pool: true },
+  events: [
+    {
+      id: "founding",
+      date: "2023-01-10",
+      type: "issue",
+      security: { id: "common", name: "Common Stock", kind: "common" },
+      issues: [{ holder: "ana", shares: 9000000 }],
+    },
+    { id: "plan", date: "2023-02-01", type: "plan_increase", shares_reserved: 1000000 },
+    {
+      id: "safe",
+      date: "2024-06-01",
+      type: "safes",
+      safes: [{ id: "seed_safe", holder: "seed", purchase_amount: "1000000", post_money_cap: "10000000" }],
+    },
+    {
+      id: "series_seed",
+      date: "2025-03-01",
+      type: "recorded_round",
+      series: {
+        id: "series_seed",
+        name: "Series Seed Preferred",
+        kind: "preferred",
+        preference_multiple: "1",
+        participation: "non_participating",
+        cap_multiple: null,
+        anti_dilution: "broad_based",
+      },
+      price_per_share: "1.0821",
+      // Each purchase's and each conversion's shares come from the closing papers, once they're in hand.
+      purchases: [{ holder: "lead", amount: "4000000" }],
+      conversions: [{ safe: "seed_safe" }],
+      seniority: [["series_seed"]],
+      // From the term sheet, for the check.
+      pool_target_unissued_percent_post: "10",
+    },
+  ],
+};
+
+const w = workOutRecordedRound(ledger, "series_seed");
+console.log(`At $${w.price.toFixed()} a share:`);
+for (const p of w.purchases) console.log(`  purchase ${p.index + 1}: ${p.shares.toFixed()} shares`);
+for (const c of w.conversions) console.log(`  conversion ${c.index + 1}: ${c.shares.toFixed()} shares at $${c.price.toFixed(6)}, set by its ${c.method}`);
+console.log(`  pool after the round: ${w.pool.unissued.toFixed()}, the plan's total ${w.pool.sharesReserved.toFixed()}`);
+console.log(`  pre-money the price implies: $${w.preMoney.toFixed(2)}`);
+```
+
+Output:
+
+```
+At $1.0821 a share:
+  purchase 1: 3696516 shares
+  conversion 1: 1111111 shares at $0.900000, set by its cap
+  pool after the round: 1534180, the plan's total 1534180
+  pre-money the price implies: $12601370.37
+```
+
+- **The purchase:** $4,000,000 ÷ $1.0821, rounded down.
+- **The SAFE** converts at its cap's price, $0.90, below the round's, so its cap sets it.
+- **The pool:** the plan's total that leaves 10% of the company unissued after the round. A round's papers usually give it as the plan's new total, recorded as the round's `plan_shares_reserved`.
+- **Recorded with its counts,** the same round is checked against this working when `buildLedger` builds it: each count that differs is a `recorded_differs` warning with both numbers.
+
 ## Writing a ledger as an Open Cap Format package *(1.1.0)*
 
 `writeOcf(ledger, date)` writes the ledger as of a date as an [Open Cap Format](https://open-cap-table-coalition.github.io/Open-Cap-Format-OCF/) 1.2.0 package, the files another cap table tool reads: the manifest, with the company's name, incorporation date and state; each holder; each class of stock with its authorized shares; the plan; every lot as an issuance; and every event up to the date as its transactions, from the first issuance on.
@@ -385,9 +494,79 @@ As of 2023-12-31, after grant:
 
 The rules are in [`docs/ASSUMPTIONS.md`](https://github.com/spillpoint/spillpoint/blob/main/docs/ASSUMPTIONS.md), O16 to O21.
 
+```js
+import { readOcf, writeOcf } from "spillpoint";
+
+const ledger = {
+  company: { legal_name: "Ana Labs, Inc.", state: "DE", incorporated: "2023-01-10", authorized: [{ class: "common", shares: "12000000" }] },
+  holders: [
+    { id: "ana", name: "Ana (founder)", kind: "person" },
+    { id: "ben", name: "Ben (engineer)", kind: "person" },
+    { id: "seed", name: "Seed Fund", kind: "organization" },
+  ],
+  plan: { id: "plan", name: "2023 Stock Plan", returns_to_pool: true },
+  events: [
+    {
+      id: "founding",
+      date: "2023-01-10",
+      type: "issue",
+      security: { id: "common", name: "Common Stock", kind: "common" },
+      issues: [{ lot: "CS-1", holder: "ana", shares: 9000000, price_paid: "0.0001" }],
+    },
+    { id: "plan", date: "2023-02-01", type: "plan_increase", shares_reserved: 1500000 },
+    {
+      id: "grant",
+      date: "2023-02-01",
+      type: "grant_options",
+      grants: [{ lot: "OPT-1", holder: "ben", shares: 1200000, strike: "0.05", expires: "2033-02-01" }],
+    },
+    {
+      id: "safe",
+      date: "2024-06-01",
+      type: "safes",
+      safes: [{ id: "seed_safe", holder: "seed", purchase_amount: "1000000", post_money_cap: "10000000" }],
+    },
+  ],
+};
+
+const written = writeOcf(ledger, "2024-12-31");
+console.log(written.files.map((f) => f.name).join(", "));
+for (const b of written.toFill) console.log(`to fill: ${b.file}, ${b.id ?? "the package"}, ${b.field}`);
+
+// What the papers say, for each blank the export lists.
+const answers = { seniority: 1, votes_per_share: "1", generated_at: "2025-01-02T00:00:00Z" };
+const filled = writeOcf(ledger, "2024-12-31", { fill: written.toFill.map((b) => ({ ...b, value: answers[b.field] })) });
+console.log(`Left to fill: ${filled.toFill.length}`);
+
+const read = readOcf(filled.files);
+console.log(`Read back as of ${read.as_of}:`);
+for (const p of read.cap_table.positions) console.log(`  ${p.holder} ${p.shares} ${p.security}`);
+for (const s of read.cap_table.unconverted_safes) console.log(`  ${s.holder} SAFE $${s.purchase_amount}`);
+console.log(`  unissued pool ${read.cap_table.unissued_pool}`);
+```
+
+Output:
+
+```
+Manifest.ocf.json, Stakeholders.ocf.json, StockClasses.ocf.json, StockPlans.ocf.json, Transactions.ocf.json
+to fill: Transactions.ocf.json, tx:safe:1, seniority
+to fill: StockClasses.ocf.json, common, votes_per_share
+to fill: Manifest.ocf.json, the package, generated_at
+Left to fill: 0
+Read back as of 2024-12-31:
+  ana 9000000 common
+  ben 1200000 options_0.05
+  seed SAFE $1000000
+  unissued pool 300000
+```
+
+- **Three blanks:** how the SAFE ranks among SAFEs and notes, the common's votes per share, and when the package was made. None is in the ledger, so the export asks rather than guess.
+- **Filled in,** each is written where it belongs, with the manifest's checksums to match, and nothing is left to fill.
+- **Read back,** the package gives the ledger's table as of the date: the founder's common, the grant, the SAFE and the plan's 300,000 left.
+
 ## Reading an Open Cap Format export *(0.4.0)*
 
-Open Cap Format (OCF) is developed by the Open Cap Table Coalition: https://open-cap-table-coalition.github.io/Open-Cap-Format-OCF/. spillpoint reads files in that format.
+Open Cap Format (OCF) is developed by the Open Cap Table Coalition: https://open-cap-table-coalition.github.io/Open-Cap-Format-OCF/. spillpoint reads and writes files in that format.
 
 `readOcf(files)` reads an OCF package, versions 1.0 to 1.2, and gives the cap table as of its date. OCF records a ledger of what was issued and what happened to it, not how a round was priced, so an import builds no rounds. You pass the package's files, each already parsed from JSON; opening a .zip is up to you.
 
@@ -683,6 +862,10 @@ Each round reports what it worked out: the price, each SAFE's and note's convers
 **An Open Cap Format export** *(0.4.0)*, read into a cap table: stakeholders, stock classes, the share ledger, plans and the unissued pool, options and RSUs, warrants, and SAFEs and notes still outstanding. See [Reading an Open Cap Format export](#reading-an-open-cap-format-export-040).
 
 **An OCX workbook** *(0.6.0)*, in its 0.4/0.5 or 0.7 layout, read into a cap table: holders, classes with their terms, holdings, options, warrants, the unissued pool, and SAFEs and notes still outstanding. See [Reading an OCX workbook](#reading-an-ocx-workbook-060).
+
+**A company's ledger** *(1.1.0)*: its papers as dated events, today's and the ledger's own (a plan's reserve increased, exercises, cancellations, repricings, repurchases, transfers, a split, a SAFE or note repaid, cancelled or amended, a round recorded from its closing papers and its later closings), with the cap table after each, what each moved lot by lot, the pool's change and what's worth checking; the cap table as of any date; and a recorded round checked against its terms at its stated price. See [A company's ledger](#a-companys-ledger-110).
+
+**An Open Cap Format package** *(1.1.0)*, written from the ledger as of a date, with what OCF has no field for noted and what OCF asks for that the ledger doesn't record listed to fill in. See [Writing a ledger as an Open Cap Format package](#writing-a-ledger-as-an-open-cap-format-package-110).
 
 ## What it refuses
 

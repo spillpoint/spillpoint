@@ -21,6 +21,7 @@ from fractions import Fraction
 from .model import carve_out_pool
 from .waterfall import _flip
 from .num import usd, usd_price, exact, decimal, count
+from .words import possessive
 
 BISECT_WIDTH = Fraction(1, 1000)  # dollars
 FIT_STEP = Fraction(1, 100)  # dollars
@@ -359,7 +360,7 @@ def _followed_names(wf, leaders):
         if p in wf.members:
             names += [_name(ct, s) for s in wf.members[p]]
         else:
-            names.append(f"{ct.holders[next(n['holder'] for n in wf.notes if n['id'] == p)]}'s note")
+            names.append(f"{possessive(ct.holders[next(n['holder'] for n in wf.notes if n['id'] == p)])} note")
     return names
 
 
@@ -448,7 +449,7 @@ def reasons(wf, x, sa, sb, jumps=False):
                     if sec["participation"] == "non_participating"
                     else f"its capped payout of {usd(cap_b(pid))} ({exact(sec['cap_multiple'])}x its original issue price)"
                 )
-                names = _join(f"{ct.holders[f['holder']]}'s SAFE" for f in safes_following)
+                names = _join(f"{possessive(ct.holders[f['holder']])} SAFE" for f in safes_following)
                 one = len(safes_following) == 1
                 text = (
                     f"{sec['name']} converts to common: with the SAFEs paid as their terms then pay them, converting pays it more "
@@ -488,7 +489,7 @@ def reasons(wf, x, sa, sb, jumps=False):
                     # converting, it's counted, so a SAFE already converting gets more shares.
                     counting = [f for f in wf.safes if da[f["id"]] and db[f["id"]] and f.get("post_money_cap") is not None]
                     if counting and jumps and sec["participation"] == "non_participating":
-                        names = _join(f"{ct.holders[f['holder']]}'s SAFE" for f in counting)
+                        names = _join(f"{possessive(ct.holders[f['holder']])} SAFE" for f in counting)
                         one = len(counting) == 1
                         text += (
                             f" Converting puts its shares in the Liquidity Capitalization {names} "
@@ -538,13 +539,13 @@ def reasons(wf, x, sa, sb, jumps=False):
                   if converted_b.get(s, False) and wf.dividends_paid_on_conversion(s) and wf.dividend[s]]
         if i == 0 and wf.carve_out_alongside():
             names.append("the management carve-out")
-        names += [f"{ct.holders[f['holder']]}'s SAFE (its Cash-Out Amount)" for f in tier_safes(i)]
+        names += [f"{possessive(ct.holders[f['holder']])} SAFE (its Cash-Out Amount)" for f in tier_safes(i)]
         return names
 
     # SAFEs taking cash out with no preferred share a shortfall pro rata (X13).
     cash_b = [f for f in wf.safes if not db[f["id"]]]
     if safe_paid_a is False and safe_paid_b is True and len(cash_b) > 1:
-        each = _join(f"{ct.holders[f['holder']]}'s SAFE ({usd(f['purchase_amount'])})" for f in cash_b)
+        each = _join(f"{possessive(ct.holders[f['holder']])} SAFE ({usd(f['purchase_amount'])})" for f in cash_b)
         need = sum((f["purchase_amount"] for f in cash_b), Fraction(0))
         text = (
             f"The Cash-Out Amounts of {each} are paid in full, {usd(need)} in all, ahead of common. Until here they "
@@ -559,7 +560,7 @@ def reasons(wf, x, sa, sb, jumps=False):
             worth = wf.priced_conversion_worth(f)
             if db[fid]:
                 text = (
-                    f"{holder}'s SAFE has no valuation cap, so it converts at the common price per share less its "
+                    f"{possessive(holder)} SAFE has no valuation cap, so it converts at the common price per share less its "
                     f"{decimal(f['discount'] * 100, 0)}% discount. That is worth exactly {usd(worth)} "
                     f"({usd(f['purchase_amount'])} ÷ {decimal(1 - f['discount'], 2)}) wherever there is room for it, and this is the "
                     f"first exit value where there is: {left_for(wf, 'the SAFE')} reaches {usd(worth)}. Below it no such "
@@ -567,12 +568,12 @@ def reasons(wf, x, sa, sb, jumps=False):
                     f"and its payout jumps to {usd(worth)}."
                 )
             else:
-                text = f"{holder}'s SAFE can no longer convert above this exit value, so it takes its Cash-Out Amount."
+                text = f"{possessive(holder)} SAFE can no longer convert above this exit value, so it takes its Cash-Out Amount."
             out.append({"code": "safe_switches", "security": fid, "conversion_amount": db[fid], "text": text})
             continue
         if safe_paid_a is False and safe_paid_b is True and len(cash_b) == 1:
             text = (
-                f"{holder}'s SAFE has received its full Cash-Out Amount, its {usd(f['purchase_amount'])} purchase amount, "
+                f"{possessive(holder)} SAFE has received its full Cash-Out Amount, its {usd(f['purchase_amount'])} purchase amount, "
                 f"which is paid ahead of common. Above this exit value, the next dollar goes to common."
             )
             out.append({"code": "safe_cash_out_paid", "security": fid, "text": text})
@@ -586,7 +587,7 @@ def reasons(wf, x, sa, sb, jumps=False):
                 # E20: it follows the series, warrant or note that switched here, which changed its count.
                 followed = _followed_names(wf, leaders_changed)
                 text = (
-                    f"{holder}'s SAFE switches from its Cash-Out Amount to its Conversion Amount, following {_join(followed)}: its "
+                    f"{possessive(holder)} SAFE switches from its Cash-Out Amount to its Conversion Amount, following {_join(followed)}: its "
                     f"Liquidity Capitalization now counts {'it' if len(followed) == 1 else 'them'}, so its {count(n)} conversion shares "
                     f"({usd(f['purchase_amount'])} ÷ the Liquidity Price of {usd_price(lp, 6)}) are worth {usd_price(price_b, 6)} each just "
                     f"above this exit value, {usd(n * price_b)} in all, more than its {usd(f['purchase_amount'])} purchase amount."
@@ -595,7 +596,7 @@ def reasons(wf, x, sa, sb, jumps=False):
                 continue
             if db[fid]:
                 text = (
-                    f"{holder}'s SAFE switches from its Cash-Out Amount to its Conversion Amount. Its "
+                    f"{possessive(holder)} SAFE switches from its Cash-Out Amount to its Conversion Amount. Its "
                     f"{count(n)} conversion shares ({usd(f['purchase_amount'])} ÷ the Liquidity Price of "
                     f"{usd_price(lp, 6)}) are worth {usd_price(price_b, 6)} each here, {usd(n * price_b)} in all, "
                     f"which equals its purchase amount. Below this exit value the Cash-Out Amount pays more; "
@@ -604,7 +605,7 @@ def reasons(wf, x, sa, sb, jumps=False):
                 others = [g for g in together if g is not f and f.get("pre_money_cap") is None]
                 if others and jumps:
                     # X13: one Liquidity Capitalization for every converting SAFE.
-                    names = _join(f"{ct.holders[g['holder']]}'s SAFE" for g in others)
+                    names = _join(f"{possessive(ct.holders[g['holder']])} SAFE" for g in others)
                     text += (
                         f" Converting adds its shares to the Liquidity Capitalization, which {names} also "
                         f"{'converts' if len(others) == 1 else 'convert'} on, so {'its' if len(others) == 1 else 'their'} conversion shares grow with it: "
@@ -617,7 +618,7 @@ def reasons(wf, x, sa, sb, jumps=False):
                 if along and not leaders_changed:
                     alone = wf.run(x, wf.settled(x, _flip(bits_a, wf.players.index(fid))))[0][fid]
                     if alone < f["purchase_amount"]:
-                        names = _join(f"{ct.holders[g['holder']]}'s SAFE" for g in along)
+                        names = _join(f"{possessive(ct.holders[g['holder']])} SAFE" for g in along)
                         one = len(along) == 1
                         text += (
                             f" It converts together with {names}. On its own, converting would pay it only {usd(alone)} here, "
@@ -625,7 +626,7 @@ def reasons(wf, x, sa, sb, jumps=False):
                             f"of the Liquidity Capitalization, which pays more above this exit value, so they convert."
                         )
             else:
-                text = f"{holder}'s SAFE switches back to its Cash-Out Amount: above this exit value it pays more."
+                text = f"{possessive(holder)} SAFE switches back to its Cash-Out Amount: above this exit value it pays more."
             out.append({"code": "safe_switches", "security": fid, "conversion_amount": db[fid], "text": text})
 
     # Debt comes first (X12): once repaid, the next dollar goes to the most senior preference tier still owed, or else to common.
@@ -635,7 +636,7 @@ def reasons(wf, x, sa, sb, jumps=False):
     if note_paid_a is False and note_paid_b is True and len(repaid_b) > 1:
         # Notes rank equally with each other (X15).
         each = _join(
-            f"{ct.holders[n['holder']]}'s note ({usd(wf.note_repayment(n))}, {exact(n['repayment_multiple'])}x its principal plus accrued interest)"
+            f"{possessive(ct.holders[n['holder']])} note ({usd(wf.note_repayment(n))}, {exact(n['repayment_multiple'])}x its principal plus accrued interest)"
             for n in repaid_b
         )
         need = sum((wf.note_repayment(n) for n in repaid_b), Fraction(0))
@@ -652,7 +653,7 @@ def reasons(wf, x, sa, sb, jumps=False):
         if note_paid_a is False and note_paid_b is True and len(repaid_b) == 1:
             nxt = after_debt
             text = (
-                f"{holder}'s convertible note is fully repaid: {exact(n['repayment_multiple'])}x its principal plus accrued interest, "
+                f"{possessive(holder)} convertible note is fully repaid: {exact(n['repayment_multiple'])}x its principal plus accrued interest, "
                 f"{usd(repay)}, paid ahead of all equity as debt. Above this exit value, the next dollar goes to {nxt}."
             )
             out.append({"code": "note_repayment_paid", "security": nid, "text": text})
@@ -661,14 +662,14 @@ def reasons(wf, x, sa, sb, jumps=False):
             amount = n["principal"] + wf.note_interest[nid]
             if db[nid]:
                 text = (
-                    f"{holder}'s convertible note has no valuation cap, so it converts at the common price per share less its "
+                    f"{possessive(holder)} convertible note has no valuation cap, so it converts at the common price per share less its "
                     f"{decimal(n['discount'] * 100, 0)}% discount. Its principal plus interest, {usd(amount)}, is then worth exactly "
                     f"{usd(worth)} ({usd(amount)} ÷ {decimal(1 - n['discount'], 2)}) wherever there is room for it, and this is the "
                     f"first exit value where there is: {left_for(wf, 'the note')} reaches {usd(worth)}. Below it no such "
                     f"price exists, so the note is repaid, {usd(repay)}; above it the note converts, and its payout jumps to {usd(worth)}."
                 )
             else:
-                text = f"{holder}'s convertible note can no longer convert above this exit value, so it is repaid."
+                text = f"{possessive(holder)} convertible note can no longer convert above this exit value, so it is repaid."
             out.append({"code": "note_switches", "security": nid, "converts": db[nid], "text": text})
         elif da[nid] != db[nid]:
             cp = wf.note_conversion_price(n)
@@ -677,7 +678,7 @@ def reasons(wf, x, sa, sb, jumps=False):
             price_b = wf.run(x, wf.settled(x, bits_b))[1]
             if db[nid]:
                 text = (
-                    f"{holder}'s convertible note switches from repayment to conversion. Its principal plus interest, "
+                    f"{possessive(holder)} convertible note switches from repayment to conversion. Its principal plus interest, "
                     f"{usd(n['principal'] + wf.note_interest[nid])}, converts at {usd_price(cp, 6)} a share (the "
                     f"{usd(n['valuation_cap'])} cap ÷ {count(wf.note_conversion_base(n))} shares) into {count(shares)} shares. "
                     f"Here each is worth {usd_price(price_b, 6)}, {usd(shares * price_b)} in all, which equals its {usd(repay)} repayment. "
@@ -686,7 +687,7 @@ def reasons(wf, x, sa, sb, jumps=False):
                 converting = [f for f in wf.safes if db.get(f["id"], False)]
                 if converting and jumps:
                     # X18: a converting note is one of a post-money SAFE's Converting Securities.
-                    names = _join(f"{ct.holders[f['holder']]}'s SAFE" for f in converting)
+                    names = _join(f"{possessive(ct.holders[f['holder']])} SAFE" for f in converting)
                     one = len(converting) == 1
                     text += (
                         f" Converting adds its shares to the Liquidity Capitalization {names} "
@@ -694,7 +695,7 @@ def reasons(wf, x, sa, sb, jumps=False):
                         f"just above this exit value {'its payout jumps' if one else 'their payouts jump'} up and common's jumps down."
                     )
             else:
-                text = f"{holder}'s convertible note switches back to repayment: above this exit value it pays more."
+                text = f"{possessive(holder)} convertible note switches back to repayment: above this exit value it pays more."
             out.append({"code": "note_switches", "security": nid, "converts": db[nid], "text": text})
 
     for i, tier in enumerate(ct.seniority):

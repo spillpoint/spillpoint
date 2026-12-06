@@ -27,6 +27,7 @@ from fractions import Fraction
 
 from .model import accrued_dividend_per_share, carve_out_pool, note_interest
 from .num import usd
+from .words import possessive
 
 CARVE_OUT = "carve_out"
 
@@ -657,7 +658,7 @@ class Waterfall:
             if player in sec:
                 return sec[player]["name"]
             holder = next(n["holder"] for n in self.notes if n["id"] == player)
-            return f"{self.ct.holders[holder]}'s convertible note"
+            return f"{possessive(self.ct.holders[holder])} convertible note"
 
         names = [name(self.players[i]) for i in differ]
         named = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]

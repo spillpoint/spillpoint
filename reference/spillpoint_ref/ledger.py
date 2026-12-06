@@ -25,6 +25,7 @@ from .model import CapTable, note_from_json, safe_from_json, security_from_json
 from .num import decimal, exact, parse
 from .rounds import ev_priced_round, option_security_id
 from .num import strike_name
+from .words import possessive
 
 READ = ("issue", "plan_increase", "grant_options", "safes", "notes", "recorded_round", "later_closing")
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -236,7 +237,7 @@ def check_recorded_round(before, ev, holders, recorded_pool_after, later_closing
             continue
         rec = parse(given[sid])
         warnings.append({"code": "conversion_price_without_anti_dilution", "event": ev["id"], "subject": sid,
-                         "text": f"{sec['name']}'s conversion price is recorded as {'falling' if rec < sec['conversion_price'] else 'rising'} from {per_share(sec['conversion_price'])} "
+                         "text": f"{possessive(sec['name'])} conversion price is recorded as {'falling' if rec < sec['conversion_price'] else 'rising'} from {per_share(sec['conversion_price'])} "
                                  f"to {per_share(rec)} in this round, but {sec['name']} has no anti-dilution recorded. A conversion price usually changes in a round only "
                                  "under the series' anti-dilution. If its charter gives it some, record it."})
     # L14 (11i): the round is worked out only when there's something to compare with it.
@@ -327,7 +328,7 @@ def check_recorded_round(before, ev, holders, recorded_pool_after, later_closing
                else f"its discount price, {per_share(cp)}, with no cap")
         rec = int(c["shares"])
         if rec != w["shares"]:
-            head = (f"{name(f['holder'])}'s {named} is recorded as converting into {count(rec)} {_series_name(before, ev, c)}. "
+            head = (f"{possessive(name(f['holder']))} {named} is recorded as converting into {count(rec)} {_series_name(before, ev, c)}. "
                     f"At {as_written(p_text)} it converts at {how}, and its {amount_words} usually gives {count(w['shares'])}, rounded down")
             if whi["shares"] <= rec <= wlo["shares"]:
                 warn("recorded_differs", c["lot"], head + f"; at some price within {half_text} of {as_written(p_text)} it gives {count(rec)}. "
@@ -346,22 +347,22 @@ def check_recorded_round(before, ev, holders, recorded_pool_after, later_closing
         if "/" not in str(issue_text) and cp_lo - own_half <= issue <= cp_hi + own_half:
             if own:
                 warn("recorded_differs", c["lot"],
-                     f"{name(f['holder'])}'s {named} converts into {definition['name']}, recorded at {as_written(issue_text)} a share. "
+                     f"{possessive(name(f['holder']))} {named} converts into {definition['name']}, recorded at {as_written(issue_text)} a share. "
                      f"At {as_written(p_text)} it converts at {how.replace(per_share(cp), precise(cp))}, within the rounding of {as_written(issue_text)}. "
                      "If the papers state that price more exactly, record it.", within=True)
         elif issue > cp:
             # L14 (11f): its shares carry a preference based on a price above the one they converted at.
             nm = _series_name(before, ev, c)
             if rec == w["shares"]:
-                lead = f"{name(f['holder'])}'s {count(rec)} {nm}, from its {what}, were issued at {per_share(cp)} a share but carry {nm}'s {per_share(issue * multiple)} preference."
+                lead = f"{possessive(name(f['holder']))} {count(rec)} {nm}, from its {what}, were issued at {per_share(cp)} a share but carry {possessive(nm)} {per_share(issue * multiple)} preference."
             else:
-                lead = (f"{name(f['holder'])}'s {count(rec)} {nm}, from its {what}, carry {nm}'s {per_share(issue * multiple)} preference, "
+                lead = (f"{possessive(name(f['holder']))} {count(rec)} {nm}, from its {what}, carry {possessive(nm)} {per_share(issue * multiple)} preference, "
                         f"but by its terms the {what} converts at {per_share(cp)} a share.")
             warn("conversion_preference_above_price", c["lot"],
-                 f"{lead} A {what}'s shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round.")
+                 f"{lead} A {possessive(what)} shares often go into a series of their own, with a preference at the price they converted at. If these did, record that series in the round.")
         else:
             warn("recorded_differs", c["lot"],
-                 f"{name(f['holder'])}'s {named} converts into {definition['name']}, recorded at {as_written(issue_text)} a share. "
+                 f"{possessive(name(f['holder']))} {named} converts into {definition['name']}, recorded at {as_written(issue_text)} a share. "
                  f"At {as_written(p_text)} it usually converts at {how}. If the papers give a different price, record it.")
 
     # The pool against its target, when one is given (R16).
@@ -426,7 +427,7 @@ def check_recorded_round(before, ev, holders, recorded_pool_after, later_closing
         moves = (lambda to: f"lowers it from {per_share(cp1)} to {to}") if worked < cp1 else (lambda to: f"leaves it at {per_share(cp1)}")
         if rec_text is None:
             warn("recorded_differs", sid,
-                 f"{sec['name']}'s conversion price isn't recorded as changing in {this_round}. At {as_written(p_text)}, {counting_ad}its {rule} anti-dilution usually "
+                 f"{possessive(sec['name'])} conversion price isn't recorded as changing in {this_round}. At {as_written(p_text)}, {counting_ad}its {rule} anti-dilution usually "
                  f"{moves(per_share(worked))}. If it changed, record the new price.", on=last)
             continue
         _, _, own_half = band(rec_text)
@@ -434,7 +435,7 @@ def check_recorded_round(before, ev, holders, recorded_pool_after, later_closing
         high = parse(adj_hi[sid]["cp2"]) if sid in adj_hi else cp1
         if "/" not in str(rec_text) and low - own_half <= rec <= high + own_half:
             warn("recorded_differs", sid,
-                 f"{sec['name']}'s conversion price is recorded as {as_written(rec_text)} after {this_round}. At {as_written(p_text)}, {counting_ad}its {rule} anti-dilution "
+                 f"{possessive(sec['name'])} conversion price is recorded as {as_written(rec_text)} after {this_round}. At {as_written(p_text)}, {counting_ad}its {rule} anti-dilution "
                  f"{moves(precise(worked))}, within the rounding of {as_written(rec_text)}. If the papers state it more exactly, record that.",
                  within=True, on=last)
         else:
@@ -446,7 +447,7 @@ def check_recorded_round(before, ev, holders, recorded_pool_after, later_closing
                 if "/" not in str(rec_text) and a_lo - own_half <= rec <= a_hi + own_half:
                     because = f" On its first closing alone, it lowers it to {per_share(alone)}: {why_ad}. An adjustment usually counts every closing of the round."
             warn("recorded_differs", sid,
-                 f"{sec['name']}'s conversion price is recorded as {as_written(rec_text)} after {this_round}. At {as_written(p_text)}, {counting_ad}its {rule} anti-dilution usually "
+                 f"{possessive(sec['name'])} conversion price is recorded as {as_written(rec_text)} after {this_round}. At {as_written(p_text)}, {counting_ad}its {rule} anti-dilution usually "
                  f"{moves(per_share(worked))}.{because} If the papers give a different price, record it.", on=last)
 
     # A later closing more than 90 days after the first is its own issuance for an earlier series' anti-dilution, which
@@ -459,8 +460,8 @@ def check_recorded_round(before, ev, holders, recorded_pool_after, later_closing
             warn("later_closing_past_90_days", sid,
                  f"This closing, on {date_text(lc['date'])}, is more than 90 days after the {ev['series']['name']} round's first, on {date_text(ev['date'])}. "
                  "A multiple-closings clause usually counts only the closings within 90 days of the first as one issuance, so this one can lower "
-                 f"{sec['name']}'s conversion price again, on its own, under its {RULES[sec['anti_dilution']]} anti-dilution. That isn't worked out here, so its "
-                 f"effect on {sec['name']}'s conversion price isn't checked: the price shown after it is the one recorded on the round.", on=lc["id"])
+                 f"{possessive(sec['name'])} conversion price again, on its own, under its {RULES[sec['anti_dilution']]} anti-dilution. That isn't worked out here, so its "
+                 f"effect on {possessive(sec['name'])} conversion price isn't checked: the price shown after it is the one recorded on the round.", on=lc["id"])
 
     # The pre-money the price implies, against the term sheet's, when given (R32).
     if ev.get("pre_money") is not None:
@@ -533,7 +534,7 @@ def _mfn_later_terms(m, later, holders):
         return None
     listed = better[0] if len(better) == 1 else ", ".join(better[:-1]) + " and " + better[-1]
     who = holders[m["holder"]]
-    return (f"{who}'s SAFE is marked MFN, and {holders[later['holder']]}'s later SAFE has {listed}. Under an MFN clause, the holder usually may take "
+    return (f"{possessive(who)} SAFE is marked MFN, and {possessive(holders[later['holder']])} later SAFE has {listed}. Under an MFN clause, the holder usually may take "
             f"a later SAFE's better terms. If {who} did, record the amendment.")
 
 
@@ -552,7 +553,7 @@ def check_purchases(ev, p_text, holders):
         worked = math.floor(amount / price)
         if rec == worked:
             continue
-        head = f"{holders[b['holder']]}'s purchase is recorded as {count(rec)} shares. At {as_written(p_text)}, its {dollars(amount)} usually buys {count(worked)}, rounded down"
+        head = f"{possessive(holders[b['holder']])} purchase is recorded as {count(rec)} shares. At {as_written(p_text)}, its {dollars(amount)} usually buys {count(worked)}, rounded down"
         within = math.floor(amount / hi) <= rec <= math.floor(amount / lo)
         if within:
             q = such_as(amount, rec, lo, hi)
@@ -679,7 +680,7 @@ def build_ledger(inputs):
                     if n > left:
                         # L23: stock issued under the plan beyond what's left is over_pool too, in its own words.
                         warnings.append({"code": "over_pool", "event": ev["id"], "subject": lot,
-                                         "text": f"{holders[line['holder']]}'s {count(n)} shares issued under the plan are {count(n - left)} more than the {source} had left, "
+                                         "text": f"{possessive(holders[line['holder']])} {count(n)} shares issued under the plan are {count(n - left)} more than the {source} had left, "
                                                  f"{count(left)}. {increase} approved before an issue usually covers it. If there was one, record it."})
         elif t == "plan_increase":
             if plan is None:
@@ -702,7 +703,7 @@ def build_ledger(inputs):
                 new_lot(lot, g["holder"], sid, n, True)
                 if n > left:
                     warnings.append({"code": "over_pool", "event": ev["id"], "subject": lot,
-                                     "text": f"{holders[g['holder']]}'s grant of {count(n)} options is {count(n - left)} more than the {source} had left, {count(left)}. "
+                                     "text": f"{possessive(holders[g['holder']])} grant of {count(n)} options is {count(n - left)} more than the {source} had left, {count(left)}. "
                                              f"{increase} approved before a grant usually covers it. If there was one, record it."})
         elif t == "safes":
             # L15: an MFN SAFE outstanding before this event, beside each later SAFE in it; one in the same event isn't later (L23).
@@ -721,7 +722,7 @@ def build_ledger(inputs):
                 movements.append({"safe": f["id"], "holder": f["holder"], "amount": exact(parse(f["purchase_amount"])), "after": exact(parse(f["purchase_amount"]))})
                 if not f.get("mfn") and f.get("post_money_cap") is None and f.get("pre_money_cap") is None and parse(f.get("discount", "0")) == 0:
                     warnings.append({"code": "safe_without_cap_or_discount", "event": ev["id"], "subject": f["id"],
-                                     "text": f"{holders[f['holder']]}'s SAFE has no cap and no discount, so it converts at a round's own price. A SAFE usually has one or both, "
+                                     "text": f"{possessive(holders[f['holder']])} SAFE has no cap and no discount, so it converts at a round's own price. A SAFE usually has one or both, "
                                              "or a most-favored-nation clause. If it's an MFN SAFE, mark it."})
         elif t == "notes":
             for n in ev["notes"]:
@@ -791,11 +792,11 @@ def build_ledger(inputs):
             recorded[ev["id"]] = ev
             for f in ct.safes:
                 warnings.append({"code": "not_converted_in_round", "event": ev["id"], "subject": f["id"],
-                                 "text": f"{holders[f['holder']]}'s SAFE is still outstanding after this round. A priced round usually converts SAFEs. If it converted here, record its shares."})
+                                 "text": f"{possessive(holders[f['holder']])} SAFE is still outstanding after this round. A priced round usually converts SAFEs. If it converted here, record its shares."})
             # L13, L15: a note too.
             for n in ct.notes:
                 warnings.append({"code": "not_converted_in_round", "event": ev["id"], "subject": n["id"],
-                                 "text": f"{holders[n['holder']]}'s note {n['id']} is still outstanding after this round. A priced round usually converts convertible notes. "
+                                 "text": f"{possessive(holders[n['holder']])} note {n['id']} is still outstanding after this round. A priced round usually converts convertible notes. "
                                          "If it converted here, record its shares."})
         elif t == "later_closing":
             # L12: more of a recorded round's series, at its price. Nothing else: no conversion, pool change or conversion
@@ -835,7 +836,7 @@ def build_ledger(inputs):
                                                ("preferred as converted", any(ct.shares_of(x) > 0 for x in ct.preferred_ids()))] if there]
                 listed = "" if not counting else ", counting " + (counting[0] if len(counting) == 1 else ", ".join(counting[:-1]) + " and " + counting[-1]) + ","
                 warnings.append({"code": "over_authorized", "event": ev["id"], "subject": commons[0],
-                                 "text": f"{ct.securities[commons[0]]['name']}'s {count(total)} shares{listed} are more than its "
+                                 "text": f"{possessive(ct.securities[commons[0]]['name'])} {count(total)} shares{listed} are more than its "
                                          f"{count(authorized[commons[0]])} authorized. A charter usually authorizes enough common for every share that could become common. "
                                          "If it authorizes more, record that number."})
             over[commons[0]] = is_over
@@ -844,7 +845,7 @@ def build_ledger(inputs):
                 is_over = ct.shares_of(sid) > authorized[sid]
                 if is_over and not over.get(sid):
                     warnings.append({"code": "over_authorized", "event": ev["id"], "subject": sid,
-                                     "text": f"{ct.securities[sid]['name']}'s {count(ct.shares_of(sid))} shares are more than its {count(authorized[sid])} authorized. "
+                                     "text": f"{possessive(ct.securities[sid]['name'])} {count(ct.shares_of(sid))} shares are more than its {count(authorized[sid])} authorized. "
                                              "A charter usually authorizes enough of each series for every share issued in it. If it authorizes more, record that number."})
                 over[sid] = is_over
 

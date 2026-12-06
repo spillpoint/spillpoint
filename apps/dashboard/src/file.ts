@@ -88,7 +88,7 @@ import type { ExitInput } from "spillpoint";
 
 import { NotShownYet, buildExit, checkShown, draftFromExit, scratchDraft, withoutStock } from "./draft.ts";
 import type { Draft } from "./draft.ts";
-import { possessive, shortDollars, withoutCodes } from "./format.ts";
+import { dateText, pageDates, possessive, shortDollars, withoutCodes } from "./format.ts";
 import { recordBase, tableRecord, trialPart, trialsOn } from "./modeling.ts";
 import { readAnswers } from "./ocfExport.ts";
 import type { OcfAnswer } from "./ocfExport.ts";
@@ -377,7 +377,7 @@ function openRecord(file: Json): Opening {
   // 11l1 (P15): Modeling as of a date is a record of events', with one dated on or before it. A cap table entered
   // directly or imported is where Modeling starts, whatever the date.
   if (asOf && isTable) return { message: "Its modeling starts as of a date, which only a record of events can: Modeling starts from a cap table entered directly or imported itself." };
-  if (asOf && lastOnOrBefore(events as Json[], asOf) < 0) return { message: `Its modeling starts as of ${asOf}, and no event in its record is dated on or before it.` };
+  if (asOf && lastOnOrBefore(events as Json[], asOf) < 0) return { message: `Its modeling starts as of ${dateText(asOf)}, and no event in its record is dated on or before it.` };
   if (isTable) {
     if (record.after !== String(first.id)) return { message: `Its modeling starts after ${record.after}, which isn't one of the record's events.` };
     const origin = typeof first.date === "string" || Array.isArray(first.issue_order) ? { date: typeof first.date === "string" ? first.date : "", issueOrder: Array.isArray(first.issue_order) ? (first.issue_order as string[]) : null } : null;
@@ -404,7 +404,7 @@ function openRecord(file: Json): Opening {
     issued = stockIssuedIn(record);
   } catch (e) {
     if (!(e instanceof InputError || e instanceof LedgerRefusal)) throw e;
-    return { message: `Its record can't be built. ${withoutCodes(e.message)}` };
+    return { message: `Its record can't be built. ${pageDates(withoutCodes(e.message))}` };
   }
   if (!issued) {
     if (trials) return { message: "Its trial rounds need stock on the record to start from, and its record has none yet." };
@@ -422,7 +422,7 @@ function openRecord(file: Json): Opening {
   const checked = buildRecord(record, "record");
   if (checked) return { message: checked };
   const base = recordBase(record);
-  if ("problem" in base) return { message: `Its trial rounds can't be built. ${base.problem}` };
+  if ("problem" in base) return { message: `Its trial rounds can't be built. ${pageDates(base.problem)}` };
   const company = trialsOn(base, { holders: trials.holders as Json[], events: trials.events as Json[] });
   const modeled = openBuilt(company, m.range, terms, "trial rounds");
   return "message" in modeled ? modeled : { ...modeled, rounds: record, origin: null, trials: company };
@@ -431,7 +431,7 @@ function openRecord(file: Json): Opening {
 /** A record the engine won't read as a company's events, in its words; or null. Since 11j2a, read as a ledger. */
 function buildRecord(record: Rounds, what: string): string | null {
   const built = fromRecord(record, ["0", "1"]);
-  return built.ok ? null : built.error instanceof NotShownYet ? built.message : `Its ${what} can't be built. ${built.message}`;
+  return built.ok ? null : built.error instanceof NotShownYet ? built.message : `Its ${what} can't be built. ${pageDates(built.message)}`;
 }
 
 /**
@@ -472,7 +472,7 @@ function openCapTable(file: Record<string, unknown>, at = "file"): Contents {
     read = readExit(exit, undefined, "file");
   } catch (e) {
     // A term the engine doesn't model yet: its message says when.
-    if (e instanceof UnsupportedTermError) return { message: `Its cap table can't be used. ${where(withoutCodes(e.message))}` };
+    if (e instanceof UnsupportedTermError) return { message: `Its cap table can't be used. ${pageDates(where(withoutCodes(e.message)))}` };
     if (e instanceof InputError) {
       // Anything the page can't show comes before the engine's other complaints, such as a missing exit date for dividends.
       try {
@@ -481,7 +481,7 @@ function openCapTable(file: Record<string, unknown>, at = "file"): Contents {
         if (!(shown instanceof NotShownYet)) throw shown;
         if (shown.known) return { message: shown.message };
       }
-      return { message: `Its cap table can't be used. ${where(withoutCodes(e.message))}` };
+      return { message: `Its cap table can't be used. ${pageDates(where(withoutCodes(e.message)))}` };
     }
     throw e;
   }
@@ -513,14 +513,14 @@ function openRounds(file: Record<string, unknown>): Contents {
 function openBuilt(rounds: Rounds, range: unknown, terms: ExitTerms, what: string): Contents {
   // A record, version 7's rounds or version 8's, is built as a ledger (11j2a); trial rounds as rounds.
   const built = what === "trial rounds" ? fromRounds(rounds, range, terms) : fromRecord(rounds, range, terms);
-  if (!built.ok) return { message: built.error instanceof NotShownYet ? built.message : `Its ${what} can't be built. ${built.message}` };
+  if (!built.ok) return { message: built.error instanceof NotShownYet ? built.message : `Its ${what} can't be built. ${pageDates(built.message)}` };
   try {
     return { read: readExit(buildExit(built.draft).json, undefined, what === "rounds" ? "file" : "file.modeling"), draft: built.draft, rounds };
   } catch (e) {
     // The rounds are fine; what's left is the range or one of the sale's terms.
     if (e instanceof InputError || e instanceof UnsupportedTermError) {
       const term = /exit_date/.test(e.path) ? "sale date" : /carve_out/.test(e.path) ? "carve-out" : /payment_schedules/.test(e.path) ? "payment schedule" : "range";
-      return { message: `Its ${term} can't be used. ${withoutCodes(e.message)}` };
+      return { message: `Its ${term} can't be used. ${pageDates(withoutCodes(e.message))}` };
     }
     throw e;
   }

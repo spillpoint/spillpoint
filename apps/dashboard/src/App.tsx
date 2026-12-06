@@ -702,7 +702,7 @@ export function App() {
       <header className="masthead">
         <div className="masthead__title">
           <span className="wordmark">spillpoint</span>
-          <span className="masthead__tagline">Who gets what when the company is sold</span>
+          <span className="masthead__tagline">Your cap table, kept from your papers, and who gets what when the company is sold</span>
           {/* Two links out beside the title (10h), each in its own tab. Plain links: no GitHub button script, badge or
               star count, so the page still requests nothing. */}
           <nav className="masthead__links" aria-label="Updates and code">

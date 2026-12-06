@@ -90,6 +90,14 @@ export function dateText(date: string | null): string | null {
 }
 
 /**
+ * The engine's words with their dates as the page writes them, "Jan 14, 2021" for "2021-01-14" (11n2, item 7; 11o,
+ * item 1, a saved file that can't be opened).
+ */
+export function pageDates(text: string): string {
+  return text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => dateText(iso) ?? iso);
+}
+
+/**
  * A per-share price as a founder reads it: to the cent when that's exact ("$4.00"), otherwise to six places, as the
  * editor shows them ("$0.384930") (0.5.0 plan, 05e; Jordan, after #69).
  */
