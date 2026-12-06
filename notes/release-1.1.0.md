@@ -1,4 +1,4 @@
-# spillpoint 1.1.0: a company's ledger
+# spillpoint 1.1.0: a cap table kept from its papers
 
 1.1.0 adds to 1.0 and changes nothing in it, as the engine README's "Versions" says a minor release may. It's the engine's part of the first stage of 2.0 (`notes/plan-2.0.md`): first a SAFE's conversion at a chosen price, then a cap table a founder keeps. Since 1.0:
 - **Six additions,** each a new name or field: a priced round at a stated price, a company's ledger, the cap table as of a date, a recorded round checked and worked out, the ledger written as an Open Cap Format package, and `readOcf` reading OCF 1.2.0's exit multiple.
@@ -90,7 +90,7 @@ Both go on npm once 1.0's second gate is met: a few outside users. Until then np
 
 ## Changed in words
 
-Two changes to what the engine says, from your second test pass (11n2). Neither changes a number.
+Two changes to what the engine says, from a second test pass of spillpoint.io (11n2). Neither changes a number.
 
 1. **A conversion price recorded within the rounding of the one before is no change** (L14).
    - **What:** a recorded round's check gives `conversion_price_without_anti_dilution` when an earlier series with no anti-dilution has its conversion price recorded as changing. A price written to the papers' places that's within L14's band of the one before is the same price, so it now gives none. The band is half a unit in the price's last written place, or half a cent when it's written to fewer than two. "$0.384930" recorded for $0.3849300316… is the same price.
@@ -150,7 +150,7 @@ Checked on the packed build (11o) against 1.0's, built from 27a697f, 10m's merge
 - **The company, the plan, holders' kind and the papers, on the Ledger** (11j2b2; ASSUMPTIONS P8). A Company card, from the certificate of incorporation, and an Equity plan card, from the plan document, each optional, with each holder's kind beside their name: the checks that read the company say nothing until it's entered. Each event lists the papers it's usually recorded from, with "I have it" and a note, and those not marked as had are in "Worth checking". The file keeps only the marks and notes, never the papers.
 - **The cap table as of a date, the Table** (11l1; ASSUMPTIONS P15). In the Cap table part, the record as of any date, worked out by `ledgerAsOf`, each class of stock with its authorized shares recorded by then, and the events after the date greyed on the Ledger. "Model from this date" starts Modeling there (version 8's `modeling.from: {"as_of"}`). "Download as CSV" saves the table as a file made on this computer.
 - **Holders** (11l2; ASSUMPTIONS P16). Each holder's history from the ledger's movements: every event that moved what they hold, their grants, and their SAFEs and notes with what each converted into and whether its cap or its discount set its price. Its CSV too. A holder's payout says it's Modeling's.
-- **Fixes from a test pass of spillpoint.io** (11l3; ASSUMPTIONS P17): your 23 items, among them selects that start on "Choose one", blanks shown once a field is left and listed as what's left to finish, a ledger refusal from an edit shown as that edit's problem, and the headline on a phone's first screen.
+- **Fixes from a test pass of spillpoint.io** (11l3; ASSUMPTIONS P17): 23 items, among them selects that start on "Choose one", blanks shown once a field is left and listed as what's left to finish, a ledger refusal from an edit shown as that edit's problem, and the headline on a phone's first screen.
 - **"Export to OCF"** (11n; ASSUMPTIONS P18, O16 to O21, C13). On the Table, the record as of its date, written by `writeOcf` and downloaded as a .zip made on this computer. What OCF asks for that the record doesn't hold is asked in plain words, grouped. An answer with a home in the record is written there: a stock issue's price paid, a cancellation's reason, a class's authorized shares. The rest is kept in the saved file as `ocf_answers`. The export's notes are the engine's, in its words.
 - **Fixes from a second test pass,** recording Millrace's rounds from their papers (11n2; ASSUMPTIONS P19, L14):
   - a difference within the rounding of a stated price listed apart in "Worth checking", in no count, and read as information on its event's card
@@ -160,7 +160,7 @@ Checked on the packed build (11o) against 1.0's, built from 27a697f, 10m's merge
   - "Other employees'"
   - "Worth checking"'s links opening the event's form at the field its note is about
   - a cancellation's reason starting on "Not recorded"
-- **The title line** (11o): "Your cap table, kept from your papers, and who gets what when the company is sold", in the masthead and the page's description. A saved file that can't be opened says the engine's dates as the page writes them.
+- **The title line** (11o): "Your cap table, kept from your papers, and who gets what when the company is sold", in the masthead and the page's description, and shortened in the tab's title, "spillpoint: your cap table and who gets what when the company is sold". On a phone it's set a size smaller, so the headline stays on the first screen. A saved file that can't be opened says the engine's dates as the page writes them.
 - **The footer** says spillpoint 1.1.0, from 11o's merge.
 - **The page still sends nothing.** The CSVs and the OCF export are files made on this computer, and nothing from the record goes in a URL.
 
@@ -176,7 +176,7 @@ Checked on the packed build (11o) against 1.0's, built from 27a697f, 10m's merge
 - **The export's round trip** (11m): every ledger case and fixture, and every round case read as a ledger, written and read back as its table at each event's date. Every package from the round trip was checked against OCF 1.2.0's schemas, locally, in `local/` (`scripts/ocf-schema-check.py`).
 - **The fuzz:** the ledger against the reference's `build_ledger`, locally (`scripts/ledger-fuzz.py`, `scripts/ledger-fuzz.ts`).
 - **The packed build** (11o), `pnpm packed-check` (`scripts/packed-check.mjs`):
-  - the engine packed as `pnpm publish` packs it and installed offline into a clean folder
+  - the engine packed as `pnpm publish` packs it and installed into a clean folder, with decimal.js from pnpm's store when the store has it and from the npm registry otherwise
   - its 23 exports as the API test pins them, and nothing inside reachable
   - each new export run once from the tarball, as ESM and in TypeScript typechecked under `nodenext`:
     - Quillfern's 18 tables and its 17 dates

@@ -5,8 +5,44 @@ Branch `11o-release-1-1-0`, from main at `88660a5` (#175 merged, no PR open).
 - **No engine code changed.** Under `packages/engine` there's only the version, the README and two tests.
 - **I haven't published, tagged or pushed to main.** You publish 1.0.0 from 27a697f first, then 1.1.0 from this step's merge commit, both once the second gate is met, with the commands below.
 - **Marked agreed (your 11n2 review):** P19, and L14's band for a conversion price whose series has no anti-dilution.
+- **Two commits:** the step, then your answers to its questions and three things from your review, in the next section.
 
 **CI and permissions:** no change to `.github/workflows/` or `.claude/`. The root `package.json` gains one script, `packed-check`, which CI doesn't run.
+
+## Your answers, and the second commit
+
+**Your answers to 11o's questions:**
+1. **The tab's title follows the line, shortened:** `<title>` is now "spillpoint: your cap table and who gets what when the company is sold".
+   - **Its test,** `apps/dashboard/test/title-line.test.tsx`, holds the line in all three places: the tab's title, the description with its full stop, and the masthead's label without one.
+   - **The release notes' "On the page"** names it.
+2. **The full stops, as built:** none on the masthead's label, one on the description.
+3. **The alert names events by their ids, as built.** Written into P19, with your reason: the file can't be opened, so there's no Ledger to number them from.
+4. **The headline's top, back within 600px at 390 × 844.**
+   - **The fix:** under 640px the tagline is set at the links' size, 0.875rem, with a line-height of 1.35. It's still two lines at 390, but 37.8px tall instead of 48. At wider sizes it's unchanged: at 1024 it's 16px and one line. Written into P17.
+   - **Measured in the browser pane,** on Millrace's Payouts as the page opens, the headline's top:
+
+     | Window | This commit | Before it | Main |
+     |---|---|---|---|
+     | 390 × 844 | **589.1** | 599.3 (yours: 601) | 575.3 (yours: 577) |
+     | 375 × 812 | 589.1 | 599.3 | |
+     | 320 × 700 | 670.5, the tagline in two lines | 705, in three | |
+
+     The pane measures about 1.7px less than your browser, so 589.1 here should be about 591 there. The "Main" column puts main's one-line tagline into today's page to measure it.
+   - **Nothing scrolls sideways:** the page is exactly the window's width at 375 and at 320, on Payouts, Rounds, the Ledger, the Table and Holders. No console errors.
+5. **The release's title** is "spillpoint 1.1.0: a cap table kept from its papers": the release notes' first line, and step 9's `gh release create` below.
+
+**From your review:**
+
+6. **`pnpm packed-check` installs with `--prefer-offline`:** decimal.js from pnpm's store when the store has it, and from the npm registry otherwise.
+   - **Why:** on a clean checkout, `pnpm install --frozen-lockfile` leaves no metadata for decimal.js in the store, so `--offline` fails with `ERR_PNPM_NO_OFFLINE_META`. I couldn't reproduce that here: this machine's store has decimal.js's metadata, which is why `--offline` passed for me.
+   - **Where it's said:**
+     - the script's comments
+     - its install line, now "Installing it into a clean project, the store first", with its "ok" naming the decimal.js installed
+     - `CLAUDE.md`'s release checklist, step 3
+     - the root README's scripts line
+     - the release notes' "How it's tested"
+7. **The release notes speak to anyone:** "from a second test pass of spillpoint.io (11n2)", and "23 items" for 11l3's.
+8. **`pnpm packed-check` after these changes:** `spillpoint@1.1.0, 83 files, 235,604 bytes packed`, shasum `af4a185642315fbfbec3b430b35ee575a1c41174`, every check "ok". Nothing packed changed: this commit doesn't touch `packages/engine`.
 
 ## What changed, item by item
 
@@ -29,7 +65,7 @@ Branch `11o-release-1-1-0`, from main at `88660a5` (#175 merged, no PR open).
      - "file.exit_date: Dec 31, 2022 is before note_z was issued, Jan 1, 2023"
 2. **The engine at 1.1.0, and `notes/release-1.1.0.md` finished.**
    - **`packages/engine/package.json`:** version **1.1.0**.
-   - **The title:** "spillpoint 1.1.0: a company's ledger".
+   - **The title:** "spillpoint 1.1.0: a cap table kept from its papers" (your answer 5; it was "a company's ledger").
    - **Publishing** (your item 6): 1.0.0 from 27a697f first, then 1.1.0 from this step's merge commit, both once the second gate is met. Until then npm has 0.7.0, and the page runs main. It says why the order matters: `pnpm publish` makes what it publishes npm's `latest`.
    - **"Changed answers":** none.
    - **"Added," six items,** each a new name or field, each with what TypeScript reports and what changes:
@@ -65,15 +101,16 @@ Branch `11o-release-1-1-0`, from main at `88660a5` (#175 merged, no PR open).
 4. **The page's title line:** "Your cap table, kept from your papers, and who gets what when the company is sold".
    - **In the masthead,** without a full stop, as the tagline has been.
    - **In the page's description**, `<meta name="description">`, with one.
+   - **In the tab's title,** shortened (your answer 1): "spillpoint: your cap table and who gets what when the company is sold".
    - **In the browser pane:**
      - **At 1280 wide,** it's one line, with the links at its right end.
-     - **At 390 × 844,** it's two lines, and the headline is on the first screen, at 599 to 633px.
+     - **At 390 × 844,** it's two lines. The headline's top was at 599.3, and after your review it's at 589.1 (your answer 4).
      - **At 320 and 375 wide,** nothing runs past the window, and nothing scrolls sideways.
      - **No console errors.**
 5. **The packed build, checked as a script:** `pnpm packed-check` (`scripts/packed-check.mjs`). It works in a temp folder of its own, deleted afterwards unless `--keep` is given.
    - **It packs and installs:**
      - **Packs the engine** with pnpm, as `pnpm publish` would, and prints its name, version, file count and shasum.
-     - **Installs it into a clean project,** `pnpm install --offline`, with decimal.js from pnpm's own store. Nothing is fetched.
+     - **Installs it into a clean project,** `pnpm install --prefer-offline`, with decimal.js from pnpm's own store when the store has it, and from the npm registry otherwise (your review, item 6).
    - **Then, from the installed package alone:**
      - **The exports:** 23, as the API test pins them, and `spillpoint/dist/ledger.js` refused with `ERR_PACKAGE_PATH_NOT_EXPORTED`.
      - **Each new export, once, as ESM** (`check.mjs`):
@@ -102,7 +139,7 @@ Branch `11o-release-1-1-0`, from main at `88660a5` (#175 merged, no PR open).
 **From `packages/engine`, `pnpm pack --dry-run`** lists `spillpoint@1.1.0` and 83 files.
 
 **The tarball, `spillpoint-1.1.0.tgz`:**
-- **shasum:** `af4a185642315fbfbec3b430b35ee575a1c41174`. `pnpm packed-check` printed the same on two runs.
+- **shasum:** `af4a185642315fbfbec3b430b35ee575a1c41174`. `pnpm packed-check` printed the same on four runs, the last two after your review's changes.
 - **Size:** 235,604 bytes packed, against 1.0's 170,266.
 - **Where:** packed into a temp folder, not the repo.
 
@@ -147,6 +184,8 @@ Branch `11o-release-1-1-0`, from main at `88660a5` (#175 merged, no PR open).
 
 4. **On the page, once merged:**
    - **The title line** under the wordmark reads "Your cap table, kept from your papers, and who gets what when the company is sold".
+   - **The tab** reads "spillpoint: your cap table and who gets what when the company is sold".
+   - **On a phone, 390 × 844,** the headline "At $100M you get $9.75M" is on the first screen, its top within 600px.
    - **The footer** says "spillpoint 1.1.0".
    - **A saved file with an event dated before the one above it:** save Millrace's record, change an event's `date` in the file to a day before the event above it, and open it. The alert gives both dates as "Jan 5, 2023" does.
 5. **1.0's tarball still builds to its shasum,** from a folder outside the repo:
@@ -236,7 +275,7 @@ Branch `11o-release-1-1-0`, from main at `88660a5` (#175 merged, no PR open).
    ```
 
    ```bash
-   gh release create v1.1.0 --verify-tag --latest --title "spillpoint 1.1.0: a company's ledger" --notes-file /tmp/release-1.1.0-body.md && rm /tmp/release-1.1.0-body.md
+   gh release create v1.1.0 --verify-tag --latest --title "spillpoint 1.1.0: a cap table kept from its papers" --notes-file /tmp/release-1.1.0-body.md && rm /tmp/release-1.1.0-body.md
    ```
 
 10. **Back to main:**
@@ -254,28 +293,25 @@ Tell me when they're out.
 
 ## Assumptions added or changed
 
-- **P19:** the alert when a saved file can't be opened writes the engine's dates as the page does, its format hints as the file does (New, 11o). The reference writes possessives as the engine does. Agreed otherwise (your 11n2 review).
+- **P19:** the alert when a saved file can't be opened writes the engine's dates as the page does, its format hints as the file does, and names events by their ids (agreed, your 11o review). The reference writes possessives as the engine does. Agreed otherwise (your 11n2 review).
+- **P17:** on a phone, the tagline at the links' size, 0.875rem, keeping the headline's top within 600px at 390 wide; 320 wide isn't held (New, your 11o review, item 4).
 - **L14:** a conversion price within the rounding of the one before is no change, agreed (your 11n2 review).
 
 No modeling choice changed.
 
 ## Open questions
 
-1. **The browser tab's title,** `<title>`, still reads "spillpoint: who gets what when the company is sold". Your item named the masthead and the description, so I left it. Should it follow?
-2. **The tagline has no full stop in the masthead,** as before, and the description has one. Is that right?
-3. **The saved file's alert names an event by its id,** "the date of plan_adopted above it". The Ledger would say "event 2, Plan adopted". Your item asked for the dates only. Should the alert name events as the Ledger does?
-4. **At 320 wide the tagline takes three lines,** and on a 320 × 700 screen the headline starts at 705px, just below the first screen. At 375 × 812 it's at 599. Is 390 × 844, 11l3's size, still the one to hold?
-5. **The release's title,** "spillpoint 1.1.0: a company's ledger".
+The first commit's five are answered, in "Your answers, and the second commit" above. None is new.
 
 ## CI
 
-CI's commands, `pnpm install && pnpm typecheck && pnpm build && pnpm test && pnpm test:reference`, all pass:
+CI's commands, `pnpm install && pnpm typecheck && pnpm build && pnpm test && pnpm test:reference`, all pass, run again on the second commit:
 
 | Suite | Tests |
 |---|---|
 | The engine | 4,473: 4 more than main, the breakpoint reason's possessive and the README's three new examples |
 | The fund engine | 2,115, 13 skipped, as before |
-| The page | 1,054: 1 more than main, the saved file's alert; two in `file.test.ts` updated to page dates |
+| The page | 1,057: 4 more than main, the saved file's alert and the title line's three (`title-line.test.tsx`); two in `file.test.ts` updated to page dates |
 | The fund page | 838 |
 | The reference | 145: 3 more, `test_possessive.py` |
 | The fund reference | 125 |

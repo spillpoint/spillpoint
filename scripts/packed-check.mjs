@@ -7,8 +7,11 @@
 //
 // 1. Builds packages/engine and packs it with pnpm, which writes package.json as `pnpm publish` does (CLAUDE.md), into
 //    a folder of its own under the system's temp folder. Prints its name, version, files and shasum.
-// 2. Installs the tarball into a clean project beside it, `pnpm install --offline`: decimal.js comes from pnpm's own
-//    store, so nothing is fetched and nothing leaves the machine.
+// 2. Installs the tarball into a clean project beside it, `pnpm install --prefer-offline`: decimal.js comes from pnpm's
+//    own store when the store has it, and from the npm registry otherwise. `--offline` isn't enough: on a clean
+//    checkout, `pnpm install --frozen-lockfile` installs from the lockfile and leaves no metadata for decimal.js in the
+//    store, so an offline install can't resolve it (ERR_PNPM_NO_OFFLINE_META; 11o's review, item 6). The install runs
+//    before the checks' files are written: its only request is for decimal.js, with nothing of the repo's in it.
 // 3. From the installed package, nothing from the repo's sources:
 //    - its exports, against the list packages/engine/test/api.test.ts pins, and no way past them to a module inside
 //    - each export new in 1.1.0 run once, as ESM: `buildLedger` on Quillfern's papers (cases/ledger-01-quillfern) giving
@@ -24,7 +27,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -56,14 +59,16 @@ try {
   console.log(`  ${listed.name}@${listed.version}, ${listed.files.length} files, ${bytes.length.toLocaleString("en-US")} bytes packed`);
   console.log(`  shasum ${createHash("sha1").update(bytes).digest("hex")}  ${tgz}`);
 
-  // 2. Installed into a clean project, offline.
-  step("Installing it into a clean project, offline");
+  // 2. Installed into a clean project, from pnpm's store when it has decimal.js and from the registry otherwise.
+  step("Installing it into a clean project, the store first");
   mkdirSync(project);
   writeFileSync(join(project, "package.json"), JSON.stringify({ name: "packed-check", private: true, type: "module", dependencies: { spillpoint: `file:../${tgz}` } }, null, 2));
-  run("pnpm", ["install", "--offline", "--ignore-workspace"], project);
+  run("pnpm", ["install", "--prefer-offline", "--ignore-workspace"], project);
   const installed = JSON.parse(readFileSync(join(project, "node_modules/spillpoint/package.json"), "utf8"));
   assert.equal(installed.version, version);
-  ok(`spillpoint ${installed.version} installed, with decimal.js from pnpm's store`);
+  // pnpm puts the package's own dependency beside it, not at the project's top.
+  const decimal = JSON.parse(readFileSync(join(dirname(realpathSync(join(project, "node_modules/spillpoint"))), "decimal.js/package.json"), "utf8"));
+  ok(`spillpoint ${installed.version} installed, with decimal.js ${decimal.version}`);
 
   // 3. Run from the installed package. The checks read the repo's cases, given as data.
   const quillfern = JSON.parse(readFileSync(join(root, "cases/ledger-01-quillfern/inputs.json"), "utf8"));

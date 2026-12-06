@@ -316,6 +316,9 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
   /* 11l3, item 17: the headline on a phone's first screen (390 × 844): the masthead, the notice, the example's name and
      the tabs set tighter, "Start from" beside its select, and the headline a size down. Nothing is hidden. */
   .masthead { margin-bottom: 12px; row-gap: 8px; }
+  /* 11o's review, item 4: 11o's longer title line takes two lines here; at the links' size it keeps the headline's
+     top within 600px. */
+  .masthead__tagline { font-size: 0.875rem; line-height: 1.35; }
   .start { row-gap: 6px; }
   .start__line { font-size: 0.75rem; line-height: 1.35; }
   .masthead__example { flex-direction: row; align-items: center; gap: 8px; white-space: nowrap; }
