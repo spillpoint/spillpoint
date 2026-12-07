@@ -12,7 +12,10 @@
   history-01's ledger without error, so a fixture can't drift from its base.
 - history-04's refusals (12b3): one for each HistoryRefusal term but the last two (O27), each naming its OCF id and
   date in its words, none of them L15's forbidden words.
-- history-05 (12b3): every OCF case and fixture, once, and ocf-03's refusals as its own expected.json has them.
+- history-05 (12b3): every OCF case and fixture, and history-06's packages, once, and ocf-03's refusals as its own
+  expected.json has them.
+- history-06 (12b3): three transfers that don't add up, each readOcf's refusal from 12c1, quantities_dont_reconcile on
+  the transfer, its words naming it first and using none of L15's forbidden words.
 """
 
 import contextlib
@@ -39,7 +42,7 @@ def read_json(path):
 class HistoryCases(unittest.TestCase):
     def test_there_are_the_two_whole_packages_the_fixtures_and_the_refusals(self):
         self.assertEqual([p.name for p in HISTORY], ["history-01-quillfern", "history-02-millrace", "history-03-read",
-                                                     "history-04-refused", "history-05-every-ocf-case"])
+                                                     "history-04-refused", "history-05-every-ocf-case", "history-06-transfers-refused"])
 
     def test_history_02_is_what_the_reference_builds_from_its_ledger_and_its_fixture(self):
         folder = CASES / "history-02-millrace"
@@ -129,7 +132,7 @@ class HistoryCases(unittest.TestCase):
 
     def test_history_05_names_every_ocf_case_and_fixture_once(self):
         packages = read_json(CASES / "history-05-every-ocf-case" / "expected.json")["packages"]
-        every = set()
+        every = {f"history-06-transfers-refused/{f.name}" for f in (CASES / "history-06-transfers-refused" / "fixtures").glob("*.json")}
         for d in sorted(CASES.glob("ocf-*")):
             if (d / "package").is_dir():
                 every.add(d.name)
@@ -144,6 +147,20 @@ class HistoryCases(unittest.TestCase):
         for name in ("ocf-11-millrace", "ocf-12-ledger"):
             case = packages[name]["read"]["history_case"]
             self.assertEqual(packages[name]["read"]["events"], len(read_json(CASES / case / "read.json")["result"]["ledger"]["events"]))
+
+    def test_history_06_is_readOcfs_refusal_of_each_transfer(self):
+        folder = CASES / "history-06-transfers-refused"
+        expected = read_json(folder / "expected.json")
+        self.assertEqual(sorted(expected["fixtures"]), sorted(p.name for p in (folder / "fixtures").glob("*.json")))
+        self.assertEqual(len(expected["fixtures"]), 3)
+        five = read_json(CASES / "history-05-every-ocf-case" / "expected.json")["packages"]
+        for name, f in expected["fixtures"].items():
+            r = f["import_refused"]
+            self.assertEqual((r["kind"], r["term"]), ("malformed", "quantities_dont_reconcile"), name)
+            self.assertTrue(r["message"].startswith(f"{r['subject']}: "), name)
+            for word in ("must", "invalid", "illegal", "you should"):
+                self.assertNotIn(word, r["message"].lower(), name)
+            self.assertEqual(five[f"history-06-transfers-refused/{name}"], {"import_refused": {k: r[k] for k in ("kind", "term", "subject")}})
 
     def test_generate_passes_history_folders_by(self):
         out = io.StringIO()

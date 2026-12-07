@@ -65,7 +65,15 @@
         "term": "named_before_retraction",
         "transaction": "tx-05",
         "date": "2021-03-08",
-        "message": "tx-05, on Mar 8, 2021, retracts cs-d0, which tx-r1 named on Mar 5, 2021, and spillpoint's ledger leaves out only a retracted security nothing named before its retraction (O24)."
+        "message": "tx-05, on Mar 8, 2021, retracts cs-d0, which tx-r1 named on Mar 5, 2021, and spillpoint's ledger leaves out a retracted security only when nothing named it before its retraction (O24)."
+      }
+    },
+    "net-exercise.json": {
+      "refused": {
+        "term": "results_dont_add_up",
+        "transaction": "tx-17",
+        "date": "2023-04-15",
+        "message": "tx-17, on Apr 15, 2023, exercises 50,000 of Employee E's options, but its result, cs-e1, is 30,000 common, and spillpoint's ledger turns exactly the options exercised into stock (L5)."
       }
     },
     "no-round-price.json": {
@@ -97,7 +105,7 @@
         "term": "plan_returns_mixed",
         "transaction": "tx-32",
         "date": "2025-01-31",
-        "message": "tx-32, on Jan 31, 2025, cancels 120,000 options under the 2021 Stock Plan and none is returned to its pool, where the options tx-16 cancelled were, and spillpoint's ledger holds one answer for whether a plan's cancelled shares go back (L4)."
+        "message": "tx-32, on Jan 31, 2025, cancels 120,000 options under the 2021 Stock Plan and none goes back to its pool, though the options tx-16 cancelled did, and spillpoint's ledger holds one answer for whether a plan's cancelled shares go back (L4)."
       }
     },
     "plan-total-down.json": {
@@ -106,14 +114,6 @@
         "transaction": "tx-r1",
         "date": "2025-06-01",
         "message": "tx-r1, on Jun 1, 2025, sets the 2021 Stock Plan's shares reserved to 2,500,000, below its 3,000,000, and spillpoint's ledger doesn't hold a plan's total going down (L4)."
-      }
-    },
-    "results-dont-add-up.json": {
-      "refused": {
-        "term": "results_dont_add_up",
-        "transaction": "tx-33",
-        "date": "2025-03-01",
-        "message": "tx-33, on Mar 1, 2025, transfers 300,000 of ps-t1, but its result is 250,000, and spillpoint's ledger moves exactly what's transferred (L9)."
       }
     },
     "round-unclear.json": {

@@ -1,0 +1,88 @@
+{
+  "about": "Trust V's SAFE, $100,000 at an $8,000,000 post-money cap from Jan 10, 2023, is transferred whole to Fund U on Jun 1, 2023 (tx-r2), but the transfer's result, safe-x9, is $90,000.",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-15",
+      "object": {
+        "object_type": "TX_CONVERTIBLE_ISSUANCE",
+        "id": "tx-r1",
+        "date": "2023-01-10",
+        "security_id": "safe-v1",
+        "custom_id": "SAFE-V1",
+        "stakeholder_id": "trust_v",
+        "convertible_type": "SAFE",
+        "investment_amount": {"amount": "100000", "currency": "USD"},
+        "seniority": 1,
+        "security_law_exemptions": [],
+        "conversion_triggers": [
+          {
+            "type": "AUTOMATIC_ON_CONDITION",
+            "trigger_id": "equity-financing",
+            "trigger_condition": "An equity financing.",
+            "conversion_right": {
+              "type": "CONVERTIBLE_CONVERSION_RIGHT",
+              "converts_to_future_round": true,
+              "conversion_mechanism": {
+                "type": "SAFE_CONVERSION",
+                "conversion_mfn": false,
+                "exit_multiple": {"numerator": "1", "denominator": "1"},
+                "conversion_timing": "POST_MONEY",
+                "conversion_valuation_cap": {"amount": "8000000", "currency": "USD"}
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-19",
+      "object": {
+        "object_type": "TX_CONVERTIBLE_TRANSFER",
+        "id": "tx-r2",
+        "date": "2023-06-01",
+        "security_id": "safe-v1",
+        "amount": {"amount": "100000", "currency": "USD"},
+        "resulting_security_ids": ["safe-x9"]
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-r2",
+      "object": {
+        "object_type": "TX_CONVERTIBLE_ISSUANCE",
+        "id": "tx-r3",
+        "date": "2023-06-01",
+        "security_id": "safe-x9",
+        "custom_id": "SAFE-X9",
+        "stakeholder_id": "fund_u",
+        "convertible_type": "SAFE",
+        "investment_amount": {"amount": "90000", "currency": "USD"},
+        "seniority": 1,
+        "security_law_exemptions": [],
+        "conversion_triggers": [
+          {
+            "type": "AUTOMATIC_ON_CONDITION",
+            "trigger_id": "equity-financing",
+            "trigger_condition": "An equity financing.",
+            "conversion_right": {
+              "type": "CONVERTIBLE_CONVERSION_RIGHT",
+              "converts_to_future_round": true,
+              "conversion_mechanism": {
+                "type": "SAFE_CONVERSION",
+                "conversion_mfn": false,
+                "exit_multiple": {"numerator": "1", "denominator": "1"},
+                "conversion_timing": "POST_MONEY",
+                "conversion_valuation_cap": {"amount": "8000000", "currency": "USD"}
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

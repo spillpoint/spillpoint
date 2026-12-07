@@ -172,10 +172,11 @@ An import reads an Open Cap Format package into a cap table, as `docs/ASSUMPTION
    - **The plan:** each cancellation behavior, a plan with no board approval date and one with none at all, and a plan's question asked.
    - **The rest:** grants past their expiry, an option's kind in an OCF 1.1 package, authorized shares adjusted, and each object `readOcf` sets aside.
 4. **The refusals** (`history-04-refused`, 12b3): one fixture for each `HistoryRefusal` term but the last two, each one change to case 12's package that `readOcf` reads, with its term, the transaction it's on, its date and its words. Worked by hand. For three of them, the ledger itself refuses the same event: a split with shares reserved under the plan, a plan's total going down, and a transfer of options.
-5. **Every OCF case and fixture** (`history-05-every-ocf-case`, 12b3): what each of the 67 gives, worked by hand.
+5. **Every OCF case and fixture** (`history-05-every-ocf-case`, 12b3): what each of the 67 gives, and each of case 6's three, worked by hand.
    - **Read, 9:** the six locked cases in OCF, Millrace's and Quillfern's packages, and case 13's note beside Quillfern's history.
    - **Refused at Larkspur's consolidation, 21:** Larkspur and its 20 fixtures `readOcf` reads. The consolidation is of two lots, a transfer's result and the balance of a reissued lot, on Apr 1, 2024, before its RSU, transfer of options and stock conversion.
-   - **`readOcf`'s own refusal, 37:** ocf-03's.
+   - **`readOcf`'s own refusal, 40:** ocf-03's 37, and case 6's three.
+6. **Transfers that don't add up** (`history-06-transfers-refused`, 12b3): three packages `readOcf` refuses from 12c1, each one change to case 12's package. A stock transfer whose result is short, one whose result is in another class, and a SAFE's transfer whose result is short. Until the 12b3 review, `readOcf` read each, losing or making shares without a word (O5). Worked by hand.
 
 
 ## The ledger (2.0)

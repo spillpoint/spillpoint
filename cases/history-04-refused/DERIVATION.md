@@ -17,7 +17,7 @@ The last two terms have no fixture, as the plan says:
 - **`no_round_price`:** on the purchase whose price differs from the first.
 
 **How each was checked,** before writing its result, as 12b2's fixtures were:
-- **`readOcf` reads its package,** so the refusal is the history's, not `readOcf`'s. All 20 do.
+- **`readOcf` reads its package,** so the refusal is the history's, not `readOcf`'s. All 20 do, and will after 12c1's change to `readOcf` (O5), which none of them meets.
 - **The history up to the refused date reads:** history-01's ledger, with what the fixture adds before that date, against `readOcf` on the package cut at each earlier transaction date.
   - **Every date but those below is the same.**
   - **The base's differ as history-01's do:** the plan's reserve before Oct 1, 2021, and D's retracted stock as of Mar 1, 2021.
@@ -74,10 +74,12 @@ I checked these through scripts in my scratchpad, not committed, and again from 
 - **Why it's refused:** "as if never issued" can't hold for a security something named (O24). The history can only tell when the retraction comes.
 - **Refused:** `named_before_retraction` on tx-05, Mar 8, 2021.
 
-**`results-dont-add-up`:** Seed Fund T transfers 300,000 of `ps-t1` (tx-33), but its result, `ps-u1`, is 250,000.
-- **What `readOcf` does:** it doesn't check a transfer's results (O5).
-- **Why it's refused:** the ledger moves exactly what's transferred (L9).
-- **Refused:** `results_dont_add_up` on tx-33, Mar 1, 2025.
+**`net-exercise`:** Employee E exercises 50,000 options on Apr 15, 2023 (tx-17) and, as a net exercise, receives 30,000 common (tx-18), paying for the rest in options.
+- **What `readOcf` does:** it reads it. An exercise's results aren't checked, since a net exercise delivers fewer shares than it exercises (O5).
+- **Why it's refused:** the ledger turns exactly the options exercised into stock (L5).
+- **Refused:** `results_dont_add_up` on tx-17, Apr 15, 2023.
+
+Until this step's second commit, this fixture was a transfer whose result didn't add up (`results-dont-add-up`). From 12c1, `readOcf` refuses a transfer like that itself (O5), so it's now `readOcf`'s refusal, in `history-06-transfers-refused`. `results_dont_add_up` stays a history refusal for an exercise like this one, and for a warrant's exercise into another class (O23, O27).
 
 ## Rounds
 

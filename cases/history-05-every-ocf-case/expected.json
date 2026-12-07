@@ -2,6 +2,15 @@
   "case": "history-05-every-ocf-case",
   "worked_by": "hand (DERIVATION.md)",
   "packages": {
+    "history-06-transfers-refused/safe-transfer-short.json": {
+      "import_refused": {"kind": "malformed", "term": "quantities_dont_reconcile", "subject": "tx-r2"}
+    },
+    "history-06-transfers-refused/stock-transfer-into-another-class.json": {
+      "import_refused": {"kind": "malformed", "term": "quantities_dont_reconcile", "subject": "tx-33"}
+    },
+    "history-06-transfers-refused/stock-transfer-short.json": {
+      "import_refused": {"kind": "malformed", "term": "quantities_dont_reconcile", "subject": "tx-33"}
+    },
     "ocf-01-larkspur": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
     "ocf-02-not-needed/class-authorized-shares.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
     "ocf-02-not-needed/convertible-acceptance.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},

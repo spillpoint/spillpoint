@@ -1,0 +1,4 @@
+{
+  "about": "Seed Fund T transfers 300,000 of ps-t1 to Fund U on Mar 1, 2025 (tx-33), but the transfer's result, ps-u1, is 250,000: 50,000 shares would vanish.",
+  "change": [{"op": "set", "path": "tx-34.quantity", "value": "250000"}]
+}

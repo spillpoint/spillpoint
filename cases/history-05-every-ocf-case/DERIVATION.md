@@ -1,6 +1,6 @@
 # History case 05, every OCF case and fixture: derivation
 
-What `readOcfLedger` gives for each OCF case's package and each of its fixtures (C16): 67 in all, worked by hand. `expected.json`'s `packages` gives each, by its case's name, or its case and fixture, one of:
+What `readOcfLedger` gives for each OCF case's package and each of its fixtures (C16), and for `history-06-transfers-refused`'s packages: 70 in all, worked by hand. `expected.json`'s `packages` gives each, by its case's name, or its case and fixture, one of:
 - **`read`:** the history reads, with how many events it has. Where a history case already reads it, it names that case (`history_case`).
 - **`refused`:** a `HistoryRefusal`, by its term, the OCF id it's on and its date (O27). The words are history-04's to pin, so they aren't repeated here.
 - **`import_refused`:** `readOcf` refuses the package, so `readOcfLedger` does too, with the same `ImportRefusal` (O22), as the OCF case's own `expected.json` has it.
@@ -11,6 +11,7 @@ What `readOcfLedger` gives for each OCF case's package and each of its fixtures 
 | Its fixtures set aside (`ocf-02-not-needed`) | 18 | the same |
 | Its fixtures to fill in (`ocf-04-to-fill`) | 2 | the same |
 | Its fixtures refused (`ocf-03-refused`) | 37 | `readOcf`'s own refusal, each as ocf-03 has it |
+| Transfers that don't add up (`history-06-transfers-refused`) | 3 | `readOcf`'s own refusal, `quantities_dont_reconcile`, from 12c1 (O5) |
 | The locked cases in OCF (`ocf-05` to `ocf-10`) | 6 | read |
 | Millrace (`ocf-11-millrace`) | 1 | read: history-02 |
 | Quillfern (`ocf-12-ledger`) | 1 | read: history-01 |
@@ -45,6 +46,8 @@ I wrote that history by hand and checked it against `readOcf` on the package cut
 - **The 18 set-aside fixtures (`ocf-02`):** each adds an object `readOcf` sets aside, or replaces the manifest with an OCF 1.0 one that differs only in its version. None is an event or a refusal, so each is refused where Larkspur is.
 - **The two to-fill fixtures (`ocf-04`):** each adds a SAFE or a note on Jun 15, 2025, leaving a blank, which isn't a refusal. So the same.
 - **The 37 refused fixtures (`ocf-03`):** each is refused by `readOcf`, as ocf-03's `expected.json` has it, so `readOcfLedger` refuses it too.
+
+**`history-06-transfers-refused`'s three packages:** `readOcf` refuses each from 12c1, a transfer whose results don't add up or leave its class (O5), so `readOcfLedger` does too.
 
 ## The packages whose history reads
 

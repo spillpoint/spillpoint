@@ -6,6 +6,57 @@ Branch `12b3-history-refusals`, from main at `a60997d` (#180 merged, no PR open)
 - **Your local change to `.claude/settings.json`** isn't committed. No change to `.github/workflows/` or `.claude/`.
 - **No engine or page code changed.**
 
+## Second commit: your answers, and readOcf's transfer gap
+
+**Your answers:**
+1. **`several_plans`** stays on the second plan's adoption.
+2. **Two refusals' words** are yours, as written:
+   - `plan_returns_mixed`: "… and none goes back to its pool, though the options tx-16 cancelled did, …"
+   - `named_before_retraction`: "… and spillpoint's ledger leaves out a retracted security only when nothing named it before its retraction (O24)."
+
+**The gap:** `readOcf` read a transfer whose results didn't add up, losing or making shares without a word.
+- **The rule, O5 (New, 12b3):** a stock transfer's results and balance add up to its shares and stay in its class, and a SAFE's or note's add up to its amount. Otherwise the package is refused, `quantities_dont_reconcile`, as a reissuance that doesn't add up is.
+- **What stays unchecked:** an exercise's and a conversion's results, since a net exercise delivers fewer shares than it exercises.
+- **Where the change goes:** it's engine work for 12c1, beside `readOcfLedger`, and the plan's 12c1 says so. 1.1.0 isn't cut again.
+
+**`cases/history-06-transfers-refused`, new:** the three cases, each one change to case 12's package that `readOcf` refuses from 12c1, with its words. No `read.json`.
+- **`stock-transfer-short`:** history-04's former `results-dont-add-up`. 300,000 moved, the result 250,000.
+- **`stock-transfer-into-another-class`:** the same transfer, its result in Common Stock.
+- **`safe-transfer-short`:** a $100,000 SAFE transferred whole, its result $90,000.
+
+**Where they sit, and how the runners leave them out until 12c1:** a `history-` folder, which every case runner leaves out today (C22): the engine's (`cases.test.ts` and `support/cases.ts`), the page's round cases, and `generate.py`. 12c1's history test reads every `history-` folder: here, `readOcf` and `readOcfLedger` each refuse each package. So 12c1 changes nothing under `cases/`: it changes `readOcf`, and its own test reads this folder. An `ocf-` folder would have needed 12c1 to drop a line excluding it from the OCF runner, and C16's one-file fixtures can't change a transaction already in the package, as these three do.
+
+**history-04:**
+- **The transfer fixture is out.** In its place is `net-exercise`: Employee E exercises 50,000 options and, as a net exercise, receives 30,000 common. `readOcf` reads it, since an exercise's results stay unchecked, and the history refuses it, `results_dont_add_up` on tx-17.
+- **`results_dont_add_up` stays in O27** for what `readOcf` still reads: an exercise whose results aren't its quantity of common, as a net exercise's, or a warrant's exercise into another class. A transfer's are `readOcf`'s to refuse (O5, O23 and O27 say so).
+
+**history-05** lists the three new packages as `readOcf`'s refusals: 70 entries, 40 of them `readOcf`'s.
+
+**Checked as before:**
+- **`readOcf` on this branch reads all 23 history-04 and history-06 packages,** each rebuilt from its own fixture file. history-06's three are the gap. The net exercise's history reads up to tx-17, its earlier dates differing only as history-01's do.
+- **What the gap does today:** on this branch, `readOcf` gives Fund U 250,000 Seed, then 300,000 common, then a $90,000 SAFE, with no note.
+- **No new schema failures.**
+- **No forbidden word** in any refusal's words, which the tests hold.
+
+**Tests:**
+- **`reference/tests/test_history.py`,** 12 tests, one of them new: history-06's three are `readOcf`'s refusals, each `quantities_dont_reconcile` on its transfer, its words naming it first, and history-05 listing each.
+- **`cases.test.ts`:** lists the six folders.
+
+**Also changed:**
+- **`docs/SPEC.md`:** case 6, and case 5's count.
+- **`docs/ASSUMPTIONS.md`:**
+  - O5's transfer rule
+  - O23's transfer lines
+  - O27's `results_dont_add_up`
+  - C22's form for a case of `readOcf`'s refusals
+- **`notes/plan-ocf-history.md`:** 12c1's `readOcf` change.
+- **`CLAUDE.md`.**
+
+**Regenerated:**
+- **`generate.py`** wrote its 88 cases, unchanged.
+- **`history.py`** wrote `history-02-millrace`, unchanged.
+- **`git status`:** clean under `cases/` once committed (below).
+
 ## What changed
 
 1. **`cases/history-04-refused`,** worked by hand: 20 fixtures, one for each `HistoryRefusal` term but the last two (O27), each one change to case 12's package.
