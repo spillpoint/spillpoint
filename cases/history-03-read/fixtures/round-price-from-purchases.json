@@ -1,0 +1,4 @@
+{
+  "about": "Series A's class gives no price per share. Its purchases' share price agree, $1.00, so that's the round's price (O25).",
+  "change": [{"op": "remove", "path": "series_a.price_per_share"}]
+}

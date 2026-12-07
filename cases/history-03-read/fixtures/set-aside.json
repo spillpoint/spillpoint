@@ -1,0 +1,153 @@
+{
+  "about": "One of each object readOcf sets aside, added to case 12's package: a legend template, vesting terms, a valuation and a document, each in its own file listed in the manifest; the issuer's authorized shares; and, among the transactions, a stock, an equity compensation, a plan security and a convertible acceptance, a vesting start, event and acceleration, two stakeholder change events and the issuer's authorized shares adjusted. None is an event (O23).",
+  "change": [
+    {"op": "set", "path": "issuer-quillfern.initial_shares_authorized", "value": "40000000"},
+    {
+      "op": "add_file",
+      "name": "StockLegends.ocf.json",
+      "content": {
+        "file_type": "OCF_STOCK_LEGEND_TEMPLATES_FILE",
+        "items": [
+          {
+            "object_type": "STOCK_LEGEND_TEMPLATE",
+            "id": "legend-1933",
+            "name": "Securities Act legend",
+            "text": "These shares have not been registered and may not be sold without registration or an exemption."
+          }
+        ]
+      }
+    },
+    {"op": "set", "path": "manifest.stock_legend_templates_files", "value": [{"filepath": "StockLegends.ocf.json"}]},
+    {
+      "op": "add_file",
+      "name": "VestingTerms.ocf.json",
+      "content": {
+        "file_type": "OCF_VESTING_TERMS_FILE",
+        "items": [
+          {
+            "object_type": "VESTING_TERMS",
+            "id": "vest-4y-1y",
+            "name": "Four years, one-year cliff",
+            "description": "A quarter after a year, then monthly for three years.",
+            "allocation_type": "CUMULATIVE_ROUNDING",
+            "vesting_conditions": [{"id": "start", "quantity": "0", "trigger": {"type": "VESTING_START_DATE"}, "next_condition_ids": []}]
+          }
+        ]
+      }
+    },
+    {"op": "set", "path": "manifest.vesting_terms_files", "value": [{"filepath": "VestingTerms.ocf.json"}]},
+    {
+      "op": "add_file",
+      "name": "Valuations.ocf.json",
+      "content": {
+        "file_type": "OCF_VALUATIONS_FILE",
+        "items": [
+          {
+            "object_type": "VALUATION",
+            "id": "val-2024",
+            "stock_class_id": "common",
+            "price_per_share": {"amount": "0.25", "currency": "USD"},
+            "effective_date": "2024-06-30",
+            "valuation_type": "409A"
+          }
+        ]
+      }
+    },
+    {"op": "set", "path": "manifest.valuations_files", "value": [{"filepath": "Valuations.ocf.json"}]},
+    {
+      "op": "add_file",
+      "name": "Documents.ocf.json",
+      "content": {
+        "file_type": "OCF_DOCUMENTS_FILE",
+        "items": [{"object_type": "DOCUMENT", "id": "doc-charter", "path": "charter.pdf", "md5": "0123456789abcdef0123456789abcdef"}]
+      }
+    },
+    {"op": "set", "path": "manifest.documents_files", "value": [{"filepath": "Documents.ocf.json"}]},
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": null,
+      "object": {"object_type": "TX_STOCK_ACCEPTANCE", "id": "tx-sa1", "date": "2024-02-02", "security_id": "cs-c2"}
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": null,
+      "object": {"object_type": "TX_EQUITY_COMPENSATION_ACCEPTANCE", "id": "tx-sa2", "date": "2024-08-02", "security_id": "opt-c3"}
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": null,
+      "object": {"object_type": "TX_PLAN_SECURITY_ACCEPTANCE", "id": "tx-sa3", "date": "2021-10-02", "security_id": "opt-d1"}
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": null,
+      "object": {"object_type": "TX_CONVERTIBLE_ACCEPTANCE", "id": "tx-sa4", "date": "2022-02-02", "security_id": "safe-s1"}
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": null,
+      "object": {"object_type": "TX_VESTING_START", "id": "tx-sa5", "date": "2024-08-01", "security_id": "opt-c3", "vesting_condition_id": "start"}
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": null,
+      "object": {"object_type": "TX_VESTING_EVENT", "id": "tx-sa6", "date": "2025-08-01", "security_id": "opt-c3", "vesting_condition_id": "cliff"}
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": null,
+      "object": {
+        "object_type": "TX_VESTING_ACCELERATION",
+        "id": "tx-sa7",
+        "date": "2025-09-01",
+        "security_id": "opt-d2",
+        "quantity": "75000",
+        "reason_text": "Board-approved acceleration."
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": null,
+      "object": {
+        "object_type": "CE_STAKEHOLDER_STATUS",
+        "id": "tx-sa8",
+        "date": "2025-01-31",
+        "stakeholder_id": "employee_f",
+        "new_status": "TERMINATION_VOLUNTARY_OTHER"
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": null,
+      "object": {
+        "object_type": "CE_STAKEHOLDER_RELATIONSHIP",
+        "id": "tx-sa9",
+        "date": "2025-01-31",
+        "stakeholder_id": "employee_f",
+        "relationship_started": "EX_EMPLOYEE",
+        "relationship_ended": "EMPLOYEE"
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": null,
+      "object": {
+        "object_type": "TX_ISSUER_AUTHORIZED_SHARES_ADJUSTMENT",
+        "id": "tx-sa10",
+        "date": "2024-04-15",
+        "issuer_id": "issuer-quillfern",
+        "new_shares_authorized": "45000000"
+      }
+    }
+  ]
+}

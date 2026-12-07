@@ -1,0 +1,4 @@
+{
+  "about": "Employee D's first grant, 200,000 at $0.10, expires on Dec 31, 2024, before the last transaction. From Jan 1, 2025, a table as of a date leaves it out and counts it back in the pool (L18), as readOcf does.",
+  "change": [{"op": "set", "path": "tx-08.expiration_date", "value": "2024-12-31"}]
+}

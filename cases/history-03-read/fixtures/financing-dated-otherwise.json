@@ -1,0 +1,14 @@
+{
+  "about": "A Financing, \"Seed\", naming the Seed's purchase and its SAFE's shares, dated Jul 29, 2022, when its papers were signed, where its issuances are dated Aug 1, 2022. The round is read by its issuances' dates, and takes the Financing's id (O25).",
+  "change": [
+    {
+      "op": "add_file",
+      "name": "Financings.ocf.json",
+      "content": {
+        "file_type": "OCF_FINANCINGS_FILE",
+        "items": [{"object_type": "FINANCING", "id": "fin-seed", "name": "Seed", "date": "2022-07-29", "issuance_ids": ["tx-12", "tx-14"]}]
+      }
+    },
+    {"op": "set", "path": "manifest.financings_files", "value": [{"filepath": "Financings.ocf.json"}]}
+  ]
+}

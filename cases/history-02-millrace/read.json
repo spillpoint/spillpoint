@@ -218,7 +218,21 @@
         {"code": "purchase_amounts_worked_out", "subject": "series_b"},
         {"code": "no_term_sheet_field", "subject": "series_b"}
       ]
-    }
+    },
+    "export_answers": [
+      {"file": "StockClasses.ocf.json", "id": "common", "field": "votes_per_share", "value": "1"},
+      {"file": "Transactions.ocf.json", "id": "tx:tx-04:1", "field": "seniority", "value": 1},
+      {"file": "Transactions.ocf.json", "id": "tx:tx-05:1", "field": "seniority", "value": 1},
+      {"file": "StockClasses.ocf.json", "id": "seed", "field": "votes_per_share", "value": "1"},
+      {"file": "StockClasses.ocf.json", "id": "seed", "field": "conversion_rights[0].conversion_mechanism.rounding_type", "value": "NORMAL"},
+      {"file": "StockClasses.ocf.json", "id": "seed_safes", "field": "votes_per_share", "value": "1"},
+      {"file": "StockClasses.ocf.json", "id": "seed_safes", "field": "conversion_rights[0].conversion_mechanism.rounding_type", "value": "NORMAL"},
+      {"file": "StockClasses.ocf.json", "id": "series_a", "field": "votes_per_share", "value": "1"},
+      {"file": "StockClasses.ocf.json", "id": "series_a", "field": "conversion_rights[0].conversion_mechanism.rounding_type", "value": "NORMAL"},
+      {"file": "Transactions.ocf.json", "id": "tx:series_b:2", "field": "new_ratio_conversion_mechanism.rounding_type", "value": "NORMAL"},
+      {"file": "StockClasses.ocf.json", "id": "series_b", "field": "votes_per_share", "value": "1"},
+      {"file": "StockClasses.ocf.json", "id": "series_b", "field": "conversion_rights[0].conversion_mechanism.rounding_type", "value": "NORMAL"}
+    ]
   },
   "sources": [
     {"event": "tx-01", "from": ["tx-01"]},

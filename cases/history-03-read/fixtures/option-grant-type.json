@@ -1,0 +1,9 @@
+{
+  "about": "An OCF 1.1 package: Employee D's grant on Nov 15, 2022 is an OPTION whose option_grant_type is NSO. Its kind is read from it (O23).",
+  "ocf_version": "1.1.0",
+  "change": [
+    {"op": "set", "path": "manifest.ocf_version", "value": "1.1.0"},
+    {"op": "set", "path": "tx-15.compensation_type", "value": "OPTION"},
+    {"op": "set", "path": "tx-15.option_grant_type", "value": "NSO"}
+  ]
+}

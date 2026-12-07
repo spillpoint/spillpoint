@@ -1,0 +1,4 @@
+{
+  "about": "Employee D's first grant expires on Jun 30, 2025, after the last transaction, Mar 1, 2025, and before the package's date. It's in the table after the last event, but not in the table as of the package's date, which Modeling starts from (P20).",
+  "change": [{"op": "set", "path": "tx-08.expiration_date", "value": "2025-06-30"}]
+}

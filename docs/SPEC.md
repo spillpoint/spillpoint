@@ -164,6 +164,13 @@ An import reads an Open Cap Format package into a cap table, as `docs/ASSUMPTION
    - **What it has:** a Seed with a series of its own for its two SAFEs, a pool adjustment in each round, and Series A's conversion price lowered in the Series B, every price to ten places. One blank, Series B's participation.
    - **Its tables and warnings** come from the reference: the SAFEs' conversion prices within the rounding of their ten places, and the conversion price lowered with no anti-dilution. Its last table is case 11's import.
    - **Its amounts:** the package gives no `cost_basis`, so its purchases' amounts are worked out. One fixture gives the four their papers' amounts, and they check clean.
+3. **What case 12 doesn't use** (`history-03-read`, 12b2): 29 fixtures, each one change to case 12's package, worked by hand. Each gives what it changes in history-01's reading (its events, notes, sources and export answers) and what its ledger builds (its warnings and its table as of the package's date).
+   - **Warrants:** one exercised in part, and one expired.
+   - **Stock:** a stock cancellation, a reissuance, plan stock repurchased, and a transfer at its own price.
+   - **SAFEs and notes:** a SAFE changing hands twice, a SAFE repaid, and a note.
+   - **Rounds:** a later closing with and without a Financing, a Financing dated otherwise, a purchase's `cost_basis` and one at $0, a series of its own, two rounds on one date, a conversion price readjusted at a later closing, and a class with no price.
+   - **The plan:** each cancellation behavior, a plan with no board approval date and one with none at all, and a plan's question asked.
+   - **The rest:** grants past their expiry, an option's kind in an OCF 1.1 package, authorized shares adjusted, and each object `readOcf` sets aside.
 
 
 ## The ledger (2.0)

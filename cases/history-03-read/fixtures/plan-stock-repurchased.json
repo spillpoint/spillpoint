@@ -1,0 +1,37 @@
+{
+  "about": "Employee F is issued 50,000 common under the plan at $0.10 on Jan 10, 2022, and the company repurchases 20,000 of it at $0.10 on Jun 15, 2023. The plan returns cancelled shares, so the 20,000 go back to the pool, as the ledger has it (O23, answer 6), where readOcf retires them.",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-09",
+      "object": {
+        "object_type": "TX_STOCK_ISSUANCE",
+        "id": "tx-ps1",
+        "date": "2022-01-10",
+        "security_id": "cs-f1",
+        "custom_id": "CS-F1",
+        "stakeholder_id": "employee_f",
+        "stock_class_id": "common",
+        "share_price": {"amount": "0.10", "currency": "USD"},
+        "quantity": "50000",
+        "security_law_exemptions": [],
+        "stock_legend_ids": [],
+        "stock_plan_id": "plan"
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-19",
+      "object": {
+        "object_type": "TX_STOCK_REPURCHASE",
+        "id": "tx-ps2",
+        "date": "2023-06-15",
+        "security_id": "cs-f1",
+        "quantity": "20000",
+        "price": {"amount": "0.10", "currency": "USD"}
+      }
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "about": "On May 1, 2024, beside the Series A, Trust V buys 200,000 of a second class, Series A-2 Preferred, at $1.10, pari passu with Series A. Each class first issued that day is a round, in file order; that date's pool and ratio adjustments are the first round's (O26).",
+  "change": [
+    {
+      "op": "add",
+      "file": "StockClasses.ocf.json",
+      "after": "series_a",
+      "object": {
+        "object_type": "STOCK_CLASS",
+        "id": "series_a2",
+        "name": "Series A-2 Preferred",
+        "class_type": "PREFERRED",
+        "default_id_prefix": "P-",
+        "initial_shares_authorized": "1000000",
+        "votes_per_share": "1",
+        "seniority": "3",
+        "board_approval_date": "2024-05-01",
+        "price_per_share": {"amount": "1.10", "currency": "USD"},
+        "liquidation_preference_multiple": "1",
+        "conversion_rights": [
+          {
+            "type": "STOCK_CLASS_CONVERSION_RIGHT",
+            "converts_to_stock_class_id": "common",
+            "conversion_mechanism": {
+              "type": "RATIO_CONVERSION",
+              "conversion_price": {"amount": "1.10", "currency": "USD"},
+              "ratio": {"numerator": "1", "denominator": "1"},
+              "rounding_type": "NORMAL"
+            }
+          }
+        ],
+        "participation_cap_multiple": "1"
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-28",
+      "object": {
+        "object_type": "TX_STOCK_ISSUANCE",
+        "id": "tx-a2",
+        "date": "2024-05-01",
+        "security_id": "pa2-v1",
+        "custom_id": "PA2-V1",
+        "stakeholder_id": "trust_v",
+        "stock_class_id": "series_a2",
+        "share_price": {"amount": "1.10", "currency": "USD"},
+        "quantity": "200000",
+        "security_law_exemptions": [],
+        "stock_legend_ids": []
+      }
+    }
+  ]
+}

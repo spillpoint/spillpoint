@@ -115,6 +115,22 @@ A preferred class's first issuance makes a round on its date (O25); the package 
 
 **No blanks:** the plan says what happens to cancelled grants, the SAFE has no cap whose timing is missing, and each series' participation is settled by its cap.
 
+## The export's answers
+
+`export_answers` (12b2, Jordan's answer 3 to 12b1) is what the package says that an export of this ledger would ask (O22). `writeOcf` lists its blanks at each event's date and at Dec 31, 2025; each answer is the blank as it lists it and the value as the package writes it:
+
+| The export asks | It's `writeOcf`'s | The package says |
+|---|---|---|
+| common's votes per share | `common` | `"1"` |
+| the SAFE's seniority | `tx:tx-10:1`, its issuance | `1`, tx-10's |
+| the Seed's votes per share and conversion rounding | `seed` | `"1"`, `"NORMAL"` |
+| the reason for the cancellation of 100,000 of `opt-e1` | `tx:tx-16:1` | "Unvested when Employee E left.", tx-16's |
+| the rounding of the Seed's conversion price adjusted in the Series A | `tx:series_a:3` | `"NORMAL"`, tx-29's |
+| Series A's votes per share and conversion rounding | `series_a` | `"1"`, `"NORMAL"` |
+| the reason for the cancellation of `opt-f1` | `tx:tx-32:1` | "Left before the one-year cliff.", tx-32's |
+
+With them filled in, the export asks nothing else at any of those dates but `generated_at`, which the page stamps and never asks (P18). The reasons' words aren't in the ledger (`text_not_carried`), but an export after the import writes them back.
+
 ## The tables
 
 **As of each of ledger-01's 17 dates, this ledger's table is ledger-01's,** its table after its last event that date. Each event here moves what ledger-01's event of the same date moves:

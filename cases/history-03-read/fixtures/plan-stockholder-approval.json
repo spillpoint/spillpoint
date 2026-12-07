@@ -1,0 +1,4 @@
+{
+  "about": "The plan gives no board approval date, only a stockholder approval date, Sep 15, 2021. Its adoption is dated by that (O23).",
+  "change": [{"op": "remove", "path": "plan.board_approval_date"}, {"op": "set", "path": "plan.stockholder_approval_date", "value": "2021-09-15"}]
+}

@@ -1,0 +1,7 @@
+{
+  "about": "The Seed's purchase gives its cost_basis, $3,000,000, OCF's total paid, and Fund U's Series A purchase gives one of $0.00. The first is read as its amount; one at $0 is read as no amount, so Fund U's is worked out, as Seed Fund T's beside it is (O25).",
+  "change": [
+    {"op": "set", "path": "tx-12.cost_basis", "value": {"amount": "3000000", "currency": "USD"}},
+    {"op": "set", "path": "tx-27.cost_basis", "value": {"amount": "0.00", "currency": "USD"}}
+  ]
+}

@@ -1,0 +1,4 @@
+{
+  "about": "The plan's cancellation behavior is RETIRE: cancelled grants don't go back to the pool (O23).",
+  "change": [{"op": "set", "path": "plan.default_cancellation_behavior", "value": "RETIRE"}]
+}

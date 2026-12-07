@@ -84,6 +84,15 @@ Every series has no anti-dilution, since OCF has no field for it (O11). Each rou
 
 Each worked-out amount ÷ its price gives back its shares exactly, so the check can't question it.
 
+## The export's answers
+
+`export_answers` (12b2) is what the package says that an export of this ledger would ask (O22), at any event's date or Mar 31, 2025:
+- **Each class's votes per share,** `"1"`, and each series' conversion rounding, `"NORMAL"`: common, `seed`, `seed_safes`, `series_a` and `series_b`.
+- **Each SAFE's seniority,** `1`, from tx-04 and tx-05, as `writeOcf`'s `tx:tx-04:1` and `tx:tx-05:1`.
+- **The rounding of Series A's conversion price adjusted in the Series B,** `"NORMAL"`, from tx-23, as `writeOcf`'s `tx:series_b:2`.
+
+With them filled in, the export asks nothing else but `generated_at`, which the page stamps (P18).
+
 ## The blank, and how the tables fill it
 
 `to_fill` has one blank, Series B's participation, as `readOcf`'s import has. No blank changes a count. To build the tables, `fill` gives it Millrace's own, `participating`, with no cap (the locked case's Series B), and the last table is compared with case 11's import with the same blank filled.
