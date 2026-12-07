@@ -85,15 +85,18 @@ const historyDirs = readdirSync(CASES, { withFileTypes: true })
 
 describe("history cases (C22)", () => {
   it("are left out of the exit and round cases, and of every runner's list", () => {
-    expect(historyDirs).toEqual(["history-01-quillfern", "history-02-millrace", "history-03-read"]);
+    expect(historyDirs).toEqual(["history-01-quillfern", "history-02-millrace", "history-03-read", "history-04-refused", "history-05-every-ocf-case"]);
     expect(caseDirs.filter((d) => d.startsWith("history-"))).toEqual([]);
     expect(ALL_CASES.filter((d) => d.startsWith("history-"))).toEqual([]);
   });
 
-  it.each(historyDirs)("%s has read.json, expected.json and DERIVATION.md, each naming it", (dir) => {
-    for (const f of ["read.json", "expected.json", "DERIVATION.md"]) expect(existsSync(join(CASES, dir, f)), f).toBe(true);
-    expect(readJson<{ case: string }>(dir, "read.json").case).toBe(dir);
+  it.each(historyDirs)("%s has expected.json and DERIVATION.md, and read.json where it reads a package, each naming it", (dir) => {
+    for (const f of ["expected.json", "DERIVATION.md"]) expect(existsSync(join(CASES, dir, f)), f).toBe(true);
     expect(readJson<{ case: string }>(dir, "expected.json").case).toBe(dir);
+    // C22 (12b3): a refusal case and the every-case list give no reading, so no read.json.
+    const reads = !["history-04-refused", "history-05-every-ocf-case"].includes(dir);
+    expect(existsSync(join(CASES, dir, "read.json"))).toBe(reads);
+    if (reads) expect(readJson<{ case: string }>(dir, "read.json").case).toBe(dir);
   });
 });
 

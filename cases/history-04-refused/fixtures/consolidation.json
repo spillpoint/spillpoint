@@ -1,0 +1,35 @@
+{
+  "about": "Employee C's two common securities, cs-c1 and cs-c2, are consolidated into one, cs-c3, on Jun 1, 2025. They're two lots, from C's purchase and C's exercise.",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-34",
+      "object": {
+        "object_type": "TX_STOCK_CONSOLIDATION",
+        "id": "tx-r1",
+        "date": "2025-06-01",
+        "security_ids": ["cs-c1", "cs-c2"],
+        "resulting_security_id": "cs-c3"
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-r1",
+      "object": {
+        "object_type": "TX_STOCK_ISSUANCE",
+        "id": "tx-r2",
+        "date": "2025-06-01",
+        "security_id": "cs-c3",
+        "custom_id": "CS-C3",
+        "stakeholder_id": "employee_c",
+        "stock_class_id": "common",
+        "share_price": {"amount": "0.0001", "currency": "USD"},
+        "quantity": "700000",
+        "security_law_exemptions": [],
+        "stock_legend_ids": []
+      }
+    }
+  ]
+}

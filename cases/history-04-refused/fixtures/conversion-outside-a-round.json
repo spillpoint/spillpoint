@@ -1,0 +1,71 @@
+{
+  "about": "Trust V's SAFE, $100,000 with a 20% discount from Mar 1, 2022, converts into 104,166 Seed Preferred at $0.96 on Jun 1, 2023, with no round that day.",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-10",
+      "object": {
+        "object_type": "TX_CONVERTIBLE_ISSUANCE",
+        "id": "tx-r1",
+        "date": "2022-03-01",
+        "security_id": "safe-v1",
+        "custom_id": "SAFE-V1",
+        "stakeholder_id": "trust_v",
+        "convertible_type": "SAFE",
+        "investment_amount": {"amount": "100000", "currency": "USD"},
+        "seniority": 1,
+        "security_law_exemptions": [],
+        "conversion_triggers": [
+          {
+            "type": "AUTOMATIC_ON_CONDITION",
+            "trigger_id": "equity-financing",
+            "trigger_condition": "An equity financing.",
+            "conversion_right": {
+              "type": "CONVERTIBLE_CONVERSION_RIGHT",
+              "converts_to_future_round": true,
+              "conversion_mechanism": {
+                "type": "SAFE_CONVERSION",
+                "conversion_mfn": false,
+                "exit_multiple": {"numerator": "1", "denominator": "1"},
+                "conversion_discount": "0.20"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-19",
+      "object": {
+        "object_type": "TX_CONVERTIBLE_CONVERSION",
+        "id": "tx-r2",
+        "date": "2023-06-01",
+        "security_id": "safe-v1",
+        "trigger_id": "equity-financing",
+        "resulting_security_ids": ["ps-v1"],
+        "reason_text": "Converted after the Seed."
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-r2",
+      "object": {
+        "object_type": "TX_STOCK_ISSUANCE",
+        "id": "tx-r3",
+        "date": "2023-06-01",
+        "security_id": "ps-v1",
+        "custom_id": "PS-V1",
+        "stakeholder_id": "trust_v",
+        "stock_class_id": "seed",
+        "share_price": {"amount": "0.96", "currency": "USD"},
+        "quantity": "104166",
+        "security_law_exemptions": [],
+        "stock_legend_ids": []
+      }
+    }
+  ]
+}

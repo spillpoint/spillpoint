@@ -1,0 +1,25 @@
+{
+  "about": "Angel S's SAFE converts in the Seed into two securities, ps-s1 for 200,000 and ps-s2 for 60,416.",
+  "change": [
+    {"op": "set", "path": "tx-13.resulting_security_ids", "value": ["ps-s1", "ps-s2"]},
+    {"op": "set", "path": "tx-14.quantity", "value": "200000"},
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-14",
+      "object": {
+        "object_type": "TX_STOCK_ISSUANCE",
+        "id": "tx-r1",
+        "date": "2022-08-01",
+        "security_id": "ps-s2",
+        "custom_id": "PS-S2",
+        "stakeholder_id": "angel_s",
+        "stock_class_id": "seed",
+        "share_price": {"amount": "0.96", "currency": "USD"},
+        "quantity": "60416",
+        "security_law_exemptions": [],
+        "stock_legend_ids": []
+      }
+    }
+  ]
+}

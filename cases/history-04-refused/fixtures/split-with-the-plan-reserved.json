@@ -1,0 +1,4 @@
+{
+  "about": "The plan is approved on Aug 15, 2021, before common splits 2 for 1 on Sep 1, 2021, so 1,000,000 shares are reserved under it at the split.",
+  "change": [{"op": "set", "path": "plan.board_approval_date", "value": "2021-08-15"}]
+}

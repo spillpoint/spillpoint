@@ -1,0 +1,19 @@
+{
+  "about": "A second stock plan, the 2023 Advisor Plan, adopted on Jan 1, 2023, reserving 200,000, beside the 2021 Stock Plan.",
+  "change": [
+    {
+      "op": "add",
+      "file": "StockPlans.ocf.json",
+      "after": "plan",
+      "object": {
+        "object_type": "STOCK_PLAN",
+        "id": "plan-2023",
+        "plan_name": "2023 Advisor Plan",
+        "board_approval_date": "2023-01-01",
+        "initial_shares_reserved": "200000",
+        "default_cancellation_behavior": "RETURN_TO_POOL",
+        "stock_class_ids": ["common"]
+      }
+    }
+  ]
+}

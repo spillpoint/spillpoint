@@ -1,0 +1,59 @@
+{
+  "about": "Employee D transfers 50,000 of the options granted on Oct 1, 2021 to Trust V on Jan 10, 2023.",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-15",
+      "object": {
+        "object_type": "TX_EQUITY_COMPENSATION_TRANSFER",
+        "id": "tx-r1",
+        "date": "2023-01-10",
+        "security_id": "opt-d1",
+        "quantity": "50000",
+        "resulting_security_ids": ["opt-v0"],
+        "balance_security_id": "opt-d1b"
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-r1",
+      "object": {
+        "object_type": "TX_EQUITY_COMPENSATION_ISSUANCE",
+        "id": "tx-r2",
+        "date": "2023-01-10",
+        "security_id": "opt-v0",
+        "custom_id": "OPT-V0",
+        "stakeholder_id": "trust_v",
+        "compensation_type": "OPTION_ISO",
+        "quantity": "50000",
+        "expiration_date": "2031-10-01",
+        "termination_exercise_windows": [],
+        "security_law_exemptions": [],
+        "stock_plan_id": "plan",
+        "exercise_price": {"amount": "0.10", "currency": "USD"}
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-r2",
+      "object": {
+        "object_type": "TX_EQUITY_COMPENSATION_ISSUANCE",
+        "id": "tx-r3",
+        "date": "2023-01-10",
+        "security_id": "opt-d1b",
+        "custom_id": "OPT-D1B",
+        "stakeholder_id": "employee_d",
+        "compensation_type": "OPTION_ISO",
+        "quantity": "150000",
+        "expiration_date": "2031-10-01",
+        "termination_exercise_windows": [],
+        "security_law_exemptions": [],
+        "stock_plan_id": "plan",
+        "exercise_price": {"amount": "0.10", "currency": "USD"}
+      }
+    }
+  ]
+}

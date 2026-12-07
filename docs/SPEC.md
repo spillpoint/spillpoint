@@ -171,6 +171,11 @@ An import reads an Open Cap Format package into a cap table, as `docs/ASSUMPTION
    - **Rounds:** a later closing with and without a Financing, a Financing dated otherwise, a purchase's `cost_basis` and one at $0, a series of its own, two rounds on one date, a conversion price readjusted at a later closing, and a class with no price.
    - **The plan:** each cancellation behavior, a plan with no board approval date and one with none at all, and a plan's question asked.
    - **The rest:** grants past their expiry, an option's kind in an OCF 1.1 package, authorized shares adjusted, and each object `readOcf` sets aside.
+4. **The refusals** (`history-04-refused`, 12b3): one fixture for each `HistoryRefusal` term but the last two, each one change to case 12's package that `readOcf` reads, with its term, the transaction it's on, its date and its words. Worked by hand. For three of them, the ledger itself refuses the same event: a split with shares reserved under the plan, a plan's total going down, and a transfer of options.
+5. **Every OCF case and fixture** (`history-05-every-ocf-case`, 12b3): what each of the 67 gives, worked by hand.
+   - **Read, 9:** the six locked cases in OCF, Millrace's and Quillfern's packages, and case 13's note beside Quillfern's history.
+   - **Refused at Larkspur's consolidation, 21:** Larkspur and its 20 fixtures `readOcf` reads. The consolidation is of two lots, a transfer's result and the balance of a reissued lot, on Apr 1, 2024, before its RSU, transfer of options and stock conversion.
+   - **`readOcf`'s own refusal, 37:** ocf-03's.
 
 
 ## The ledger (2.0)

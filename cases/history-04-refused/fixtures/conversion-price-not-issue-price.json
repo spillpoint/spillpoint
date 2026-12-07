@@ -1,0 +1,7 @@
+{
+  "about": "Series A Preferred's class converts at $0.95, a ratio of 20 for 19, where its price is $1.00.",
+  "change": [
+    {"op": "set", "path": "series_a.conversion_rights[0].conversion_mechanism.conversion_price", "value": {"amount": "0.95", "currency": "USD"}},
+    {"op": "set", "path": "series_a.conversion_rights[0].conversion_mechanism.ratio", "value": {"numerator": "20", "denominator": "19"}}
+  ]
+}

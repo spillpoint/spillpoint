@@ -1,0 +1,10 @@
+{
+  "about": "Angel S's SAFE has an exit multiple of 2, a Ratio of 2 to 1, while it's outstanding from Feb 1 to Aug 1, 2022.",
+  "change": [
+    {
+      "op": "set",
+      "path": "tx-10.conversion_triggers[0].conversion_right.conversion_mechanism.exit_multiple",
+      "value": {"numerator": "2", "denominator": "1"}
+    }
+  ]
+}

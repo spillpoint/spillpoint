@@ -10,6 +10,9 @@
 - A fill names a blank, never what the package says.
 - history-03's fixtures (12b2): each has its reading and its results, and each ledger_change is C21's steps, made to
   history-01's ledger without error, so a fixture can't drift from its base.
+- history-04's refusals (12b3): one for each HistoryRefusal term but the last two (O27), each naming its OCF id and
+  date in its words, none of them L15's forbidden words.
+- history-05 (12b3): every OCF case and fixture, once, and ocf-03's refusals as its own expected.json has them.
 """
 
 import contextlib
@@ -34,8 +37,9 @@ def read_json(path):
 
 
 class HistoryCases(unittest.TestCase):
-    def test_there_are_the_two_whole_packages_and_the_fixtures(self):
-        self.assertEqual([p.name for p in HISTORY], ["history-01-quillfern", "history-02-millrace", "history-03-read"])
+    def test_there_are_the_two_whole_packages_the_fixtures_and_the_refusals(self):
+        self.assertEqual([p.name for p in HISTORY], ["history-01-quillfern", "history-02-millrace", "history-03-read",
+                                                     "history-04-refused", "history-05-every-ocf-case"])
 
     def test_history_02_is_what_the_reference_builds_from_its_ledger_and_its_fixture(self):
         folder = CASES / "history-02-millrace"
@@ -76,7 +80,7 @@ class HistoryCases(unittest.TestCase):
         self.assertEqual(same(last), same(imported))
 
     def test_sources_name_every_transaction_once(self):
-        for folder in (p for p in HISTORY if "result" in read_json(p / "read.json")):
+        for folder in (p for p in HISTORY if (p / "read.json").exists() and "result" in read_json(p / "read.json")):
             read = read_json(folder / "read.json")
             events = [e["id"] for e in read["result"]["ledger"]["events"]]
             self.assertEqual([s["event"] for s in read["sources"]], events, folder.name)
@@ -103,6 +107,43 @@ class HistoryCases(unittest.TestCase):
             self.assertLessEqual(given, changed, name)
             self.assertFalse(set(fx.get("sources_removed", [])) & changed, name)
             self.assertLessEqual(changed - before, given, name)
+
+    def test_history_04_refuses_once_for_each_term(self):
+        folder = CASES / "history-04-refused"
+        expected = read_json(folder / "expected.json")
+        self.assertEqual(sorted(expected["fixtures"]), sorted(p.name for p in (folder / "fixtures").glob("*.json")))
+        terms = ["several_plans", "several_common_classes", "grant_outside_plan", "rsu", "option_transfer", "stock_conversion",
+                 "consolidation", "split", "plan_total_down", "plan_returns_mixed", "conversion_price_outside_round",
+                 "conversion_price_not_issue_price", "conversion_outside_round", "conversion_in_part", "convertible_in_part",
+                 "round_unclear", "no_round_price", "named_before_retraction", "results_dont_add_up", "outstanding_terms"]
+        self.assertEqual(sorted(f["refused"]["term"] for f in expected["fixtures"].values()), sorted(terms))
+        for name, f in expected["fixtures"].items():
+            r = f["refused"]
+            self.assertEqual(sorted(r), ["date", "message", "term", "transaction"], name)
+            y, m, d = r["date"].split("-")
+            when = f"{['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][int(m) - 1]} {int(d)}, {y}"
+            self.assertTrue(r["message"].startswith(f"{r['transaction']}, "), name)
+            self.assertIn(when, r["message"], name)
+            for word in ("must", "invalid", "illegal", "you should"):
+                self.assertNotIn(word, r["message"].lower(), name)
+
+    def test_history_05_names_every_ocf_case_and_fixture_once(self):
+        packages = read_json(CASES / "history-05-every-ocf-case" / "expected.json")["packages"]
+        every = set()
+        for d in sorted(CASES.glob("ocf-*")):
+            if (d / "package").is_dir():
+                every.add(d.name)
+            if (d / "fixtures").is_dir():
+                every |= {f"{d.name}/{f.name}" for f in (d / "fixtures").glob("*.json")}
+        self.assertEqual(set(packages), every)
+        for name, outcome in packages.items():
+            self.assertEqual(len(outcome), 1, name)
+            self.assertIn(next(iter(outcome)), ("read", "refused", "import_refused"), name)
+        for name, f in read_json(CASES / "ocf-03-refused" / "expected.json")["fixtures"].items():
+            self.assertEqual(packages[f"ocf-03-refused/{name}"], {"import_refused": f["refused"]})
+        for name in ("ocf-11-millrace", "ocf-12-ledger"):
+            case = packages[name]["read"]["history_case"]
+            self.assertEqual(packages[name]["read"]["events"], len(read_json(CASES / case / "read.json")["result"]["ledger"]["events"]))
 
     def test_generate_passes_history_folders_by(self):
         out = io.StringIO()
