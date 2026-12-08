@@ -14,7 +14,7 @@
 export { D, parseExact, toCents } from "./decimal.ts";
 
 // What the engine refuses, and why.
-export { ImportRefusal, InputError, LedgerRefusal, NoAnswerError, UnsupportedTermError } from "./errors.ts";
+export { HistoryRefusal, ImportRefusal, InputError, LedgerRefusal, NoAnswerError, UnsupportedTermError } from "./errors.ts";
 
 // Reading an exit input in the case-file format (ASSUMPTIONS C1–C4, C12).
 export { readCapTable, readExit } from "./input.ts";
@@ -35,6 +35,11 @@ export type { PaymentTake } from "./payments.ts";
 // Reading an Open Cap Format package into a cap table (M6, ASSUMPTIONS O1–O12), with its issue order (O14).
 export { readOcf } from "./ocf.ts";
 export type { OcfFile } from "./ocf.ts";
+// Reading an Open Cap Format package with its history, as a ledger (12c1, O22–O28): each transaction a dated event.
+export { readOcfLedger } from "./ocf-history-import.ts";
+export type { OcfLedgerImport } from "./ocf-history-import.ts";
+export type { OcfLedgerSource } from "./ocf-history.ts";
+export type { HistoryTerm } from "./stable-names.ts";
 // What an import gives, whichever format it read (0.6.0; the naming review's item 7).
 export type { CapTableImport, ImportBlank, ImportNote, ImportReport } from "./imports.ts";
 // Reading an OCX workbook, the Open Cap Table Coalition's Excel layout, into a cap table (0.6.0, OX1–OX14), as the

@@ -72,6 +72,27 @@ export class LedgerRefusal extends Error {
 }
 
 /**
+ * An OCF package whose history spillpoint's ledger can't hold (O27, 12c1): `readOcfLedger` reads a package `readOcf`
+ * reads, but this transaction is something the ledger has no event for, or reading it would be a guess. It names the
+ * first such thing by date, in the history's order (O26): its `term`, the OCF `transaction` by its id (a plan's id for
+ * a second plan, a Financing's for a round it can't place), and its `date`. Its message names the transaction and the
+ * rule. The package still reads as a starting table, with `readOcf`.
+ */
+export class HistoryRefusal extends Error {
+  override name = "HistoryRefusal";
+  readonly term: string;
+  readonly transaction: string;
+  readonly date: string;
+
+  constructor(term: string, transaction: string, date: string, message: string) {
+    super(message);
+    this.term = term;
+    this.transaction = transaction;
+    this.date = date;
+  }
+}
+
+/**
  * The input uses a term the engine doesn't model. It is refused, never
  * skipped: ignoring a warrant or a dividend would give a wrong answer that
  * looks right. The message says what isn't modeled, not when it might be:

@@ -12,11 +12,15 @@ export interface ImportNote {
   field?: string;
 }
 
-/** A term an import leaves blank, for the page to ask about (O1). A blank that belongs to no one security, SAFE or note names only its field. */
+/**
+ * A term an import leaves blank, for the page to ask about (O1). A blank that belongs to no one security, SAFE or note
+ * names only its field. An import with its history (O22, 12c1) also asks the plan's question, naming the plan.
+ */
 export interface ImportBlank {
   security?: string;
   safe?: string;
   note?: string;
+  plan?: string;
   field: string;
 }
 

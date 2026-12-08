@@ -116,19 +116,29 @@ export const OCX_TERMS = [
 ] as const;
 export type OcxTerm = (typeof OCX_TERMS)[number];
 
-/** The codes an import's report notes (O10, OX12), for either format. */
+/**
+ * The codes an import's report notes (O10, OX12), for either format, and since 12c1 for an OCF package read with its
+ * history (O22–O25): the history's own codes, from `authorized_as_of` to `warrant_rest_cancelled`, are listed with them.
+ */
 export const IMPORT_NOTE_CODES = [
+  "authorized_as_of",
   "common_named_preferred",
   "common_preference_ignored",
   "conversion_ratio_rounded",
   "conversion_rounding_not_modeled",
+  "convertible_named_by_last_id",
   "convertible_seniority_ignored",
   "expired_option_left_out",
   "expired_warrant_left_out",
+  "financing_date_differs",
+  "financing_name_not_kept",
   "formula_totals_skipped",
   "issue_order_default",
   "issue_price_from_ledger",
   "issued_at_other_price",
+  "issuer_authorized_set_aside",
+  "kept_in_lot",
+  "later_closing_conversion_price",
   "left_out_stakeholder",
   "left_out_stock_class",
   "no_anti_dilution_field",
@@ -140,20 +150,63 @@ export const IMPORT_NOTE_CODES = [
   "no_sale_date_field",
   "no_seniority_field",
   "no_strike_field",
+  "no_term_sheet_field",
   "not_in_manifest",
   "note_base_other_convertibles_ignored",
   "note_cap_read_as_pre_money",
   "note_from_convertibles_row",
   "participation_cap_includes_preference",
+  "plan_adoption_dated",
+  "plan_answer_from_returns",
+  "plan_stock_returned",
+  "purchase_amounts_worked_out",
+  "retracted_left_out",
+  "round_price_from_purchases",
   "rsu_as_option",
   "safe_exit_multiple_read_as_1",
   "safes_combined",
+  "stock_cancellation_as_repurchase",
+  "text_not_carried",
+  "transfer_price_not_kept",
   "unrecognized_field",
   "unrecognized_tab",
   "version_label",
   "warrant_counts_are_maximums",
+  "warrant_expiry_cancelled",
+  "warrant_expiry_not_kept",
+  "warrant_rest_cancelled",
 ] as const;
 export type ImportNoteCode = (typeof IMPORT_NOTE_CODES)[number];
+
+/**
+ * HistoryRefusal's terms (O27, 12c1): what an OCF package's history holds that spillpoint's ledger doesn't, so the
+ * package is read as a starting table instead. `last_table_differs` is a safety net no case reaches.
+ */
+export const HISTORY_TERMS = [
+  "consolidation",
+  "conversion_in_part",
+  "conversion_outside_round",
+  "conversion_price_not_issue_price",
+  "conversion_price_outside_round",
+  "convertible_in_part",
+  "grant_outside_plan",
+  "last_table_differs",
+  "ledger_refused",
+  "named_before_retraction",
+  "no_round_price",
+  "option_transfer",
+  "outstanding_terms",
+  "plan_returns_mixed",
+  "plan_total_down",
+  "results_dont_add_up",
+  "round_unclear",
+  "rsu",
+  "several_common_classes",
+  "several_plans",
+  "split",
+  "stock_conversion",
+] as const;
+export type HistoryTerm = (typeof HISTORY_TERMS)[number];
 
 /** O11, OX12: the four lines every import's report starts with: what neither format has a field for. */
 export const NO_FIELD: readonly ImportNoteCode[] = ["no_dividend_field", "no_conversion_group_field", "no_carve_out_field", "no_sale_date_field"];

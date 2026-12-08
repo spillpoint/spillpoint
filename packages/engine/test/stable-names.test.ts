@@ -8,8 +8,9 @@ import { join, resolve } from "node:path";
 
 import { expect, it } from "vitest";
 
-import { IMPORT_NOTE_CODES, LEDGER_WARNING_CODES, OCF_EXPORT_NOTE_CODES, OCF_TERMS, OCX_TERMS, REASON_CODES, UNSUPPORTED_TERMS } from "../src/stable-names.ts";
+import { HISTORY_TERMS, IMPORT_NOTE_CODES, LEDGER_WARNING_CODES, OCF_EXPORT_NOTE_CODES, OCF_TERMS, OCX_TERMS, REASON_CODES, UNSUPPORTED_TERMS } from "../src/stable-names.ts";
 import { ALL_CASES, CASES_DIR } from "./support/cases.ts";
+import { HISTORY_CASES } from "./support/history.ts";
 
 const readme = readFileSync(resolve(import.meta.dirname, "../README.md"), "utf8");
 const start = readme.indexOf("\n## Stable from 1.0\n");
@@ -29,6 +30,7 @@ const LISTS: [string, readonly string[]][] = [
   ["`UnsupportedTermError`'s terms", UNSUPPORTED_TERMS],
   ["`ImportRefusal`'s terms for OCF", OCF_TERMS],
   ["`ImportRefusal`'s terms for OCX", OCX_TERMS],
+  ["`HistoryRefusal`'s terms", HISTORY_TERMS],
   ["An import's report-note codes", IMPORT_NOTE_CODES],
   ["`ReasonCode`", REASON_CODES],
   ["`LedgerWarningCode`", LEDGER_WARNING_CODES],
@@ -48,6 +50,8 @@ it("raises a refusal only through the helpers that take a listed term", () => {
   // errors.ts's unsupportedTerm takes an UnsupportedTerm; ocf-read.ts's and ocx-cells.ts's helpers take an OcfTerm or OcxTerm.
   expect(where(/new UnsupportedTermError\(/)).toEqual(["errors.ts"]);
   expect(where(/new ImportRefusal\(/)).toEqual(["ocf-read.ts", "ocx-cells.ts"]);
+  // ocf-history.ts's historyRefusal takes a HistoryTerm (12c1).
+  expect(where(/new HistoryRefusal\(/)).toEqual(["ocf-history.ts"]);
 });
 
 it("lists every refusal term and report-note code a case records", () => {
@@ -58,7 +62,7 @@ it("lists every refusal term and report-note code a case records", () => {
     else if (v && typeof v === "object") {
       const o = v as Record<string, unknown>;
       if (key === "refused" && typeof o.term === "string") terms.add(o.term);
-      if (key === "notes" && typeof o.code === "string") codes.add(o.code);
+      if ((key === "notes" || key === "notes_added" || key === "notes_removed") && typeof o.code === "string") codes.add(o.code);
       for (const [k, x] of Object.entries(o)) walk(x, k);
     }
   };
@@ -66,7 +70,14 @@ it("lists every refusal term and report-note code a case records", () => {
     const file = join(CASES_DIR, name, "expected.json");
     if (existsSync(file)) walk(JSON.parse(readFileSync(file, "utf8")));
   }
-  const allTerms = new Set<string>([...UNSUPPORTED_TERMS, ...OCF_TERMS, ...OCX_TERMS]);
+  // C22 (12c1): the history cases' refusals, and the notes each reading gives.
+  for (const name of HISTORY_CASES) {
+    for (const f of ["expected.json", "read.json"]) {
+      const file = join(CASES_DIR, name, f);
+      if (existsSync(file)) walk(JSON.parse(readFileSync(file, "utf8")));
+    }
+  }
+  const allTerms = new Set<string>([...UNSUPPORTED_TERMS, ...OCF_TERMS, ...OCX_TERMS, ...HISTORY_TERMS]);
   expect(terms.size).toBeGreaterThan(50);
   expect([...terms].filter((t) => !allTerms.has(t)).sort()).toEqual([]);
   expect([...codes].filter((c) => !(IMPORT_NOTE_CODES as readonly string[]).includes(c)).sort()).toEqual([]);
