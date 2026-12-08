@@ -7,6 +7,7 @@ import * as spillpoint from "../src/index.ts";
 it("exports exactly the public API", () => {
   expect(Object.keys(spillpoint).sort()).toEqual([
     "D",
+    "HistoryRefusal",
     "ImportRefusal",
     "InputError",
     "LedgerRefusal",
@@ -24,6 +25,7 @@ it("exports exactly the public API", () => {
     "readExit",
     "readInputs",
     "readOcf",
+    "readOcfLedger",
     "readOcx",
     "solve",
     "toCents",

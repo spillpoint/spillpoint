@@ -10,11 +10,11 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { D, buildCapTables, buildLedger, findBreakpoints, ledgerAsOf, paySchedule, prepare, readOcf, readOcx, solve, workOutRecordedRound, writeOcf } from "../src/index.ts";
+import { D, buildCapTables, buildLedger, findBreakpoints, ledgerAsOf, paySchedule, prepare, readOcf, readOcfLedger, readOcx, solve, workOutRecordedRound, writeOcf } from "../src/index.ts";
 import type {
   AntiDilutionAdjustment, AntiDilutionPiece, Answer, Breakpoint, CapTable, CapTableAfterEvent, CapTableImport, CarveOut, CarveOutHere, CommonStock,
   ConversionGroup, CumulativeDividend, Decisions, EventDetails, ExitInput, Holder, ImportBlank, ImportNote, ImportReport, LedgerAsOf, LedgerTable, LedgerWarning,
-  LotMovement, Note, NoteConversion, NoteHere, NoteMovement, OcfBlank, OcfExport, OcfExportNote, OcfWrittenFile, SafeMovement,
+  LotMovement, Note, NoteConversion, NoteHere, NoteMovement, OcfBlank, OcfExport, OcfExportNote, OcfFill, OcfLedgerImport, OcfLedgerSource, OcfWrittenFile, SafeMovement,
   OcxWorkbook, OptionClass, PaymentSchedule, PaymentTake, PayToPlay, PayToPlayHolder, PayToPlaySeries, Payout, PayoutLine, Position, PreferredSeries,
   PreparedCapTable, ProRata, Reason, Safe, SafeConversion, SafeHere, SeriesHere, Solution, TierPayment, WarrantClass, WorkedOutRound,
 } from "../src/index.ts";
@@ -319,14 +319,28 @@ describe("an export", () => {
 
 const IMPORT = fieldsOf<CapTableImport>()(["as_of", "cap_table", "issue_order", "to_fill", "report"]);
 const REPORT = fieldsOf<ImportReport>()(["read", "not_needed", "notes"]);
-const BLANK = fieldsOf<ImportBlank>()(["security", "safe", "note", "field"]);
+const BLANK = fieldsOf<ImportBlank>()(["security", "safe", "note", "plan", "field"]);
 const IMPORT_NOTE = fieldsOf<ImportNote>()(["code", "subject", "field"]);
 
 function expectImport(r: CapTableImport, what: string): void {
   expectFields(r, IMPORT, what);
   expectFields(r.report, REPORT, `${what}: its report`);
-  for (const b of r.to_fill) expectFields(b, BLANK, `${what}: a blank`, ["security", "safe", "note"]);
+  for (const b of r.to_fill) expectFields(b, BLANK, `${what}: a blank`, ["security", "safe", "note", "plan"]);
   for (const n of r.report.notes) expectFields(n, IMPORT_NOTE, `${what}: a note ${n.code}`, ["subject", "field"]);
+}
+
+// An import with its history (12c1, O22): the ledger, its blanks, its report, the export's answers and each event's sources.
+const LEDGER_IMPORT = fieldsOf<OcfLedgerImport>()(["as_of", "ledger", "to_fill", "report", "export_answers", "sources"]);
+const LEDGER_SOURCE = fieldsOf<OcfLedgerSource>()(["event", "from"]);
+const EXPORT_ANSWER = fieldsOf<OcfFill>()(["file", "id", "field", "value"]);
+
+function expectLedgerImport(r: OcfLedgerImport, what: string): void {
+  expectFields(r, LEDGER_IMPORT, what);
+  expectFields(r.report, REPORT, `${what}: its report`);
+  for (const b of r.to_fill) expectFields(b, BLANK, `${what}: a blank`, ["security", "safe", "note", "plan"]);
+  for (const n of r.report.notes) expectFields(n, IMPORT_NOTE, `${what}: a note ${n.code}`, ["subject", "field"]);
+  for (const a of r.export_answers) expectFields(a, EXPORT_ANSWER, `${what}: an export answer`);
+  for (const s of r.sources) expectFields(s, LEDGER_SOURCE, `${what}: a source`);
 }
 
 const OCX_WORKBOOK_CASES = OCX_CASES.filter((name) => existsSync(join(CASES_DIR, name, "workbook.json")));
@@ -338,5 +352,9 @@ describe("imports", () => {
 
   it.each(OCX_WORKBOOK_CASES)("readOcx reads %s to exactly an import's fields", (name) => {
     expectImport(readOcx(readOcxWorkbook(name) as OcxWorkbook), name);
+  });
+
+  it.each(["ocf-11-millrace", "ocf-12-ledger"])("readOcfLedger reads %s to exactly an import with its history's fields", (name) => {
+    expectLedgerImport(readOcfLedger(packageFiles(name)), name);
   });
 });

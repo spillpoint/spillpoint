@@ -13,7 +13,7 @@ export const CASES_DIR = resolve(import.meta.dirname, "../../../../cases");
 
 export const ALL_CASES: string[] = readdirSync(CASES_DIR, { withFileTypes: true })
   .filter((d) => d.isDirectory() && !d.name.startsWith("ledger-")) // C21: ledger cases, which support/ledger.ts reads.
-  .filter((d) => !d.name.startsWith("history-")) // C22: an OCF package read as a ledger (O22), which the engine reads from 12c1.
+  .filter((d) => !d.name.startsWith("history-")) // C22: an OCF package read as a ledger (O22), which support/history.ts reads.
   .map((d) => d.name)
   .sort();
 /** OCF cases (M6, C16): an OCF package and its import, with no inputs.json. The engine reads them from 04d. */

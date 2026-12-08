@@ -1084,20 +1084,53 @@ An OCX workbook `readOcx` won't read, its `format` `"ocx"`, with each term's `ki
 - `warrant_for_future_series` *(unsupported)*: warrants for a series not yet issued.
 - `warrant_for_unknown_class` *(unsupported)*: a warrant for a class the workbook doesn't have.
 
+### `HistoryRefusal`'s terms
+
+*(1.2.0)* An Open Cap Format package `readOcfLedger` reads as a starting table but not with its history, each term with what the history holds that spillpoint's ledger doesn't (`docs/ASSUMPTIONS.md` O27):
+- `consolidation`: several lots consolidated into one security, which the ledger doesn't join.
+- `conversion_in_part`: a SAFE or note converted with a balance left, or into several securities.
+- `conversion_outside_round`: a SAFE or note converted with no round that day, or into common or a series first issued earlier.
+- `conversion_price_not_issue_price`: a series whose conversion price, when it's first issued, isn't its price.
+- `conversion_price_outside_round`: a conversion price changed on a date with no round, and no later closing within its round's 90 days.
+- `convertible_in_part`: part of a SAFE or note transferred or cancelled.
+- `grant_outside_plan`: a grant naming no plan, where the package has one.
+- `last_table_differs`: the history's cap table as of the package's date isn't `readOcf`'s: a safety net no case reaches.
+- `ledger_refused`: `buildLedger` refuses an event the history gives, in its words.
+- `named_before_retraction`: a security a transaction named, then retracted.
+- `no_round_price`: a series whose class gives no price and whose purchases differ in price.
+- `option_transfer`: options transferred.
+- `outstanding_terms`: a SAFE's, note's or warrant's terms `readOcf` refuses for one outstanding, on a date it was.
+- `plan_returns_mixed`: under a plan that decides grant by grant, some cancelled shares returned to its pool and some not.
+- `plan_total_down`: a pool adjustment below the plan's total.
+- `results_dont_add_up`: an exercise whose results aren't its quantity of common, as a net exercise's, or a warrant's exercise into another class.
+- `round_unclear`: a round the history can't place: a Financing naming purchases of two classes, or a class issued only by conversion on a date with two rounds.
+- `rsu`: restricted stock units granted or released.
+- `several_common_classes`: a second common class issued.
+- `several_plans`: a second stock plan.
+- `split`: a split the ledger refuses that `readOcf` reads: with shares reserved under the plan, or a SAFE or note outstanding.
+- `stock_conversion`: stock converted outside a sale or a round.
+
 ### An import's report-note codes
 
-What an import's `report.notes` say, with the format each comes from:
+What an import's `report.notes` say, with the format each comes from, and *(OCF history)* for those an import with its history adds *(1.2.0)*:
+- `authorized_as_of` *(OCF history)* *(1.2.0)*: a class's authorized shares, changed by a transaction, read as its latest as of the package's date.
 - `common_named_preferred` *(OCX)*: a class under Common Stock whose name says Preferred, read as common.
 - `common_preference_ignored` *(OCF)*: a preference on a common class, which changes nothing at a sale, ignored.
 - `conversion_ratio_rounded` *(both)*: a conversion ratio that agrees with its prices only within how they're written; the prices are read.
 - `conversion_rounding_not_modeled` *(OCF)*: a class's rounding of converted shares, which the engine doesn't model: it converts without rounding.
+- `convertible_named_by_last_id` *(OCF history)* *(1.2.0)*: a SAFE or note that changed hands whole, read as one, named by its last security's id.
 - `convertible_seniority_ignored` *(OCF)*: the convertibles' seniority among themselves, the same for each, isn't used; spillpoint ranks them as it ranks any SAFE or note.
 - `expired_option_left_out` *(both)*: an option past its expiration date, left out.
 - `expired_warrant_left_out` *(both)*: a warrant past its expiration date, left out.
+- `financing_date_differs` *(OCF history)* *(1.2.0)*: a Financing whose own date isn't its first issuance's; the round is dated by its issuances.
+- `financing_name_not_kept` *(OCF history)* *(1.2.0)*: a Financing's name, not kept: a round is named by its series.
 - `formula_totals_skipped` *(OCX)*: a total or check that's a formula with no saved value, so not checked.
 - `issue_order_default` *(OCX)*: a SAFE or note placed after every series in the issue order, the default, with no date to place it by.
 - `issue_price_from_ledger` *(OCX)*: in 0.7 without Financing History, a series' issue price read from its ledger.
 - `issued_at_other_price` *(OCF)*: preferred shares issued at a price other than their class's, which still carry the class's terms.
+- `issuer_authorized_set_aside` *(OCF history)* *(1.2.0)*: the issuer's own authorized shares, set aside: the ledger holds them by class.
+- `kept_in_lot` *(OCF history)* *(1.2.0)*: a balance, or a reissuance's results, kept in the lot it came from, under the lot's id.
+- `later_closing_conversion_price` *(OCF history)* *(1.2.0)*: a conversion price changed at a later closing within its 90 days, read as the round's.
 - `left_out_stakeholder` *(both)*: a holder with nothing outstanding, left out.
 - `left_out_stock_class` *(OCF)*: a class with nothing outstanding, left out.
 - `no_anti_dilution_field` *(both)*: a preferred series' anti-dilution, which neither format records, read as none.
@@ -1109,18 +1142,31 @@ What an import's `report.notes` say, with the format each comes from:
 - `no_sale_date_field` *(both)*: neither format has a field for the sale's date.
 - `no_seniority_field` *(OCX)*: OCX has no seniority, so it's blank to fill.
 - `no_strike_field` *(OCX)*: in 0.4/0.5, an option, award or warrant column with no strike, blank to fill.
+- `no_term_sheet_field` *(OCF history)* *(1.2.0)*: a round's term-sheet pre-money and pool target, which OCF has no field for, left out; its check compares what the closing papers give.
 - `not_in_manifest` *(OCF)*: a file the manifest doesn't list, read anyway.
 - `note_base_other_convertibles_ignored` *(OCF)*: a note whose cap counts other converting securities, with none outstanding beside it, so the setting changes nothing.
 - `note_cap_read_as_pre_money` *(both)*: a note's cap, whose kind neither format records, read as pre-money.
 - `note_from_convertibles_row` *(OCX)*: a note read from the summary's convertibles table, its interest rate, issue date, base and repayment multiple blank.
 - `participation_cap_includes_preference` *(both)*: a participation cap read as including the preference.
+- `plan_adoption_dated` *(OCF history)* *(1.2.0)*: the plan's adoption, dated by its board approval, its stockholder approval, or, with neither, the first transaction naming it, the date's field its `field`.
+- `plan_answer_from_returns` *(OCF history)* *(1.2.0)*: under a plan that decides grant by grant, whether cancelled grants go back to the pool, read from its returns to pool.
+- `plan_stock_returned` *(OCF history)* *(1.2.0)*: plan stock repurchased or cancelled, back in the pool of a plan that returns it, where `readOcf` retires it.
+- `purchase_amounts_worked_out` *(OCF history)* *(1.2.0)*: a round's or later closing's purchase amounts worked out as the shares × the price, since the package gives no cost basis, so its check can't question them.
+- `retracted_left_out` *(OCF history)* *(1.2.0)*: a retracted security left out with its retraction, as if never issued.
+- `round_price_from_purchases` *(OCF history)* *(1.2.0)*: a round's price, which its class doesn't give, read from its purchases' share price.
 - `rsu_as_option` *(both)*: an RSU read as an option at a $0 strike.
 - `safe_exit_multiple_read_as_1` *(OCF)*: a SAFE that gives no exit multiple, paid its purchase amount, a multiple of 1.
 - `safes_combined` *(OCX)*: a convertibles row of SAFEs read as one SAFE for its total, held by a holder made for it.
+- `stock_cancellation_as_repurchase` *(OCF history)* *(1.2.0)*: a stock cancellation read as a repurchase with no price paid.
+- `text_not_carried` *(OCF history)* *(1.2.0)*: an object's free text, its `field` (comments, a reason or consideration), which the ledger has no field for.
+- `transfer_price_not_kept` *(OCF history)* *(1.2.0)*: a transfer's result issued at a price other than its source's, which the ledger's transfer doesn't carry.
 - `unrecognized_field` *(both)*: a field or header the import doesn't know, set aside.
 - `unrecognized_tab` *(OCX)*: a tab no layout names, not read.
 - `version_label` *(OCX)*: the workbook's version label, as written, which decides nothing.
 - `warrant_counts_are_maximums` *(OCX)*: the workbook's warrant counts, the most each warrant can buy.
+- `warrant_expiry_cancelled` *(OCF history)* *(1.2.0)*: a warrant expiring before the package's date, cancelled the day after its expiry.
+- `warrant_expiry_not_kept` *(OCF history)* *(1.2.0)*: a warrant's expiry on or after the package's date, not kept: a ledger warrant has none.
+- `warrant_rest_cancelled` *(OCF history)* *(1.2.0)*: what a warrant's exercise didn't take, cancelled right after it, since OCF 1.2.0's exercise closes the warrant.
 
 ### `ReasonCode`
 

@@ -434,7 +434,9 @@ Each is one branch and one PR, a review note, then a stop. The page builds from 
   - check 3 on every ledger case, fixture and round case
   - `scripts/ocf-schema-check.py` taking the Financing file and `cost_basis`
   - check 4's fuzz, `scripts/history-fuzz.ts`
-- **Where it splits:** 12c1 is the evening's. 12c2 is where a surprise in the round trip would show.
+- **Where it splits:** 12c1 is the evening's. 12c2 is where a surprise in the round trip would show. 12c1 was more than an evening, so it splits in two (Jordan, 2026-12-07), at the cases' own seam:
+  - **12c1a, the reading:** `readOcfLedger` on history-01, history-02 and history-03 exactly, checks 1 and 2 on each, the run-time check of the last table, `HistoryRefusal`'s class and every name in `stable-names.ts`, and `api.test.ts`
+  - **12c1b, the refusals:** history-04's terms and words, history-05's 67, `readOcf`'s transfer check (O5, history-06), the engine README's section, and the net exercise on the Later list
 
 **12d, the page:** section 6.
 - **Tests:**
