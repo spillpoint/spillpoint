@@ -1,0 +1,32 @@
+{
+  "case": "history-06-transfers-refused",
+  "worked_by": "hand (DERIVATION.md)",
+  "base": "history-01-quillfern",
+  "package": "ocf-12-ledger",
+  "fixtures": {
+    "stock-transfer-short.json": {
+      "import_refused": {
+        "kind": "malformed",
+        "term": "quantities_dont_reconcile",
+        "subject": "tx-33",
+        "message": "tx-33: it transfers 300,000 of ps-t1, but its result, ps-u1, holds 250,000"
+      }
+    },
+    "stock-transfer-into-another-class.json": {
+      "import_refused": {
+        "kind": "malformed",
+        "term": "quantities_dont_reconcile",
+        "subject": "tx-33",
+        "message": "tx-33: it transfers 300,000 of ps-t1, in seed, but its result, ps-u1, is in common"
+      }
+    },
+    "safe-transfer-short.json": {
+      "import_refused": {
+        "kind": "malformed",
+        "term": "quantities_dont_reconcile",
+        "subject": "tx-r2",
+        "message": "tx-r2: it transfers $100,000 of safe-v1, but its result, safe-x9, is $90,000"
+      }
+    }
+  }
+}

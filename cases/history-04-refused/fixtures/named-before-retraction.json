@@ -1,0 +1,18 @@
+{
+  "about": "100,000 of Employee D's cs-d0 are repurchased on Mar 5, 2021, three days before cs-d0 is retracted as entered in error.",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-04",
+      "object": {
+        "object_type": "TX_STOCK_REPURCHASE",
+        "id": "tx-r1",
+        "date": "2021-03-05",
+        "security_id": "cs-d0",
+        "quantity": "100000",
+        "price": {"amount": "0.0001", "currency": "USD"}
+      }
+    }
+  ]
+}

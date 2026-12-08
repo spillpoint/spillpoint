@@ -1,0 +1,20 @@
+{
+  "about": "The plan decides grant by grant (DEFINED_PER_PLAN_SECURITY). The 100,000 options cancelled on Mar 1, 2023 are returned to its pool; the 120,000 cancelled on Jan 31, 2025 aren't.",
+  "change": [
+    {"op": "set", "path": "plan.default_cancellation_behavior", "value": "DEFINED_PER_PLAN_SECURITY"},
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-16",
+      "object": {
+        "object_type": "TX_STOCK_PLAN_RETURN_TO_POOL",
+        "id": "tx-r1",
+        "date": "2023-03-01",
+        "security_id": "opt-e1",
+        "stock_plan_id": "plan",
+        "quantity": "100000",
+        "reason_text": "Cancelled options return to the plan."
+      }
+    }
+  ]
+}

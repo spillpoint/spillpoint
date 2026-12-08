@@ -1,0 +1,4 @@
+{
+  "about": "Employee E exercises 50,000 options on Apr 15, 2023 (tx-17) and, as a net exercise, receives 30,000 common (tx-18), paying for the rest in options. readOcf reads it: an exercise's results aren't checked, since a net exercise delivers fewer shares than it exercises (O5).",
+  "change": [{"op": "set", "path": "tx-18.quantity", "value": "30000"}]
+}

@@ -1,0 +1,17 @@
+{
+  "about": "The plan's shares reserved are set to 2,500,000 on Jun 1, 2025, below the 3,000,000 set at the Series A.",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-34",
+      "object": {
+        "object_type": "TX_STOCK_PLAN_POOL_ADJUSTMENT",
+        "id": "tx-r1",
+        "date": "2025-06-01",
+        "stock_plan_id": "plan",
+        "shares_reserved": "2500000"
+      }
+    }
+  ]
+}

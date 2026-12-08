@@ -1,0 +1,7 @@
+{
+  "about": "Series A Preferred's class gives no price, and its two purchases disagree: Fund U's at $1.00, Seed Fund T's at $1.10.",
+  "change": [
+    {"op": "remove", "path": "series_a.price_per_share"},
+    {"op": "set", "path": "tx-28.share_price", "value": {"amount": "1.10", "currency": "USD"}}
+  ]
+}

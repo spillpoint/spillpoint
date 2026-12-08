@@ -1,0 +1,39 @@
+{
+  "about": "A second common class, Class B Common Stock, first issued on Jan 10, 2023: 1,000,000 to Founder A.",
+  "change": [
+    {
+      "op": "add",
+      "file": "StockClasses.ocf.json",
+      "after": "common",
+      "object": {
+        "object_type": "STOCK_CLASS",
+        "id": "common_b",
+        "name": "Class B Common Stock",
+        "class_type": "COMMON",
+        "default_id_prefix": "CB-",
+        "initial_shares_authorized": "5000000",
+        "votes_per_share": "10",
+        "seniority": "1",
+        "par_value": {"amount": "0.00001", "currency": "USD"}
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-15",
+      "object": {
+        "object_type": "TX_STOCK_ISSUANCE",
+        "id": "tx-r1",
+        "date": "2023-01-10",
+        "security_id": "cb-a1",
+        "custom_id": "CB-A1",
+        "stakeholder_id": "founder_a",
+        "stock_class_id": "common_b",
+        "share_price": {"amount": "0.0001", "currency": "USD"},
+        "quantity": "1000000",
+        "security_law_exemptions": [],
+        "stock_legend_ids": []
+      }
+    }
+  ]
+}

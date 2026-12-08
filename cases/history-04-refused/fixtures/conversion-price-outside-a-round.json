@@ -1,0 +1,22 @@
+{
+  "about": "Seed Preferred's conversion price is adjusted to $1.10, a ratio of 12 for 11, on Jan 10, 2023, with no round that day.",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-15",
+      "object": {
+        "object_type": "TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT",
+        "id": "tx-r1",
+        "date": "2023-01-10",
+        "stock_class_id": "seed",
+        "new_ratio_conversion_mechanism": {
+          "type": "RATIO_CONVERSION",
+          "conversion_price": {"amount": "1.10", "currency": "USD"},
+          "ratio": {"numerator": "12", "denominator": "11"},
+          "rounding_type": "NORMAL"
+        }
+      }
+    }
+  ]
+}

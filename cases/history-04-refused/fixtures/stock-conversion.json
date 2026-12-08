@@ -1,0 +1,36 @@
+{
+  "about": "Fund U converts its 300,000 Seed Preferred into 360,000 common on Jun 1, 2025, outside a sale or a round.",
+  "change": [
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-34",
+      "object": {
+        "object_type": "TX_STOCK_CONVERSION",
+        "id": "tx-r1",
+        "date": "2025-06-01",
+        "security_id": "ps-u1",
+        "quantity_converted": "300000",
+        "resulting_security_ids": ["cs-u1"]
+      }
+    },
+    {
+      "op": "add",
+      "file": "Transactions.ocf.json",
+      "after": "tx-r1",
+      "object": {
+        "object_type": "TX_STOCK_ISSUANCE",
+        "id": "tx-r2",
+        "date": "2025-06-01",
+        "security_id": "cs-u1",
+        "custom_id": "CS-U1",
+        "stakeholder_id": "fund_u",
+        "stock_class_id": "common",
+        "share_price": {"amount": "1.00", "currency": "USD"},
+        "quantity": "360000",
+        "security_law_exemptions": [],
+        "stock_legend_ids": []
+      }
+    }
+  ]
+}

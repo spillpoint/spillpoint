@@ -426,6 +426,7 @@ Each is one branch and one PR, a review note, then a stop. The page builds from 
 **12c, the engine** (the lock back on), in two parts:
 - **12c1, `readOcfLedger`:**
   - the reading, the order and the run-time check
+  - **`readOcf` checks a transfer's results** (O5, from the 12b3 review): a stock transfer's results and balance add up to its shares and stay in its class, and a SAFE's or note's add up to its amount, else `quantities_dont_reconcile`. `readOcfLedger` runs `readOcf` first. `history-06-transfers-refused` holds the cases, which the runners leave out until then. 1.1.0 isn't cut again: only a malformed package reaches the gap, 1.0.0 has it too, and the page runs main, so 12c1's merge fixes it there.
   - `HistoryRefusal`, and the history's note codes in `stable-names.ts`
   - **Tests:** every history case exactly; checks 1 and 2 on every history case and fixture that reads; `api.test.ts` and `stable-names.test.ts` pin the new names; and the engine README gets a section.
 - **12c2, the round trip:**

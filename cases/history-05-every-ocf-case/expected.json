@@ -1,0 +1,130 @@
+{
+  "case": "history-05-every-ocf-case",
+  "worked_by": "hand (DERIVATION.md)",
+  "packages": {
+    "history-06-transfers-refused/safe-transfer-short.json": {
+      "import_refused": {"kind": "malformed", "term": "quantities_dont_reconcile", "subject": "tx-r2"}
+    },
+    "history-06-transfers-refused/stock-transfer-into-another-class.json": {
+      "import_refused": {"kind": "malformed", "term": "quantities_dont_reconcile", "subject": "tx-33"}
+    },
+    "history-06-transfers-refused/stock-transfer-short.json": {
+      "import_refused": {"kind": "malformed", "term": "quantities_dont_reconcile", "subject": "tx-33"}
+    },
+    "ocf-01-larkspur": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/class-authorized-shares.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/convertible-acceptance.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/document.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/equity-compensation-acceptance.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/financing.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/issuer-authorized-shares.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/plan-security-acceptance.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/stakeholder-relationship.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/stakeholder-status.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/stock-acceptance.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/stock-legend-template.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/valuation.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/version-1-0.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/vesting-acceleration.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/vesting-event.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/vesting-start.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/vesting-terms.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-02-not-needed/warrant-acceptance.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-03-refused/after-as-of.ocf.json": {"import_refused": {"kind": "malformed", "term": "after_as_of", "subject": "tx-r-late"}},
+    "ocf-03-refused/cap-below-preference.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "cap_below_preference", "subject": "cls-r-cap"}
+    },
+    "ocf-03-refused/class-conversion-mechanism.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "class_conversion_mechanism", "subject": "cls-r-fixed"}
+    },
+    "ocf-03-refused/closed-security.ocf.json": {"import_refused": {"kind": "malformed", "term": "closed_security", "subject": "tx-r-cancel-closed"}},
+    "ocf-03-refused/conversion-into-preferred.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "conversion_into_preferred", "subject": "cls-r-into-seed"}
+    },
+    "ocf-03-refused/conversion-ratio-loose.ocf.json": {
+      "import_refused": {"kind": "malformed", "term": "conversion_ratio_mismatch", "subject": "cls-r-loose"}
+    },
+    "ocf-03-refused/conversion-ratio-mismatch.ocf.json": {
+      "import_refused": {"kind": "malformed", "term": "conversion_ratio_mismatch", "subject": "cls-r-ratio"}
+    },
+    "ocf-03-refused/convertible-mechanism-mismatch.ocf.json": {
+      "import_refused": {"kind": "malformed", "term": "convertible_mechanism_mismatch", "subject": "tx-r-mismatch"}
+    },
+    "ocf-03-refused/convertible-security.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "convertible_security", "subject": "tx-r-general"}
+    },
+    "ocf-03-refused/convertible-seniority.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "convertible_seniority", "subject": "tx-r-seniority"}
+    },
+    "ocf-03-refused/convertible-triggers-differ.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "convertible_triggers_differ", "subject": "tx-r-triggers"}
+    },
+    "ocf-03-refused/currency.ocf.json": {"import_refused": {"kind": "unsupported", "term": "currency", "subject": "tx-r-currency"}},
+    "ocf-03-refused/duplicate-id.ocf.json": {"import_refused": {"kind": "malformed", "term": "duplicate_id", "subject": "tx-01"}},
+    "ocf-03-refused/missing-file.ocf.json": {"import_refused": {"kind": "malformed", "term": "missing_file", "subject": "Financings.ocf.json"}},
+    "ocf-03-refused/note-accrual-period.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "note_accrual_period", "subject": "tx-r-note-accrual-period"}
+    },
+    "ocf-03-refused/note-base-counts-other-convertibles.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "note_base_counts_other_convertibles", "subject": "tx-f-note-others"}
+    },
+    "ocf-03-refused/note-cash-interest.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "note_cash_interest", "subject": "tx-r-note-cash-interest"}
+    },
+    "ocf-03-refused/note-compounding.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "note_compounding", "subject": "tx-r-note-compounding"}
+    },
+    "ocf-03-refused/note-day-count.ocf.json": {"import_refused": {"kind": "unsupported", "term": "note_day_count", "subject": "tx-r-note-day-count"}},
+    "ocf-03-refused/note-mfn.ocf.json": {"import_refused": {"kind": "unsupported", "term": "note_mfn", "subject": "tx-r-note-mfn"}},
+    "ocf-03-refused/note-rate-periods.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "note_rate_periods", "subject": "tx-r-note-rate-periods"}
+    },
+    "ocf-03-refused/pool-overdrawn.ocf.json": {"import_refused": {"kind": "malformed", "term": "pool_overdrawn", "subject": "plan-2023"}},
+    "ocf-03-refused/quantities-dont-reconcile.ocf.json": {
+      "import_refused": {"kind": "malformed", "term": "quantities_dont_reconcile", "subject": "tx-r-transfer"}
+    },
+    "ocf-03-refused/return-to-pool-conflict.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "return_to_pool_conflict", "subject": "tx-r-return"}
+    },
+    "ocf-03-refused/safe-exit-multiple.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "safe_exit_multiple", "subject": "tx-r-safe-multiple"}
+    },
+    "ocf-03-refused/several-conversion-rights.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "several_conversion_rights", "subject": "cls-r-two"}
+    },
+    "ocf-03-refused/split-of-preferred.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "split_of_preferred", "subject": "tx-r-split-preferred"}
+    },
+    "ocf-03-refused/split-with-derivatives.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "split_with_derivatives", "subject": "tx-r-split-common"}
+    },
+    "ocf-03-refused/stock-appreciation-right.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "stock_appreciation_right", "subject": "tx-r-sar"}
+    },
+    "ocf-03-refused/unknown-object-type.ocf.json": {"import_refused": {"kind": "unsupported", "term": "unknown_object_type", "subject": "tx-r-gift"}},
+    "ocf-03-refused/unknown-security.ocf.json": {
+      "import_refused": {"kind": "malformed", "term": "unknown_security", "subject": "tx-r-cancel-unknown"}
+    },
+    "ocf-03-refused/unknown-stakeholder.ocf.json": {"import_refused": {"kind": "malformed", "term": "unknown_stakeholder", "subject": "tx-r-who"}},
+    "ocf-03-refused/unknown-stock-class.ocf.json": {"import_refused": {"kind": "malformed", "term": "unknown_stock_class", "subject": "tx-r-class"}},
+    "ocf-03-refused/unknown-stock-plan.ocf.json": {"import_refused": {"kind": "malformed", "term": "unknown_stock_plan", "subject": "tx-r-plan"}},
+    "ocf-03-refused/version-2.ocf.json": {"import_refused": {"kind": "unsupported", "term": "ocf_version", "subject": "2.0.0"}},
+    "ocf-03-refused/warrant-mechanism.ocf.json": {
+      "import_refused": {"kind": "unsupported", "term": "warrant_mechanism", "subject": "tx-r-warrant-valuation"}
+    },
+    "ocf-03-refused/warrant-quantity.ocf.json": {
+      "import_refused": {"kind": "malformed", "term": "warrant_quantity", "subject": "tx-r-warrant-quantity"}
+    },
+    "ocf-04-to-fill/note-base-unreadable.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-04-to-fill/safe-cap-without-timing.ocf.json": {"refused": {"term": "consolidation", "transaction": "tx-24", "date": "2024-04-01"}},
+    "ocf-05-edge-04": {"read": {"events": 3}},
+    "ocf-06-edge-05a": {"read": {"events": 4}},
+    "ocf-07-edge-07": {"read": {"events": 7}},
+    "ocf-08-edge-08": {"read": {"events": 4}},
+    "ocf-09-edge-12b": {"read": {"events": 5}},
+    "ocf-10-edge-13a": {"read": {"events": 5}},
+    "ocf-11-millrace": {"read": {"events": 15, "history_case": "history-02-millrace"}},
+    "ocf-12-ledger": {"read": {"events": 22, "history_case": "history-01-quillfern"}},
+    "ocf-13-note-base/note-alone-counts-other-convertibles.ocf.json": {"read": {"events": 23}}
+  }
+}

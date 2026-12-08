@@ -1,0 +1,16 @@
+{
+  "about": "A Financing, \"Seed and Series A\", names the Seed's purchase and the Series A's two: purchases of two classes.",
+  "change": [
+    {
+      "op": "add_file",
+      "name": "Financings.ocf.json",
+      "content": {
+        "file_type": "OCF_FINANCINGS_FILE",
+        "items": [
+          {"object_type": "FINANCING", "id": "fin-x", "name": "Seed and Series A", "date": "2022-08-01", "issuance_ids": ["tx-12", "tx-27", "tx-28"]}
+        ]
+      }
+    },
+    {"op": "set", "path": "manifest.financings_files", "value": [{"filepath": "Financings.ocf.json"}]}
+  ]
+}

@@ -1,0 +1,168 @@
+{
+  "case": "history-04-refused",
+  "worked_by": "hand (DERIVATION.md)",
+  "base": "history-01-quillfern",
+  "package": "ocf-12-ledger",
+  "fixtures": {
+    "consolidation.json": {
+      "refused": {
+        "term": "consolidation",
+        "transaction": "tx-r1",
+        "date": "2025-06-01",
+        "message": "tx-r1, on Jun 1, 2025, consolidates cs-c1 and cs-c2, two of Employee C's lots, into one security, and spillpoint's ledger doesn't join lots (O23)."
+      }
+    },
+    "conversion-in-part.json": {
+      "refused": {
+        "term": "conversion_in_part",
+        "transaction": "tx-13",
+        "date": "2022-08-01",
+        "message": "tx-13, on Aug 1, 2022, converts Angel S's SAFE into two securities, ps-s1 and ps-s2, and spillpoint's ledger converts a SAFE or note whole into one lot (L13)."
+      }
+    },
+    "conversion-outside-a-round.json": {
+      "refused": {
+        "term": "conversion_outside_round",
+        "transaction": "tx-r2",
+        "date": "2023-06-01",
+        "message": "tx-r2, on Jun 1, 2023, converts Trust V's SAFE into Seed Preferred with no round that day, and spillpoint's ledger converts a SAFE or note only in the round that first issues its series (L13)."
+      }
+    },
+    "conversion-price-not-issue-price.json": {
+      "refused": {
+        "term": "conversion_price_not_issue_price",
+        "transaction": "tx-27",
+        "date": "2024-05-01",
+        "message": "tx-27, on May 1, 2024, first issues Series A Preferred at $1.00, but its class converts at $0.95, and spillpoint's ledger issues a series at its price, its conversion price changing only in a later round (L13)."
+      }
+    },
+    "conversion-price-outside-a-round.json": {
+      "refused": {
+        "term": "conversion_price_outside_round",
+        "transaction": "tx-r1",
+        "date": "2023-01-10",
+        "message": "tx-r1, on Jan 10, 2023, changes Seed Preferred's conversion price to $1.10 with no round that day, and spillpoint's ledger changes a conversion price only in a round (L13)."
+      }
+    },
+    "convertible-in-part.json": {
+      "refused": {
+        "term": "convertible_in_part",
+        "transaction": "tx-r2",
+        "date": "2023-06-01",
+        "message": "tx-r2, on Jun 1, 2023, transfers $40,000 of Trust V's $100,000 SAFE to Fund U, and spillpoint's ledger moves a SAFE or note whole (L9)."
+      }
+    },
+    "grant-outside-plan.json": {
+      "refused": {
+        "term": "grant_outside_plan",
+        "transaction": "tx-r1",
+        "date": "2023-01-10",
+        "message": "tx-r1, on Jan 10, 2023, grants Employee F options under no plan, where the package has the 2021 Stock Plan, and spillpoint's ledger has every grant draw on its one plan (L4)."
+      }
+    },
+    "named-before-retraction.json": {
+      "refused": {
+        "term": "named_before_retraction",
+        "transaction": "tx-05",
+        "date": "2021-03-08",
+        "message": "tx-05, on Mar 8, 2021, retracts cs-d0, which tx-r1 named on Mar 5, 2021, and spillpoint's ledger leaves out a retracted security only when nothing named it before its retraction (O24)."
+      }
+    },
+    "net-exercise.json": {
+      "refused": {
+        "term": "results_dont_add_up",
+        "transaction": "tx-17",
+        "date": "2023-04-15",
+        "message": "tx-17, on Apr 15, 2023, exercises 50,000 of Employee E's options, but its result, cs-e1, is 30,000 common, and spillpoint's ledger turns exactly the options exercised into stock (L5)."
+      }
+    },
+    "no-round-price.json": {
+      "refused": {
+        "term": "no_round_price",
+        "transaction": "tx-28",
+        "date": "2024-05-01",
+        "message": "tx-28, on May 1, 2024, issues Series A Preferred at $1.10, where tx-27 issues it at $1.00, and its class gives no price, so spillpoint's ledger has no price to record its round at (L13)."
+      }
+    },
+    "option-transfer.json": {
+      "refused": {
+        "term": "option_transfer",
+        "transaction": "tx-r1",
+        "date": "2023-01-10",
+        "message": "tx-r1, on Jan 10, 2023, transfers 50,000 of Employee D's options to Trust V, and spillpoint's ledger doesn't hold a transfer of options (L9)."
+      }
+    },
+    "outstanding-terms.json": {
+      "refused": {
+        "term": "outstanding_terms",
+        "transaction": "tx-10",
+        "date": "2022-02-01",
+        "message": "tx-10, on Feb 1, 2022, issues Angel S a SAFE with an exit multiple of 2, outstanding until Aug 1, 2022, and spillpoint models a SAFE's exit multiple only at 1 (O8)."
+      }
+    },
+    "plan-returns-mixed.json": {
+      "refused": {
+        "term": "plan_returns_mixed",
+        "transaction": "tx-32",
+        "date": "2025-01-31",
+        "message": "tx-32, on Jan 31, 2025, cancels 120,000 options under the 2021 Stock Plan and none goes back to its pool, though the options tx-16 cancelled did, and spillpoint's ledger holds one answer for whether a plan's cancelled shares go back (L4)."
+      }
+    },
+    "plan-total-down.json": {
+      "refused": {
+        "term": "plan_total_down",
+        "transaction": "tx-r1",
+        "date": "2025-06-01",
+        "message": "tx-r1, on Jun 1, 2025, sets the 2021 Stock Plan's shares reserved to 2,500,000, below its 3,000,000, and spillpoint's ledger doesn't hold a plan's total going down (L4)."
+      }
+    },
+    "round-unclear.json": {
+      "refused": {
+        "term": "round_unclear",
+        "transaction": "fin-x",
+        "date": "2022-08-01",
+        "message": "fin-x, a Financing whose first issuance is on Aug 1, 2022, names purchases of two classes, Seed Preferred and Series A Preferred, and spillpoint's ledger reads a round as one class's purchases (O25)."
+      }
+    },
+    "rsu.json": {
+      "refused": {
+        "term": "rsu",
+        "transaction": "tx-r1",
+        "date": "2023-01-10",
+        "message": "tx-r1, on Jan 10, 2023, grants Employee F restricted stock units, and spillpoint's ledger doesn't hold RSUs (L19)."
+      }
+    },
+    "several-common-classes.json": {
+      "refused": {
+        "term": "several_common_classes",
+        "transaction": "tx-r1",
+        "date": "2023-01-10",
+        "message": "tx-r1, on Jan 10, 2023, issues Class B Common Stock, a second common class beside Common Stock, and spillpoint's ledger holds one common class (O23)."
+      }
+    },
+    "several-plans.json": {
+      "refused": {
+        "term": "several_plans",
+        "transaction": "plan-2023",
+        "date": "2023-01-01",
+        "message": "plan-2023, the 2023 Advisor Plan, adopted on Jan 1, 2023, is a second stock plan beside the 2021 Stock Plan, and spillpoint's ledger holds one plan (L4)."
+      }
+    },
+    "split-with-the-plan-reserved.json": {
+      "refused": {
+        "term": "split",
+        "transaction": "tx-06",
+        "date": "2021-09-01",
+        "message": "tx-06, on Sep 1, 2021, splits Common Stock while 1,000,000 shares are reserved under the 2021 Stock Plan, and spillpoint's ledger doesn't split a class with shares reserved under the plan (L10)."
+      }
+    },
+    "stock-conversion.json": {
+      "refused": {
+        "term": "stock_conversion",
+        "transaction": "tx-r1",
+        "date": "2025-06-01",
+        "message": "tx-r1, on Jun 1, 2025, converts Fund U's 300,000 Seed Preferred into common, and spillpoint's ledger doesn't hold stock converting outside a sale or a round (L19)."
+      }
+    }
+  }
+}
