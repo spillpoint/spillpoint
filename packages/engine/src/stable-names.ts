@@ -278,6 +278,7 @@ export const OCF_EXPORT_NOTE_CODES = [
   "price_rounded",
   "repricing_written_as_issued",
   "repurchase_return_left_out",
+  "seniority_as_of_date",
   "split_date_quantities",
   "start_class_renamed",
   "start_issue_order",

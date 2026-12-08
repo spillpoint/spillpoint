@@ -10,6 +10,9 @@ and compares.
     python3 scripts/ledger-fuzz.py --seed 1 --count 2000 --out local/ledger-fuzz.jsonl
     node scripts/ledger-fuzz.ts local/ledger-fuzz.jsonl
 
+With `--build <file.jsonl>`, it builds the ledgers given, one `{n, ledger}` a line, in place of drawing them: 12c2's
+check 4 (`scripts/history-fuzz.ts`) gives it the histories `readOcfLedger` reads back.
+
 Nothing here is a real cap table: holders are "Holder 0", "Holder 1" and so on, and every number is drawn at random.
 """
 
@@ -235,6 +238,7 @@ def main():
     ap.add_argument("--count", type=int, default=1000)
     ap.add_argument("--out", required=True)
     ap.add_argument("--timeout", type=int, default=20, help="seconds the reference gets for one ledger")
+    ap.add_argument("--build", help="ledgers to build instead of drawing them, one {n, ledger} a line: 12c2's check 4 gives it the histories it reads back")
     args = ap.parse_args()
     rng = random.Random(args.seed)
     gen = Gen(rng)
@@ -242,10 +246,15 @@ def main():
     def too_long(*_):
         raise TimeoutError(f"the reference took more than {args.timeout} seconds")
 
+    given = None
+    if args.build:
+        with open(args.build) as f:
+            given = [json.loads(line) for line in f if line.strip()]
+
     signal.signal(signal.SIGALRM, too_long)
     with open(args.out, "w") as out:
-        for i in range(args.count):
-            ledger = gen.ledger()
+        for i in range(len(given) if given is not None else args.count):
+            n, ledger = (given[i]["n"], given[i]["ledger"]) if given is not None else (i, gen.ledger())
             signal.alarm(args.timeout)
             try:
                 result = {"tables": build_ledger(json.loads(json.dumps(ledger)))}
@@ -253,7 +262,7 @@ def main():
                 result = {"error": type(e).__name__, "message": str(e)}
             finally:
                 signal.alarm(0)
-            out.write(json.dumps({"n": i, "ledger": ledger, "reference": result}) + "\n")
+            out.write(json.dumps({"n": n, "ledger": ledger, "reference": result}) + "\n")
             out.flush()
 
 

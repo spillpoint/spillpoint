@@ -78,6 +78,7 @@ export const OCF_FILES = {
   classes: "StockClasses.ocf.json",
   plans: "StockPlans.ocf.json",
   transactions: "Transactions.ocf.json",
+  financings: "Financings.ocf.json",
 } as const;
 
 /** OCF writes a number to at most 10 decimal places (O4). */
@@ -136,6 +137,8 @@ class Writer {
   readonly underPlan: Json[] = [];
   /** Each grant's issuance by its security id, so a repricing is written into it (O18). */
   readonly grantIssuances = new Map<string, Json>();
+  /** Each grant's lot, every security written for it: its first issuance and each balance's (O18). */
+  readonly grantLots = new Map<string, Json[]>();
   private txCount = new Map<string, number>();
 
   constructor(securityIds: Iterable<string>) {
@@ -266,6 +269,10 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
   let plan: { initial: Decimal; date: string } | null = null;
   const adjustments: Json[] = [];
   let poolTx: Json[] = [];
+  /** Each table's seniority as the events are written: a round can rank earlier series anew (O4, 12c2). */
+  const rankings: (readonly (readonly string[])[])[] = [];
+  /** Each round's Financing, by the round's event: its series' name, its date and the issuances it made (O25, 12c2). */
+  const financings = new Map<string, { name: string; date: string; issuances: string[] }>();
 
   const scaled = (n: Decimal, i: number, subject: string): Decimal => {
     const s = scales[i]!;
@@ -372,6 +379,7 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
     w.underPlan.push(tx);
     w.push(tx);
     w.grantIssuances.set(sec, tx);
+    w.grantLots.set(lot, [...(w.grantLots.get(lot) ?? []), tx]);
     w.lotSecurity.set(lot, sec);
     w.written.set(sec, { kind: "grant", holder, terms });
     return sec;
@@ -521,6 +529,7 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
       }
     }
     const table = builder.apply(ev, i);
+    rankings.push(table.capTable.seniority);
 
     // New classes of stock, in the order the ledger made them.
     for (const s of builder.company.securities) {
@@ -683,14 +692,18 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
         const sec = w.lotSecurity.get(out.lot)!;
         const strike = s?.kind === "option" ? s.strike : ZERO;
         // L7, O18: OCF 1.2.0 has no repricing transaction, and a cancellation and new grant would shrink the pool under
-        // a plan that retires cancelled grants. So the grant open at the repricing is written as issued at its new
-        // strike, as it stands from then, with its earlier strike and the repricing's date in its comments.
-        const issued = w.grantIssuances.get(sec)!;
-        const was = (issued.exercise_price as Json).amount as string;
-        issued.exercise_price = money(strike, sec, "exercise_price");
-        // Each price to the cent at least, as the engine's words write a strike: "$0.40" (11n review).
-        issued.comments = [...((issued.comments as string[] | undefined) ?? []), `Repriced on ${dates[i]!}: its exercise price was $${strikeInName(new D(was))} a share before then.`];
-        w.written.get(sec)!.terms.exercise_price = issued.exercise_price;
+        // a plan that retires cancelled grants. So the grant is written as issued at its new strike, as it stands from
+        // then, with its earlier strike and the repricing's date in its comments: every security of it, its first
+        // issuance and each balance a cancellation or exercise before the repricing left (12c2). One at another strike
+        // would read back as repriced on the balance's date (O24's `balance_repriced`).
+        const was = ((w.grantIssuances.get(sec)!.exercise_price as Json).amount as string);
+        for (const issued of w.grantLots.get(out.lot) ?? [w.grantIssuances.get(sec)!]) {
+          const own = issued.security_id as string;
+          issued.exercise_price = money(strike, own, "exercise_price");
+          // Each price to the cent at least, as the engine's words write a strike: "$0.40" (11n review).
+          issued.comments = [...((issued.comments as string[] | undefined) ?? []), `Repriced on ${dates[i]!}: its exercise price was $${strikeInName(new D(was))} a share before then.`];
+          w.written.get(own)!.terms.exercise_price = issued.exercise_price;
+        }
         w.note(
           "repricing_written_as_issued",
           `${possessive(holderName(out.holder))} grant ${sec} is written at its new exercise price, $${strikeInName(strike)}, with its earlier one, $${strikeInName(new D(was))}, and the repricing's date in its comments, since OCF 1.2.0 has no repricing transaction.`,
@@ -792,6 +805,18 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
     const recorded = ev.type === "recorded_round" ? ev : ev.type === "later_closing" ? events.find((e) => e.id === ev.round) : null;
     const price: Decimal | null = details.kind === "priced_round" ? details.price! : recorded ? new D(String(recorded.price_per_share)) : null;
     const raw = (ev.conversions as Json[] | undefined) ?? [];
+    // O25 (12c2): the round's Financing, OCF 1.2.0's round object, names each issuance the round makes: its purchases,
+    // its conversions' results and its later closings' purchases. Its name is the series', its date the round's.
+    const roundId = ev.type === "later_closing" ? String(ev.round) : event;
+    if (!financings.has(roundId)) {
+      const series = (recorded ?? ev).series as Json | undefined;
+      financings.set(roundId, { name: typeof series?.name === "string" ? series.name : roundId, date: dates[i]!, issuances: [] });
+    }
+    const financing = financings.get(roundId)!;
+    const issued = (n: number) => financing.issuances.push(w.transactions[n]!.id as string);
+    // O16, O25 (12c2): a recorded purchase's amount, from its papers, as OCF's cost basis, the total paid for it.
+    const purchases = ev.type === "recorded_round" || ev.type === "later_closing" ? ((ev.purchases as Json[] | undefined) ?? []) : [];
+    let purchaseAt = 0;
     moves.forEach((m, k) => {
       if (m.kind === "lot") {
         if (w.lotSecurity.has(m.lot)) {
@@ -815,7 +840,9 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
             const c = raw.findIndex((x) => (x.safe ?? x.note) === id);
             at = worked.conversions.find((x) => x.index === c)?.price ?? null;
           }
+          const n = w.transactions.length;
           const sec = issueStock(i, m.lot, m.holder, m.security, m.shares, at);
+          issued(n);
           w.push({
             object_type: "TX_CONVERTIBLE_CONVERSION", id: w.txId(event), date: dates[i]!, security_id: currentLink(id), trigger_id: FINANCING,
             resulting_security_ids: [sec], reason_text: `Converted in ${possessive(s?.name ?? m.security)} financing.`,
@@ -824,7 +851,12 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
         }
         // New shares: at the round's price; pay-to-play's common, at a price not recorded.
         const s = builder.company.security(m.security);
+        const n = w.transactions.length;
         issueStock(i, m.lot, m.holder, m.security, m.shares, s?.kind === "preferred" ? price : null);
+        if (s?.kind !== "preferred") return;
+        issued(n);
+        const paid = purchases.find((p) => p.lot === m.lot) ?? purchases.filter((p) => p.lot == null)[purchaseAt++];
+        if (paid?.amount != null) w.transactions[n]!.cost_basis = money(new D(String(paid.amount)), w.transactions[n]!.security_id as string, "cost_basis");
       }
     });
     if (recorded && ev.type === "recorded_round") {
@@ -866,6 +898,30 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
   const lapsed = [...builder.lots.values()].some((l) => l.kind === "grant" && l.expires != null && l.expires < asOf && !l.shares.isZero());
   builder.asOf(asOf);
   const finalTable = builder.snapshot();
+
+  // O4, O21 (12c2): OCF gives each class one seniority, so a series is written as it ranks as of the date. Where a round
+  // ranked two series apart from how they rank now, how they ranked before isn't written, and an import ranks them as
+  // now from their first issuance: each such series is noted.
+  const tierOf = (tiers: readonly (readonly string[])[], id: string) => tiers.findIndex((t) => t.includes(id));
+  const reRanked = new Set<string>();
+  for (const tiers of rankings) {
+    const present = tiers.flat().filter((id) => tierOf(finalTable.seniority, id) >= 0);
+    for (const a of present) {
+      for (const b of present) {
+        const then = Math.sign(tierOf(tiers, a) - tierOf(tiers, b));
+        const now = Math.sign(tierOf(finalTable.seniority, a) - tierOf(finalTable.seniority, b));
+        if (then !== now) reRanked.add(a).add(b);
+      }
+    }
+  }
+  for (const id of finalTable.seniority.flat().filter((s) => reRanked.has(s))) {
+    const name = builder.company.security(id)?.name ?? id;
+    w.note(
+      "seniority_as_of_date",
+      `${possessive(name)} seniority is written as it ranks on ${asOf}: OCF has one seniority for each class, so how it ranked before a later round ranked it anew isn't written.`,
+      id,
+    );
+  }
 
   // ---------- SAFEs' and notes' terms, as they last stood ----------
   for (const { tx, id } of convertibleIssuances) {
@@ -1009,6 +1065,13 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
     for (const s of g.series) w.note("no_conversion_group_field", `OCF has no field for ${builder.company.security(s)?.name ?? s} converting only with the other series in its group.`, s);
   }
 
+  // ---------- financings (O16, O25; 12c2) ----------
+  // A Financing for each round with an issuance to name, as OCF 1.2.0 requires one: `readOcfLedger` reads a round by
+  // it, so a series of its own is placed in its round on any date. `readOcf` sets it aside (O10).
+  const financingItems: Json[] = [...financings.entries()]
+    .filter(([, f]) => f.issuances.length > 0)
+    .map(([event, f]) => ({ object_type: "FINANCING", id: freshObjectId(`financing:${event}`), name: f.name, date: f.date, issuance_ids: f.issuances }));
+
   // ---------- stakeholders (O3, L20) ----------
   const stakeholders = ledger.holders.map((h) => {
     const o: Json = { object_type: "STAKEHOLDER", id: h.id, name: { legal_name: h.name } };
@@ -1051,6 +1114,7 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
     [OCF_FILES.classes, "OCF_STOCK_CLASSES_FILE", stockClasses],
     [OCF_FILES.plans, "OCF_STOCK_PLANS_FILE", plans],
     [OCF_FILES.transactions, "OCF_TRANSACTIONS_FILE", w.transactions],
+    [OCF_FILES.financings, "OCF_FINANCINGS_FILE", financingItems],
   ];
   const toFill = w.fill(options.fill ?? []);
 
@@ -1070,6 +1134,7 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
     vesting_terms_files: [],
     valuations_files: [],
     transactions_files: listed(OCF_FILES.transactions),
+    financings_files: listed(OCF_FILES.financings),
     stakeholders_files: listed(OCF_FILES.stakeholders),
   });
   return { asOf, files: [{ name: OCF_FILES.manifest, content: manifest, text: text(manifest) }, ...written], notes: w.notes, toFill };
