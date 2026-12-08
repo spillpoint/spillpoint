@@ -23,6 +23,7 @@ import { type OcfClass, readStockClasses } from "./ocf-classes.ts";
 import { convertibleTerms } from "./ocf-convertibles.ts";
 import { Notes } from "./ocf-notes.ts";
 import { type Json, asWritten, isObject, money, shares, shown } from "./ocf-read.ts";
+import { mechanismOf } from "./ocf-warrants.ts";
 import { NOT_NEEDED, type OcfFile } from "./ocf.ts";
 import type { HistoryTerm, ImportNoteCode } from "./stable-names.ts";
 import { possessive } from "./words.ts";
@@ -165,6 +166,8 @@ export class HistoryReader {
   private planTotal = ZERO;
   private readonly planStock = new Set<string>();
   private readonly warrantLeft = new Map<string, Decimal>();
+  /** Each grant's and warrant's lot, at the exercise price it's at now (L7). */
+  private readonly strikeOf = new Map<string, Decimal>();
   private readonly emitted = new Set<string>();
   private readonly sourcesOf = new Map<string, string[]>();
   private readonly ocfNotes = new Notes();
@@ -595,6 +598,7 @@ export class HistoryReader {
       }
       case "TX_EQUITY_COMPENSATION_REPRICING":
         this.txNotes(tx);
+        this.strikeOf.set(this.lotOf(sec!), money(tx, "new_exercise_price", id).amount);
         return this.emit(id, { id, date: tx.date, type: "reprice", lot: this.lotOf(sec!), strike: asWritten(money(tx, "new_exercise_price", id).amount) }, [id], tx);
       case "TX_WARRANT_ISSUANCE":
         return this.issueWarrant(tx);
@@ -628,16 +632,36 @@ export class HistoryReader {
 
   /** O24: a retraction voids its security, as if never issued, so both are left out; refused if something named it in between. */
   private retract(tx: Json): void {
-    const sec = tx.security_id as string;
+    const refusal = this.retractionRefusal(tx.security_id as string);
+    if (refusal) throw refusal;
+    this.txNotes(tx);
+  }
+
+  /** O24: the refusal of a security's retraction when something named it in between, or null. */
+  private retractionRefusal(sec: string): HistoryRefusal | null {
+    const tx = this.retraction.get(sec);
+    if (!tx) return null;
     const issued = this.pos.get(this.issuance(sec).id as string)!;
     const between = this.txs.slice(issued + 1, this.pos.get(tx.id as string)!).find((t) => namesSecurity(t, sec));
-    if (between) {
-      this.refuse(
-        "named_before_retraction", tx,
-        `retracts ${sec}, which ${between.id as string} named on ${dateWords(between.date as string)}, and spillpoint's ledger leaves out a retracted security only when nothing named it before its retraction (O24).`,
-      );
+    if (!between) return null;
+    return historyRefusal(
+      "named_before_retraction", tx.id as string, tx.date as string,
+      `${tx.id as string}, on ${dateWords(tx.date as string)}, retracts ${sec}, which ${between.id as string} named on ${dateWords(between.date as string)}, ` +
+        "and spillpoint's ledger leaves out a retracted security only when nothing named it before its retraction (O24).",
+    );
+  }
+
+  /**
+   * O27: an event `buildLedger` refuses because it names a security the history leaves out as retracted is that
+   * retraction's refusal, not the ledger's: what the history can't hold is the retraction (`history-04-refused`).
+   */
+  refusalBehind(event: string): HistoryRefusal | null {
+    for (const id of this.sourcesOf.get(event) ?? []) {
+      const tx = this.pkg.byId.get(id);
+      if (!tx) continue;
+      for (const sec of this.retraction.keys()) if (namesSecurity(tx, sec)) return this.retractionRefusal(sec);
     }
-    this.txNotes(tx);
+    return null;
   }
 
   private resultClassNames(tx: Json): string {
@@ -747,6 +771,25 @@ export class HistoryReader {
     const q = n.div(d);
     // A ratio that doesn't come out to a decimal stays a fraction, as the ledger reads one.
     const written = q.times(d).eq(n) ? asWritten(q) : `${asWritten(n)}/${asWritten(d)}`;
+    // O26 (New, 12c1b): a split multiplies only what's outstanding from earlier dates, so one dated on or before its
+    // class's first issuance multiplies nothing. It's left out, with a note, as writeOcf dates one when an undated issue
+    // and an undated split fall on the same day (O19).
+    const first = this.txs.find((t) => typeOf(t) === "TX_STOCK_ISSUANCE" && t.stock_class_id === cls.id && !this.retraction.has(t.security_id as string));
+    if (first == null || (first.date as string) >= (tx.date as string)) {
+      this.eventNotes.add("split_before_issued", id);
+      return this.txNotes(tx);
+    }
+    // L10: a split with a SAFE or note outstanding would change what it converts into, which nothing records.
+    const at = this.pos.get(id)!;
+    const open = [...this.convertibleIntervals.entries()].find(([, [a, b]]) => a < at && at < b);
+    if (open) {
+      const s = this.txs[open[1][0]]!;
+      this.refuse(
+        "split", tx,
+        `splits ${cls.name} while ${possessive(this.name(s.stakeholder_id))} ${s.convertible_type === "NOTE" ? "note" : "SAFE"} is outstanding, ` +
+          "and spillpoint's ledger doesn't split a class with a SAFE or note outstanding (L10).",
+      );
+    }
     if (this.planTotal.gt(0)) {
       this.refuse(
         "split", tx,
@@ -764,7 +807,7 @@ export class HistoryReader {
     if (total.lt(this.planTotal)) {
       this.refuse(
         "plan_total_down", tx,
-        `sets the ${this.planObj?.plan_name as string} shares reserved to ${shown(total)}, below its ${shown(this.planTotal)}, and spillpoint's ledger doesn't hold a plan's total going down (L4).`,
+        `sets the ${possessive(this.planObj?.plan_name as string)} shares reserved to ${shown(total)}, below its ${shown(this.planTotal)}, and spillpoint's ledger doesn't hold a plan's total going down (L4).`,
       );
     }
     this.planTotal = total;
@@ -784,6 +827,7 @@ export class HistoryReader {
         `grants ${this.name(tx.stakeholder_id)} options under no plan, where the package has the ${this.planObj.plan_name as string}, and spillpoint's ledger has every grant draw on its one plan (L4).`,
       );
     }
+    this.strikeOf.set(tx.security_id as string, money(tx, "exercise_price", id).amount);
     const grantType = tx.option_grant_type;
     const kind = comp === "OPTION_ISO" ? "iso" : comp === "OPTION_NSO" ? "nso" : comp === "OPTION" && grantType === "ISO" ? "iso" : comp === "OPTION" && grantType === "NSO" ? "nso" : null;
     this.txNotes(tx);
@@ -831,6 +875,23 @@ export class HistoryReader {
         from, tx,
       );
     });
+    this.repriceBalance(tx, balance, lot);
+  }
+
+  /**
+   * O24 (New, 12c1b): what's left of a lot stays in it, so a balance issued at another exercise price than its lot's
+   * reprices the lot, right after the transaction that leaves it, as `readOcf` holds the balance at its own price from
+   * that date. A grant's is a `reprice` (L7); a warrant's is one `buildLedger` refuses, in its words (`ledger_refused`).
+   */
+  private repriceBalance(tx: Json, balance: Json | null, lot: string): void {
+    if (balance == null || balance.exercise_price == null) return;
+    const price = money(balance, "exercise_price", balance.id as string).amount;
+    const now = this.strikeOf.get(lot);
+    if (now == null || price.eq(now)) return;
+    this.strikeOf.set(lot, price);
+    this.eventNotes.add("balance_repriced", balance.security_id as string);
+    const id = `${tx.id as string}:reprice`;
+    this.emit(id, { id, date: tx.date, type: "reprice", lot, strike: asWritten(price) }, [tx.id as string, balance.id as string], tx);
   }
 
   /** L6, O23: a cancellation of a grant or a warrant, its reason when its words are writeOcf's, its balance staying in the lot. */
@@ -842,22 +903,34 @@ export class HistoryReader {
     if (typeOf(tx) === "TX_WARRANT_CANCELLATION") this.warrantLeft.set(lot, (this.warrantLeft.get(lot) ?? ZERO).minus(q));
     this.txNotes(tx);
     const from = [id];
-    if (typeof tx.balance_security_id === "string") {
-      const b = this.issuance(tx.balance_security_id);
-      this.txNotes(b);
-      from.push(b.id as string);
+    const balance = typeof tx.balance_security_id === "string" ? this.issuance(tx.balance_security_id) : null;
+    if (balance) {
+      this.txNotes(balance);
+      from.push(balance.id as string);
     }
     this.emit(id, { id, date: tx.date, type: "cancel", lot, shares: count(q), ...(reason ? { reason } : {}) }, from, tx);
+    this.repriceBalance(tx, balance, lot);
   }
 
   /** C15, O7: a warrant for a fixed number of shares of its class, its underlying "common" or its series. */
   private issueWarrant(tx: Json): void {
     const id = tx.id as string;
     const lot = tx.security_id as string;
+    // O7, O23: a warrant readOcf can't read is refused only if it's outstanding on the package's date; the history
+    // holds it on every date it was, so it's refused wherever it's issued.
+    if (mechanismOf(tx).unreadable != null) {
+      const last = [...this.txs].reverse().find((t) => t !== tx && t.security_id != null && this.lotOf(t.security_id as string) === lot);
+      this.refuse(
+        "outstanding_terms", tx,
+        `issues ${this.name(tx.stakeholder_id)} a warrant that isn't for a fixed number of shares of one class, with one exercise trigger, ` +
+          `outstanding ${last ? `until ${dateWords(last.date as string)}` : "on the package's date"}, and spillpoint models a warrant only as one (O7).`,
+      );
+    }
     const right = ((tx.exercise_triggers as Json[])[0]!.conversion_right as Json);
     const cls = this.classes.get(right.converts_to_stock_class_id as string)!;
     const q = warrantQuantity(tx);
     this.warrantLeft.set(lot, q);
+    this.strikeOf.set(lot, money(tx, "exercise_price", id).amount);
     this.txNotes(tx);
     this.emit(
       id,
@@ -909,7 +982,7 @@ export class HistoryReader {
     // An older package's balance keeps the rest in the lot; without one, the rest is cancelled.
     if (balance) {
       this.warrantLeft.set(lot, rest);
-      return;
+      return this.repriceBalance(tx, balance, lot);
     }
     if (rest.gt(0)) {
       this.eventNotes.add("warrant_rest_cancelled", id);
@@ -932,8 +1005,10 @@ export class HistoryReader {
       this.warrantLeft.set(r.security_id as string, q);
       const eid = k === 0 ? id : `${id}:${k + 1}`;
       const from = k === 0 ? sortedIds([tx, r, ...(balance ? [balance] : [])], this.pos) : [id, r.id as string];
+      this.strikeOf.set(r.security_id as string, money(r, "exercise_price", r.id as string).amount);
       this.emit(eid, { id: eid, date: tx.date, type: "transfer", lot, shares: count(q), to: r.stakeholder_id, new_lot: r.security_id }, from, tx);
     });
+    this.repriceBalance(tx, balance, lot);
   }
 
   /**
@@ -947,21 +1022,37 @@ export class HistoryReader {
     const amount = money(tx, "investment_amount", id).amount;
     const [from, to] = this.convertibleIntervals.get(named) ?? [0, Infinity];
     const besides = [...this.convertibleIntervals.entries()].filter(([other, [a, b]]) => other !== named && a < to && from < b).length;
+    const until = to === Infinity ? null : (this.txs[to]!.date as string);
+    const outstanding = `outstanding ${until ? `until ${dateWords(until)}` : "on the package's date"}`;
+    const kind = tx.convertible_type === "NOTE" ? "note" : tx.convertible_type === "SAFE" ? "SAFE" : "convertible";
+    const mechanism = (((tx.conversion_triggers as Json[])[0]?.conversion_right as Json | undefined)?.conversion_mechanism ?? {}) as Json;
     let read: ReturnType<typeof convertibleTerms>;
     try {
       read = convertibleTerms(tx, named, tx.stakeholder_id as string, amount, this.ocfNotes, besides);
     } catch (e) {
       if (!(e instanceof ImportRefusal)) throw e;
-      const until = to === Infinity ? null : (this.txs[to]!.date as string);
-      this.refuse(
-        "outstanding_terms", tx,
-        `issues ${this.name(tx.stakeholder_id)} a ${tx.convertible_type === "NOTE" ? "note" : "SAFE"} ${outstandingWords(e)}, outstanding ${until ? `until ${dateWords(until)}` : "on the package's date"}, ` +
-          `and spillpoint models ${outstandingRule(e)}.`,
-      );
+      const [what, models] = outstandingWords(e, mechanism);
+      this.refuse("outstanding_terms", tx, `issues ${this.name(tx.stakeholder_id)} a ${kind} ${what}, ${outstanding}, and spillpoint models ${models}.`);
+    }
+    // O8: convertibles outstanding together rank together, so one ranked apart from another beside it is refused, as
+    // readOcf refuses one on the package's date.
+    const rank = tx.seniority == null ? null : new D(String(tx.seniority));
+    if (rank) {
+      const apart = this.txs.find((o) => {
+        if (typeOf(o) !== "TX_CONVERTIBLE_ISSUANCE" || this.parent.has(o.security_id as string) || o.seniority == null) return false;
+        const other = this.convertibleIntervals.get(this.convertibleId(o.security_id as string));
+        return other != null && other[0] < from && from < other[1] && !new D(String(o.seniority)).eq(rank);
+      });
+      if (apart) {
+        this.refuse(
+          "outstanding_terms", tx,
+          `issues ${this.name(tx.stakeholder_id)} a ${kind} ranking at seniority ${asWritten(rank)} among the convertibles, where ${possessive(this.name(apart.stakeholder_id))} ` +
+            `${apart.convertible_type === "NOTE" ? "note" : "SAFE"}, outstanding beside it, ranks at ${asWritten(new D(String(apart.seniority)))}, and spillpoint ranks outstanding convertibles together (O8).`,
+        );
+      }
     }
     if (named !== sec) this.eventNotes.add("convertible_named_by_last_id", named);
     this.txNotes(tx);
-    const mechanism = ((tx.conversion_triggers as Json[])[0]!.conversion_right as Json).conversion_mechanism as Json;
     const terms = read.kind === "SAFE" && mechanism.conversion_mfn === true ? { ...read.terms, mfn: true } : read.terms;
     if (read.kind === "SAFE") {
       if ((terms as Json).cap_type === null) this.blanks.push({ safe: named, field: "cap_type" });
@@ -1094,15 +1185,18 @@ export class HistoryReader {
           "and spillpoint's ledger issues a series at its price, its conversion price changing only in a later round (L13).",
       );
     }
+    // L13, O25: a series of its own has its round's rights but its price; one with other rights is refused on the
+    // conversion that first issues it, naming the right that differs (Jordan, 12c1a review, answer 1).
     for (const own of r.own) {
-      const same = (a: Decimal | null, b: Decimal | null) => (a == null ? b == null : b != null && a.eq(b));
-      if (!same(own.preferenceMultiple, cls.preferenceMultiple) || own.participation !== cls.participation || !same(own.capMultiple, cls.capMultiple)) {
-        this.refuse(
-          "round_unclear", r.conversions[0] ?? first,
-          `issues ${own.name} by conversion in the ${cls.name} round, with rights other than ${possessive(cls.name)}, ` +
-            "and spillpoint's ledger gives a series of its own its round's rights but its price (L13).",
-        );
-      }
+      const differs = rightsDiffer(own, cls);
+      if (!differs) continue;
+      const c = r.conversions.find((x) => (x.resulting_security_ids as string[]).some((s) => this.issuance(s).stock_class_id === own.id))!;
+      const s = this.issuance(c.security_id);
+      this.refuse(
+        "round_unclear", c,
+        `converts ${possessive(this.name(s.stakeholder_id))} ${s.convertible_type === "NOTE" ? "note" : "SAFE"} into ${own.name}, a series of its own in the ${cls.name} round, ` +
+          `${differs}, and spillpoint's ledger gives a series of its own its round's rights but its price (L13).`,
+      );
     }
 
     // Its notes: the round's own, then each transaction's (O22, O24).
@@ -1334,13 +1428,59 @@ function listWords(items: string[]): string {
   return items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)!}`;
 }
 
-/** What readOcf refuses in a SAFE's or note's terms, as the history's refusal says it (O27's `outstanding_terms`). */
-function outstandingWords(e: ImportRefusal): string {
-  const m = /exit multiple of ([^;]+);/.exec(e.message);
-  if (e.term === "safe_exit_multiple" && m) return `with an exit multiple of ${m[1]!}`;
-  return `with terms spillpoint doesn't model (${e.term})`;
+/** A multiple in words: "1.5x". */
+const times = (m: Decimal | null): string => (m == null ? "not given" : `${asWritten(m)}x`);
+/** A series' participation in words, its cap as the cap OCF writes. */
+function participationWords(c: OcfClass): string {
+  if (c.participation === "non_participating") return "non-participating";
+  if (c.participation === "participating_capped") return `participating up to a ${times(c.capMultiple)} cap`;
+  return "its participation not given";
 }
-function outstandingRule(e: ImportRefusal): string {
-  if (e.term === "safe_exit_multiple") return "a SAFE's exit multiple only at 1 (O8)";
-  return `${e.message.replace(/^[^;]*; /, "")} (O8, O9)`;
+
+/** L13: the first right a series of its own has other than its round's, in words; null where they're the same. */
+function rightsDiffer(own: OcfClass, round: OcfClass): string | null {
+  const same = (a: Decimal | null, b: Decimal | null) => (a == null ? b == null : b != null && a.eq(b));
+  if (!same(own.preferenceMultiple, round.preferenceMultiple)) {
+    return `with ${own.preferenceMultiple == null ? "no preference multiple given" : `a ${times(own.preferenceMultiple)} preference`}, ` +
+      `where ${possessive(round.name)} is ${times(round.preferenceMultiple)}`;
+  }
+  if (own.participation !== round.participation || !same(own.capMultiple, round.capMultiple)) {
+    return `${participationWords(own)}, where ${possessive(round.name)} is ${participationWords(round)}`;
+  }
+  return null;
+}
+
+/**
+ * What `readOcf` refuses in a SAFE's or note's terms, as the history's refusal says it (O27's `outstanding_terms`): what
+ * the terms are, and what spillpoint models, with the rule.
+ */
+function outstandingWords(e: ImportRefusal, mechanism: Json): [what: string, models: string] {
+  switch (e.term) {
+    case "safe_exit_multiple": {
+      // An exit multiple as its value: OCF 1.2.0's Ratio "2/1" is a multiple of 2.
+      const m = mechanism.exit_multiple;
+      const value = isObject(m) ? new D(String(m.numerator)).div(new D(String(m.denominator))) : new D(String(m));
+      return [`with an exit multiple of ${asWritten(value)}`, "a SAFE's exit multiple only at 1 (O8)"];
+    }
+    case "note_mfn":
+      return ["with a most-favored-nation clause", "a note's own terms only, with no such clause (O9)"];
+    case "note_rate_periods":
+      return ["accruing at more than one rate or for a set period", "a note's interest at one rate for its life (O9)"];
+    case "note_day_count":
+      return [`counting days ${String(mechanism.day_count_convention)}`, "a note's interest on an actual/365 day count only (O9)"];
+    case "note_cash_interest":
+      return ["paying its interest as it accrues", "a note's interest paid at conversion only (O9)"];
+    case "note_accrual_period":
+      return [`accruing ${String(mechanism.interest_accrual_period).toLowerCase()}`, "a note's interest accruing daily only (O9)"];
+    case "note_compounding":
+      return ["compounding its interest", "a note's interest as simple only (O9)"];
+    case "note_base_counts_other_convertibles":
+      return ["whose cap counts other converting securities, with another SAFE or note outstanding beside it", "a note's cap on its shares and options, with or without the pool (O9)"];
+    case "convertible_triggers_differ":
+      return ["converting on different terms at different triggers", "one set of terms for a SAFE or note (O8)"];
+    case "convertible_security":
+      return ["of OCF's general kind", "a SAFE's or note's conversion only (O8)"];
+    default:
+      return [`with terms readOcf refuses for one outstanding (${e.term})`, `them as readOcf does: ${e.message} (O8, O9)`];
+  }
 }

@@ -291,10 +291,13 @@ function unheldOut(t: Json): Json {
   const underlying = new Set((t.securities as Json[]).filter((s) => s.kind === "warrant").map((s) => s.underlying));
   const keep = (s: Json) => (s.kind !== "common" && s.kind !== "preferred") || held.has(s.id) || underlying.has(s.id) || (s.kind === "common" && underlying.has("common"));
   const ids = new Set((t.securities as Json[]).filter(keep).map((s) => s.id));
+  // A note's cap is pre-money (O9, R23), so with no cap its kind says nothing: the case-file format leaves it out.
+  const notes = (t.unconverted_notes as Json[] | undefined)?.map(({ cap_type, ...n }) => (n.valuation_cap == null ? n : { ...n, cap_type }));
   return {
     ...t,
     securities: (t.securities as Json[]).filter(keep),
     seniority: (t.seniority as string[][]).map((tier) => tier.filter((x) => ids.has(x)).sort()).filter((tier) => tier.length > 0),
+    ...(notes ? { unconverted_notes: notes } : {}),
   };
 }
 

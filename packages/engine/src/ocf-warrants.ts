@@ -115,7 +115,7 @@ export class Warrants {
  * O7: one exercise trigger, converting into a fixed number of shares of a stock class. Anything else is unreadable, with
  * the class it names, if any.
  */
-function mechanismOf(iss: Json): { cls: string | null; converts: Decimal | null; unreadable: string | null } {
+export function mechanismOf(iss: Json): { cls: string | null; converts: Decimal | null; unreadable: string | null } {
   const id = iss.id as string;
   const triggers = iss.exercise_triggers;
   const right = Array.isArray(triggers) && triggers.length === 1 && isObject(triggers[0]) ? triggers[0].conversion_right : null;

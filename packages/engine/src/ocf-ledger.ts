@@ -55,7 +55,19 @@ export class ShareLedger {
     },
     TX_STOCK_CANCELLATION: (tx) => this.takeFrom(tx, "quantity"),
     TX_STOCK_REPURCHASE: (tx) => this.takeFrom(tx, "quantity"),
-    TX_STOCK_TRANSFER: (tx) => this.takeFrom(tx, "quantity"),
+    // O5 (12c1): a transfer moves what it says to its results, so they add up to its shares and stay in its class.
+    TX_STOCK_TRANSFER: (tx) => {
+      const id = tx.id as string;
+      const s = this.book.outstanding(tx, text(tx, "security_id", id));
+      const q = shares(tx, "quantity", id);
+      this.book.take(tx, s, q);
+      const results = ids(tx, "resulting_security_ids", id).map((r) => this.book.issued(tx, r));
+      const total = results.reduce((t, r) => t.plus(shares(r, "quantity", r.id as string)), ZERO);
+      const named = `its result${results.length === 1 ? "" : "s"}, ${results.map((r) => r.security_id as string).join(" and ")},`;
+      reconciles(tx, total.eq(q), `it transfers ${shown(q)} of ${s.id}, but ${named} ${results.length === 1 ? "holds" : "hold"} ${shown(total)}`);
+      const other = results.find((r) => r.stock_class_id !== s.terms);
+      reconciles(tx, other == null, `it transfers ${shown(q)} of ${s.id}, in ${s.terms}, but its result, ${other?.security_id as string}, is in ${other?.stock_class_id as string}`);
+    },
     TX_STOCK_CONVERSION: (tx) => this.takeFrom(tx, "quantity_converted"),
     TX_STOCK_RETRACTION: (tx) => this.book.void(this.book.outstanding(tx, text(tx, "security_id", tx.id as string))),
     // A reissuance closes the original, and its resulting issuances must add up to it.

@@ -685,6 +685,134 @@ fund on seed: $4000000.00
 
 Nothing is skipped. The rules, each with its default, are O1 to O14 in [`docs/ASSUMPTIONS.md`](https://github.com/spillpoint/spillpoint/blob/main/docs/ASSUMPTIONS.md).
 
+## Reading an Open Cap Format export with its history *(1.2.0)*
+
+`readOcfLedger(files)` reads the same package as a company's ledger, each transaction a dated event, as [A company's ledger](#a-companys-ledger-110) has them. So the cap table works as of any date, not only the package's, each holder has a history, and each round is checked as a round recorded from its closing papers is. It takes the files as `readOcf` does.
+
+```js
+import { ledgerAsOf, readOcfLedger } from "spillpoint";
+
+const usd = (amount) => ({ amount, currency: "USD" });
+const ratio = { numerator: "1", denominator: "1" };
+const files = [
+  {
+    name: "Manifest.ocf.json",
+    content: {
+      file_type: "OCF_MANIFEST_FILE",
+      ocf_version: "1.2.0",
+      as_of: "2025-06-30",
+      issuer: {
+        object_type: "ISSUER", id: "example", legal_name: "Example, Inc.",
+        formation_date: "2022-01-03", country_of_formation: "US", country_subdivision_of_formation: "DE",
+      },
+      stakeholders_files: [{ filepath: "Stakeholders.ocf.json" }],
+      stock_classes_files: [{ filepath: "StockClasses.ocf.json" }],
+      transactions_files: [{ filepath: "Transactions.ocf.json" }],
+    },
+  },
+  {
+    name: "Stakeholders.ocf.json",
+    content: {
+      file_type: "OCF_STAKEHOLDERS_FILE",
+      items: [
+        { object_type: "STAKEHOLDER", id: "ana", name: { legal_name: "Ana (founder)" }, stakeholder_type: "INDIVIDUAL" },
+        { object_type: "STAKEHOLDER", id: "fund", name: { legal_name: "Seed Fund" }, stakeholder_type: "INSTITUTION" },
+      ],
+    },
+  },
+  {
+    name: "StockClasses.ocf.json",
+    content: {
+      file_type: "OCF_STOCK_CLASSES_FILE",
+      items: [
+        {
+          object_type: "STOCK_CLASS", id: "common", name: "Common Stock", class_type: "COMMON",
+          default_id_prefix: "CS-", initial_shares_authorized: "20000000", votes_per_share: "1", seniority: "1",
+        },
+        {
+          object_type: "STOCK_CLASS", id: "seed", name: "Seed Preferred", class_type: "PREFERRED",
+          default_id_prefix: "PS-", initial_shares_authorized: "2000000", votes_per_share: "1", seniority: "2",
+          price_per_share: usd("1.50"), liquidation_preference_multiple: "1", participation_cap_multiple: "1",
+          conversion_rights: [
+            {
+              type: "STOCK_CLASS_CONVERSION_RIGHT",
+              converts_to_stock_class_id: "common",
+              conversion_mechanism: { type: "RATIO_CONVERSION", conversion_price: usd("1.50"), ratio, rounding_type: "NORMAL" },
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    name: "Transactions.ocf.json",
+    content: {
+      file_type: "OCF_TRANSACTIONS_FILE",
+      items: [
+        {
+          object_type: "TX_STOCK_ISSUANCE", id: "tx-1", date: "2022-01-10", security_id: "cs-1", custom_id: "CS-1",
+          stakeholder_id: "ana", stock_class_id: "common", share_price: usd("0.0001"), quantity: "8000000", security_law_exemptions: [],
+        },
+        {
+          object_type: "TX_STOCK_ISSUANCE", id: "tx-2", date: "2023-05-01", security_id: "ps-1", custom_id: "PS-1",
+          stakeholder_id: "fund", stock_class_id: "seed", share_price: usd("1.50"), quantity: "2000000",
+          cost_basis: usd("3000000"), security_law_exemptions: [],
+        },
+      ],
+    },
+  },
+];
+
+const history = readOcfLedger(files);
+for (const event of history.ledger.events) {
+  const from = history.sources.find((s) => s.event === event.id).from;
+  console.log(`${event.date} ${event.id}: ${event.type}, from ${from.join(", ")}`);
+}
+for (const note of history.report.notes) if (note.subject) console.log(`report: ${note.code} (${note.subject})`);
+for (const date of ["2022-12-31", history.as_of]) {
+  const { capTable } = ledgerAsOf(history.ledger, date);
+  console.log(`as of ${date}: ${capTable.positions.map((p) => `${p.holder} ${p.shares} ${p.security}`).join(", ")}`);
+}
+```
+
+Output:
+
+```
+2022-01-10 tx-1: issue, from tx-1
+2023-05-01 seed: recorded_round, from tx-2
+report: no_anti_dilution_field (seed)
+report: participation_cap_includes_preference (seed)
+report: conversion_rounding_not_modeled (seed)
+report: no_term_sheet_field (seed)
+as of 2022-12-31: ana 8000000 common
+as of 2025-06-30: ana 8000000 common, fund 2000000 seed
+```
+
+- **Each transaction is an event,** under its id. Where OCF writes one thing as several transactions, they're one event: an exercise and the stock it issues, a transfer and its results, a round. Each event's `sources` name what it was read from.
+- **The Seed is a recorded round,** the class's first issuance at its stated price, its purchase's amount the issuance's `cost_basis`. OCF has no field for the term sheet's pre-money or pool target, so the round's check (`buildLedger`'s warnings) compares what the closing papers give.
+- **As of Dec 31, 2022,** the table is Ana's alone. `readOcf` gives only the package's date.
+
+**What it gives,** an `OcfLedgerImport`, snake_case like `readOcf`'s, since it's case-file data:
+- `as_of`: the package's date.
+- `ledger`: what `buildLedger` and `ledgerAsOf` read: `company`, `holders`, `plan` and `events`, with `null` for each blank.
+- `to_fill`: the blanks, as `readOcf` lists them, for every series, SAFE and note in the history, and the plan's question where OCF doesn't settle it, `{plan, field: "returns_to_pool"}`.
+- `report`: `readOcf`'s counts, a Financing read; `readOcf`'s notes that still apply, and the history's own, listed under [Stable from 1.0](#stable-from-10).
+- `export_answers`: what the package says that `writeOcf` would ask of this ledger, `{file, id, field, value}`, to pass as `fill`.
+- `sources`: each event's OCF ids, `{event, from}`.
+
+**How it reads and checks:**
+- **`readOcf` runs first:** what it refuses, this refuses, with the same `ImportRefusal`.
+- **Then the history:** its events by date, a date's splits first, then file order.
+- **Then a check, every time:** the ledger's cap table as of the package's date has to be `readOcf`'s, but for what its notes name, such as plan stock back in a plan that returns it.
+
+**What the ledger can't hold is a `HistoryRefusal`:**
+- its `term`, listed under [Stable from 1.0](#stable-from-10)
+- the OCF `transaction` it's on
+- its `date`
+- words naming the transaction and the rule
+
+Some examples: options transferred, RSUs, stock converted outside a round, or a Financing naming two classes' purchases. The package still reads with `readOcf`, as a starting table. The rules are O22 to O28 in [`docs/ASSUMPTIONS.md`](https://github.com/spillpoint/spillpoint/blob/main/docs/ASSUMPTIONS.md).
+
 ## Reading an OCX workbook *(0.6.0)*
 
 OCX is developed by the Open Cap Table Coalition: https://github.com/Open-Cap-Table-Coalition/ocx. spillpoint reads files in that format.
@@ -948,6 +1076,7 @@ All money and share math uses [decimal.js](https://github.com/MikeMcl/decimal.js
 | `buildCapTables(company)` | Build the cap table after each event, with what the event worked out. The SAFEs and notes still outstanding are on its `capTable` *(0.7.0: no longer also beside it)*. A priced round's details give its `preMoney` *(1.1.0)*: its own, or the one its `price_per_share` implies. |
 | `readInputs(json)` | Read `holders`, `events` and an `exit` on the cap table after one of the events. SAFEs and notes still outstanding there are paid *(0.2.0)*. |
 | `readOcf(files)` *(0.4.0)* | Read an Open Cap Format package: the cap table as of its date, the terms to fill in, and a report. |
+| `readOcfLedger(files)` *(1.2.0)* | Read an Open Cap Format package with its history, as a ledger: `as_of`, the `ledger`, the terms `to_fill`, a `report`, the `export_answers` and each event's `sources`. See [Reading an Open Cap Format export with its history](#reading-an-open-cap-format-export-with-its-history-120). |
 | `readOcx(workbook)` *(0.6.0)* | Read an OCX workbook, given as its tabs' cells: the cap table as of its as-of date, the terms to fill in, and a report. |
 | `buildLedger(ledger)` *(1.1.0)* | Build a company's ledger: after each event its `capTable`, its `details`, its `movements` (each a lot's, a SAFE's or a note's change, with what's left after), its `poolChange`, its `warnings` and its `issueOrder`. See [A company's ledger](#a-companys-ledger-110). |
 | `workOutRecordedRound(ledger, event)` *(1.1.0)* | A recorded round, or a later closing's round, worked out at its stated price from what it records but its counts, as its check works it out: its `purchases`, `conversions` (each with its `method` since 1.1.0's 11l2, whether its cap or its discount set its price), `pool`, `conversionPrices` and `preMoney`, or, where it can't be yet, `notWorkedOut` saying why, with the purchases given still worked out. Every event before the round is built first. |
@@ -962,7 +1091,7 @@ All money and share math uses [decimal.js](https://github.com/MikeMcl/decimal.js
 
 **What the API hands back has exactly the fields its type lists** *(0.7.0)*, and nothing else: `console.log` and `JSON.stringify` show only those, and only they are part of the API.
 
-**Names:** what reads an input (`readExit`, `readInputs`, `readCapTable`, `buildCapTables`) returns the engine's own objects, in camelCase. `readOcf` and `readOcx` return case-file JSON, in the input format's snake_case, since what they give is input: to save, to fill in and read with `readCapTable`, or to pass on as a `start` event's fields.
+**Names:** what reads an input (`readExit`, `readInputs`, `readCapTable`, `buildCapTables`) returns the engine's own objects, in camelCase. `readOcf`, `readOcx` and `readOcfLedger` *(1.2.0)* return case-file JSON, in the input format's snake_case, since what they give is input: to save, to fill in and read with `readCapTable` or `buildLedger`, or to pass on as a `start` event's fields.
 
 **Errors:**
 - `InputError`: the input is malformed. `prepare` throws it too, for post-money SAFEs that own the whole company or more, and so do `solve`, `payout`, `findBreakpoints` and `paySchedule` on a prepared table written by hand *(1.0)*.
@@ -970,6 +1099,7 @@ All money and share math uses [decimal.js](https://github.com/MikeMcl/decimal.js
 - `NoAnswerError`: the engine stopped rather than guess, for example if no set of decisions is stable. *(0.5.0)* Also where more than one is stable and they pay holders differently, as two non-participating series at the same price can be beside post-money SAFEs: its message names them, says either could convert and the documents don't say which, and that spillpoint doesn't pick one. Both `solve` and `findBreakpoints` stop there; the search follows which answers are stable between the exit values it reads, so it can't step past a second one.
 - `ImportRefusal` *(0.6.0)*: an import won't read an export. It carries the `format`, `"ocf"` or `"ocx"`, the `kind`, `"unsupported"` or `"malformed"`, the `term`, listed under [Stable from 1.0](#stable-from-10), and the `subject`. `readOcf` and `readOcx` both throw it. *(0.7.0: `OcfRefusal`, which `readOcf` threw from 0.4.0 to 0.6.0, is gone, and so are the type names `OcfImport`, `OcfReport`, `OcfToFill` and `OcfNote`: use `ImportRefusal`, `CapTableImport`, `ImportReport`, `ImportBlank` and `ImportNote`, which 0.6.0 added beside them.)*
 - `LedgerRefusal` *(1.1.0)*: `buildLedger` or `ledgerAsOf` won't build a ledger, because one of its events leaves no cap table. It carries the `event`, by its id, the `field` there, or null when it's about the event as a whole, and the `path`; its message is the engine's words, ending with the rule they follow.
+- `HistoryRefusal` *(1.2.0)*: `readOcfLedger` won't read a package's history, which `readOcf` still reads as a starting table. It carries the `term`, listed under [Stable from 1.0](#stable-from-10), the OCF `transaction` it's on and its `date`; its message names the transaction and the rule.
 
 **Types for the OCX import** *(0.6.0)*: `OcxWorkbook`, `OcxSheet` and `OcxCell`, what `readOcx` takes: the date system, and each tab's cells with their kind, their text as stored and whether each holds a formula. See [Reading an OCX workbook](#reading-an-ocx-workbook-060).
 
@@ -1114,6 +1244,7 @@ An OCX workbook `readOcx` won't read, its `format` `"ocx"`, with each term's `ki
 
 What an import's `report.notes` say, with the format each comes from, and *(OCF history)* for those an import with its history adds *(1.2.0)*:
 - `authorized_as_of` *(OCF history)* *(1.2.0)*: a class's authorized shares, changed by a transaction, read as its latest as of the package's date.
+- `balance_repriced` *(OCF history)* *(1.2.0)*: a grant's balance issued at another exercise price than its lot's, read as a repricing of the lot right after the transaction that leaves it.
 - `common_named_preferred` *(OCX)*: a class under Common Stock whose name says Preferred, read as common.
 - `common_preference_ignored` *(OCF)*: a preference on a common class, which changes nothing at a sale, ignored.
 - `conversion_ratio_rounded` *(both)*: a conversion ratio that agrees with its prices only within how they're written; the prices are read.
@@ -1157,6 +1288,7 @@ What an import's `report.notes` say, with the format each comes from, and *(OCF 
 - `rsu_as_option` *(both)*: an RSU read as an option at a $0 strike.
 - `safe_exit_multiple_read_as_1` *(OCF)*: a SAFE that gives no exit multiple, paid its purchase amount, a multiple of 1.
 - `safes_combined` *(OCX)*: a convertibles row of SAFEs read as one SAFE for its total, held by a holder made for it.
+- `split_before_issued` *(OCF history)* *(1.2.0)*: a split dated on or before its class's first issuance, which multiplies nothing, left out.
 - `stock_cancellation_as_repurchase` *(OCF history)* *(1.2.0)*: a stock cancellation read as a repurchase with no price paid.
 - `text_not_carried` *(OCF history)* *(1.2.0)*: an object's free text, its `field` (comments, a reason or consideration), which the ledger has no field for.
 - `transfer_price_not_kept` *(OCF history)* *(1.2.0)*: a transfer's result issued at a price other than its source's, which the ledger's transfer doesn't carry.

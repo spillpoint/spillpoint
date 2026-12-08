@@ -12,7 +12,7 @@ import type { Decimal } from "decimal.js";
 import { D } from "./decimal.ts";
 import { LedgerRefusal } from "./errors.ts";
 import type { ImportBlank, ImportReport } from "./imports.ts";
-import { readCapTable } from "./input.ts";
+import { readStartingTable } from "./input.ts";
 import { buildLedger, ledgerAsOf } from "./ledger.ts";
 import type { CapTable } from "./model.ts";
 import { HistoryReader, type OcfLedgerSource, type Package, dateWords, historyRefusal, packageOf } from "./ocf-history.ts";
@@ -93,6 +93,9 @@ function buildOrRefuse(ledger: Json, reader: HistoryReader, pkg: Package): void 
     buildLedger(ledger);
   } catch (e) {
     if (!(e instanceof LedgerRefusal)) throw e;
+    // An event naming a security the history leaves out as retracted is the retraction's refusal (O27).
+    const behind = reader.refusalBehind(e.event);
+    if (behind) throw behind;
     const place = reader.eventPlace.get(e.event);
     const id = (place?.id as string | undefined) ?? e.event;
     const date = (place?.date as string | undefined) ?? (((ledger.events as Json[]).find((x) => x.id === e.event)?.date as string | undefined) ?? pkg.asOf);
@@ -153,7 +156,8 @@ function lastTableDiffers(filled: Json, imported: ReturnType<typeof readOcf>, re
   }
   if (Array.isArray(table.unconverted_safes)) table.unconverted_safes = (table.unconverted_safes as Json[]).map(safeWithCap);
   if (Array.isArray(table.unconverted_notes)) for (const n of table.unconverted_notes as Json[]) fillNote(n);
-  const theirs = readCapTable(table);
+  // readOcf gives a starting table (R31), not a sale's: the limits a sale puts on SAFEs and notes (X13–X15) aren't its.
+  const theirs = readStartingTable(table, "cap_table");
   const a = comparable(ours.capTable, returned);
   const b = comparable(theirs, new D(0));
   for (const key of Object.keys(a) as (keyof typeof a)[]) {

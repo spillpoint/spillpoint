@@ -122,6 +122,7 @@ export type OcxTerm = (typeof OCX_TERMS)[number];
  */
 export const IMPORT_NOTE_CODES = [
   "authorized_as_of",
+  "balance_repriced",
   "common_named_preferred",
   "common_preference_ignored",
   "conversion_ratio_rounded",
@@ -165,6 +166,7 @@ export const IMPORT_NOTE_CODES = [
   "rsu_as_option",
   "safe_exit_multiple_read_as_1",
   "safes_combined",
+  "split_before_issued",
   "stock_cancellation_as_repurchase",
   "text_not_carried",
   "transfer_price_not_kept",
