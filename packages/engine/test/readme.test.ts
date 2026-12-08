@@ -12,8 +12,8 @@ import * as spillpoint from "../src/index.ts";
 const readme = readFileSync(resolve(import.meta.dirname, "../README.md"), "utf8");
 const examples = [...readme.matchAll(/```js\n([\s\S]*?)```\n\nOutput:\n\n```\n([\s\S]*?)```/g)].map((m) => ({ code: m[1]!, output: m[2]! }));
 
-it("has its nine worked examples", () => {
-  expect(examples).toHaveLength(9);
+it("has its ten worked examples", () => {
+  expect(examples).toHaveLength(10);
 });
 
 it.each(examples.map((e, i) => [i + 1, e] as const))("example %i prints its Output block", (_, { code, output }) => {
