@@ -1,0 +1,244 @@
+// writeOcf's packages read back with their history (12c2; ASSUMPTIONS O16, O18, O25, O28; notes/plan-ocf-history.md,
+// sections 3 and 7). writeOcf writes a Financing for each round and a recorded round's purchase amounts as their cost
+// basis, and a repriced grant at its new strike in every security of it. O28's third check: every ledger case and
+// fixture, and every round case read as a ledger, written at each event's date with its blanks filled, read by
+// readOcfLedger and built, gives the original's table as of every date up to the export's, but for what writeOcf's
+// notes and section 7 list. Each package that isn't read is one of check 3's allowed refusals, by what it holds.
+
+import { describe, expect, it } from "vitest";
+
+import { buildLedger, ledgerAsOf, readOcf, readOcfLedger, writeOcf } from "../src/index.ts";
+import { type CheckThree, type Refused, checkThree, differencesFrom } from "./support/history-round-trip.ts";
+import { applyLedgerChange } from "./support/ledger.ts";
+import { eventDates, filledExport, millraceRecorded, quillfern, roundTripLedgers } from "./support/ocf-write.ts";
+
+type Json = Record<string, any>;
+
+const transactionsOf = (files: { name: string; content: unknown }[]): Json[] => (files.find((f) => f.name === "Transactions.ocf.json")!.content as Json).items;
+const financingsOf = (files: { name: string; content: unknown }[]): Json[] => (files.find((f) => f.name === "Financings.ocf.json")!.content as Json).items;
+
+// ---------- a Financing for each round, and cost basis (O16, O25; answer 3) ----------
+
+describe("writeOcf's Financing for each round, and a recorded purchase's cost basis (12c2)", () => {
+  it("writes Quillfern's two rounds' Financings, each its series' name and date, naming each issuance the round made", () => {
+    const out = writeOcf(quillfern, "2025-12-31");
+    const txs = transactionsOf(out.files);
+    const named = (f: Json) => f.issuance_ids.map((id: string) => txs.find((t) => t.id === id)!.security_id);
+    expect(financingsOf(out.files).map((f) => ({ id: f.id, name: f.name, date: f.date, securities: named(f) }))).toEqual([
+      { id: "financing:seed", name: "Seed Preferred", date: "2022-08-01", securities: ["ps-t1", "ps-s1"] },
+      { id: "financing:series_a", name: "Series A Preferred", date: "2024-05-01", securities: ["pa-u1", "pa-t1"] },
+    ]);
+    expect((out.files[0]!.content as Json).financings_files).toEqual([{ filepath: "Financings.ocf.json", md5: expect.any(String) }]);
+  });
+
+  it("writes each recorded purchase's amount as its cost basis, from the papers, where the shares × the price differ", () => {
+    const txs = transactionsOf(writeOcf(millraceRecorded, "2025-12-31").files);
+    const recorded = (millraceRecorded.events as Json[]).filter((e) => e.type === "recorded_round").flatMap((e) => e.purchases as Json[]);
+    expect(recorded.length).toBeGreaterThan(0);
+    for (const p of recorded) expect(txs.find((t) => t.security_id === p.lot)?.cost_basis, p.lot).toEqual({ amount: String(p.amount), currency: "USD" });
+  });
+
+  it("writes no Financing before a round's date, and none for a ledger with no round", () => {
+    expect(financingsOf(writeOcf(quillfern, "2022-07-31").files)).toEqual([]);
+  });
+
+  it("is set aside by readOcf (O10), its table unchanged, and read by readOcfLedger, each round its Financing's", () => {
+    const out = filledExport(quillfern, "2025-12-31");
+    expect(readOcf(out.files).report.not_needed).toEqual({ FINANCING: 2 });
+    const r = readOcfLedger(out.files);
+    expect(r.report.read.FINANCING).toBe(2);
+    const rounds = (r.ledger.events as Json[]).filter((e) => e.type === "recorded_round");
+    expect(rounds.map((e) => e.id)).toEqual(["financing:seed", "financing:series_a"]);
+    // The papers' amounts come back, so the round's check can question them: no purchase_amounts_worked_out.
+    expect(rounds.flatMap((e) => e.purchases.map((p: Json) => p.amount))).toEqual(["3000000", "3000000", "500000"]);
+    expect(r.report.notes.map((n) => n.code)).not.toContain("purchase_amounts_worked_out");
+  });
+
+  it("places a series of its own in its round by the Financing: Millrace's Seed, its SAFEs' own series, on its date", () => {
+    const r = readOcfLedger(filledExport(millraceRecorded, "2022-06-30").files);
+    const seed = (r.ledger.events as Json[]).find((e) => e.type === "recorded_round")!;
+    expect(seed.conversions.map((c: Json) => (typeof c.series === "string" ? c.series : c.series.id))).toEqual(["seed_safes", "seed_safes"]);
+  });
+});
+
+// ---------- O28's third check ----------
+
+const LEDGERS = roundTripLedgers();
+const results = new Map<string, CheckThree[]>();
+const check = (name: string, ledger: Json, dates: string[]) => {
+  if (!results.has(name)) results.set(name, dates.map((d) => checkThree(ledger, d)));
+  return results.get(name)!;
+};
+
+describe("check 3: writeOcf's package of each ledger, read with its history, gives its table as of every date up to the export's", () => {
+  it("runs on 77 ledgers, 534 packages: 33 ledger cases and fixtures, 41 round cases, and the export's own three", () => {
+    expect(LEDGERS).toHaveLength(77);
+    expect(LEDGERS.reduce((n, l) => n + l.dates.length, 0)).toBe(534);
+  });
+
+  it.each(LEDGERS.map((l) => [l.name, l] as const))("%s, written at each event's date", (name, { ledger, dates }) => {
+    for (const [k, c] of check(name, ledger, dates).entries()) expect(c.differences, `written as of ${dates[k]}`).toEqual([]);
+  });
+
+  it("reads 517 back, comparing 3,264 tables, and refuses 17, each as section 7 and writeOcf's notes say", () => {
+    const all = LEDGERS.flatMap((l) => check(l.name, l.ledger, l.dates));
+    const outcomes: Record<string, number> = {};
+    for (const c of all) outcomes[c.outcome] = (outcomes[c.outcome] ?? 0) + 1;
+    expect(outcomes).toEqual({ read: 517, pay_to_play: 10, start_rsus: 4, start_conversion_price: 2, plan_overdrawn: 1 });
+    expect(all.reduce((n, c) => n + c.dates, 0)).toBe(3264);
+  });
+
+  it("finds a difference where there is one: the history one share short", () => {
+    const date = "2025-12-31";
+    const back = structuredClone(readOcfLedger(filledExport(quillfern, date).files).ledger) as Json;
+    const founders = (back.events as Json[]).find((e) => e.type === "issue")!;
+    founders.issues[0].shares -= 1;
+    expect(differencesFrom(quillfern, back, eventDates(quillfern), []).length).toBeGreaterThan(0);
+  });
+});
+
+// ---------- the three ledgers Jordan's fuzz found refused (12c2, item 4) ----------
+
+const holders = [
+  { id: "a", name: "Founder A", kind: "person" },
+  { id: "e", name: "Employee E", kind: "person" },
+  { id: "s", name: "Angel S", kind: "person" },
+  { id: "f", name: "Fund F", kind: "organization" },
+];
+const common = { id: "common", name: "Common Stock", kind: "common" };
+const founders = { id: "founders", date: "2021-01-01", type: "issue", security: common, issues: [{ lot: "CS-1", holder: "a", shares: 8000000, price_paid: "0.0001" }] };
+const series = (id: string, name: string) => ({ id, name, kind: "preferred", preference_multiple: "1", participation: "non_participating", anti_dilution: "none" });
+
+const refusedByTheFuzz: [string, Json, Refused, string][] = [
+  [
+    "a plan with no reserve and a grant cancelled under it: O20 writes no plan, so the history has none to return it to (L4)",
+    {
+      holders, plan: { id: "plan", name: "2021 Plan", returns_to_pool: true },
+      events: [
+        founders,
+        { id: "grant", date: "2021-02-01", type: "grant_options", grants: [{ lot: "OPT-1", holder: "e", shares: 100000, strike: "0.05" }] },
+        { id: "cancel", date: "2021-06-01", type: "cancel", lot: "OPT-1", shares: 40000 },
+      ],
+    },
+    "no_reserve_cancel",
+    "ledger_refused",
+  ],
+  [
+    "a SAFE issued on its round's date after a pool adjustment the round takes: the round takes its place, before the SAFE (O26)",
+    {
+      holders, plan: { id: "plan", name: "2021 Plan", returns_to_pool: true },
+      events: [
+        founders,
+        { id: "plan", date: "2021-02-01", type: "plan_increase", shares_reserved: 1000000 },
+        { id: "pool_up", date: "2022-06-01", type: "plan_increase", shares_reserved: 1500000 },
+        { id: "safe", date: "2022-06-01", type: "safes", safes: [{ id: "SAFE-1", holder: "s", purchase_amount: "100000", post_money_cap: "10000000", discount: "0" }] },
+        {
+          id: "seed", date: "2022-06-01", type: "recorded_round", series: series("seed", "Seed Preferred"), price_per_share: "1.00",
+          purchases: [{ lot: "PS-1", holder: "f", amount: "2000000", shares: 2000000 }], conversions: [{ safe: "SAFE-1", lot: "PS-2", shares: 100000, series: "seed" }], seniority: [["seed"]],
+        },
+      ],
+    },
+    "safe_after_pool_adjustment",
+    "ledger_refused",
+  ],
+  [
+    "two recorded rounds on one date, the second changing the first's conversion price: the first takes the adjustment (O26)",
+    {
+      holders,
+      events: [
+        founders,
+        { id: "a1", date: "2022-06-01", type: "recorded_round", series: series("a1", "Series A-1 Preferred"), price_per_share: "1.00", purchases: [{ lot: "A1-1", holder: "f", amount: "1000000", shares: 1000000 }], conversions: [], seniority: [["a1"]] },
+        {
+          id: "a2", date: "2022-06-01", type: "recorded_round", series: series("a2", "Series A-2 Preferred"), price_per_share: "0.80",
+          purchases: [{ lot: "A2-1", holder: "s", amount: "800000", shares: 1000000 }], conversions: [], seniority: [["a1", "a2"]], conversion_prices: { a1: "0.90" },
+        },
+      ],
+    },
+    "rounds_on_one_date",
+    "conversion_price_not_issue_price",
+  ],
+  [
+    "a round's own pool adjustment, then a plan increase on its date (check 4, 12c2): the round takes the later one (O26), so its own, read after it, takes the total down",
+    {
+      holders, plan: { id: "plan", name: "2021 Plan", returns_to_pool: true },
+      events: [
+        founders,
+        { id: "plan", date: "2021-02-01", type: "plan_increase", shares_reserved: 1000000 },
+        {
+          id: "seed", date: "2022-06-01", type: "recorded_round", series: series("seed", "Seed Preferred"), price_per_share: "1.00",
+          purchases: [{ lot: "PS-1", holder: "f", amount: "2000000", shares: 2000000 }], conversions: [], seniority: [["seed"]], plan_shares_reserved: 1500000,
+        },
+        { id: "pool_up", date: null, type: "plan_increase", shares_reserved: 2000000 },
+        { id: "later", date: "2023-01-01", type: "issue", security: common, issues: [{ lot: "CS-2", holder: "a", shares: 1000, price_paid: "0.01" }] },
+      ],
+    },
+    "pool_after_round",
+    "ledger_refused",
+  ],
+];
+
+describe("check 3's allowed refusals the fuzz found: three ledgers that come back refused, not read", () => {
+  it.each(refusedByTheFuzz)("%s", (_, ledger, outcome, term) => {
+    expect(() => buildLedger(ledger)).not.toThrow();
+    const date = eventDates(ledger).at(-1)!;
+    expect(() => readOcf(filledExport(ledger, date).files)).not.toThrow();
+    const c = checkThree(ledger, date);
+    expect({ outcome: c.outcome, term: c.refusal?.term, differences: c.differences }).toEqual({ outcome, term, differences: [] });
+  });
+
+  it("the SAFE's refusal names the pool adjustment whose place the round took", () => {
+    const [, ledger] = refusedByTheFuzz[1]!;
+    expect(checkThree(ledger, "2022-06-01").refusal?.message).toMatch(/^tx:pool_up:1, on Jun 1, 2022, is read as the ledger's event financing:seed/);
+  });
+});
+
+// ---------- a series ranked anew by a later round (O4, O21; check 4, 12c2) ----------
+
+describe("a series a later round ranks anew is written as it ranks on the export's date, and noted", () => {
+  // Series 2 ranks above Series 1; then Series 3's round makes the two pari passu, beneath it.
+  const ledger = {
+    holders,
+    events: [
+      founders,
+      { id: "r1", date: "2021-06-01", type: "recorded_round", series: series("s1", "Series 1 Preferred"), price_per_share: "1.00", purchases: [{ lot: "S1-1", holder: "f", amount: "1000000", shares: 1000000 }], conversions: [], seniority: [["s1"]] },
+      { id: "r2", date: "2022-06-01", type: "recorded_round", series: series("s2", "Series 2 Preferred"), price_per_share: "2.00", purchases: [{ lot: "S2-1", holder: "s", amount: "2000000", shares: 1000000 }], conversions: [], seniority: [["s2"], ["s1"]] },
+      { id: "r3", date: "2023-06-01", type: "recorded_round", series: series("s3", "Series 3 Preferred"), price_per_share: "3.00", purchases: [{ lot: "S3-1", holder: "f", amount: "3000000", shares: 1000000 }], conversions: [], seniority: [["s3"], ["s1", "s2"]] },
+    ],
+  };
+
+  it("notes each series whose ranking changed, as of a date after the change", () => {
+    const notes = writeOcf(ledger, "2023-06-01").notes.filter((n) => n.code === "seniority_as_of_date");
+    expect(notes.map((n) => n.subject)).toEqual(["s1", "s2"]);
+    expect(notes[0]!.text).toBe("Series 1 Preferred's seniority is written as it ranks on 2023-06-01: OCF has one seniority for each class, so how it ranked before a later round ranked it anew isn't written.");
+    expect(writeOcf(ledger, "2022-06-01").notes.map((n) => n.code)).not.toContain("seniority_as_of_date");
+  });
+
+  it.each(eventDates(ledger))("check 3, written as of %s, allows the earlier ranking where the note says so", (date) => {
+    expect(checkThree(ledger, date).differences).toEqual([]);
+  });
+
+  it("without the note's allowance, the ranking before Series 3's round would differ", () => {
+    const back = readOcfLedger(filledExport(ledger, "2023-06-01").files).ledger as Json;
+    expect(differencesFrom(ledger, back, ["2022-06-01"], [])).toEqual([
+      'as of 2022-06-01, seniority: the ledger\'s [["s2"],["s1"]], the history\'s [["s1","s2"]]',
+    ]);
+  });
+});
+
+// ---------- a repriced grant (O18, 12c2, item 3) ----------
+
+describe("a grant repriced after part of it is cancelled reads back at its new strike from its grant date (O18)", () => {
+  const ledger = applyLedgerChange(quillfern, [{ op: "insert_after", event: "cancel_e1", new: { id: "e_reprice", date: "2023-03-15", type: "reprice", lot: "opt-e1", strike: "0.05" } }]);
+
+  it("with no balance_repriced, the grant at $0.05 from Oct 1, 2021", () => {
+    const r = readOcfLedger(filledExport(ledger, "2023-03-15").files);
+    expect(r.report.notes.map((n) => n.code)).not.toContain("balance_repriced");
+    const grant = (r.ledger.events as Json[]).flatMap((e) => (e.type === "grant_options" ? e.grants : [])).find((g: Json) => g.lot === "opt-e1");
+    expect(grant.strike).toBe("0.05");
+    expect(ledgerAsOf(r.ledger, "2022-01-01").capTable.positions).toContainEqual(expect.objectContaining({ holder: "employee_e", security: "options_0.05" }));
+  });
+
+  it.each(eventDates(ledger))("check 3, written as of %s", (date) => {
+    expect(checkThree(ledger, date).differences).toEqual([]);
+  });
+});
