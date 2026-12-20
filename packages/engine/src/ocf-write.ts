@@ -1067,10 +1067,15 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
 
   // ---------- financings (O16, O25; 12c2) ----------
   // A Financing for each round with an issuance to name, as OCF 1.2.0 requires one: `readOcfLedger` reads a round by
-  // it, so a series of its own is placed in its round on any date. `readOcf` sets it aside (O10).
+  // it, so a series of its own is placed in its round on any date. `readOcf` sets it aside (O10). It has the round's own
+  // id where no other object does, since a history names a round by its Financing (O24): one read back and exported
+  // again keeps it. Where a class has that id already, as Quillfern's `seed` does, it's `financing:<event>`.
+  const issuerId = freshObjectId("issuer");
+  const transactionIds = new Set(w.transactions.map((t) => t.id as string));
+  const financingId = (event: string) => freshObjectId(objectIds.has(event) || transactionIds.has(event) ? `financing:${event}` : event);
   const financingItems: Json[] = [...financings.entries()]
     .filter(([, f]) => f.issuances.length > 0)
-    .map(([event, f]) => ({ object_type: "FINANCING", id: freshObjectId(`financing:${event}`), name: f.name, date: f.date, issuance_ids: f.issuances }));
+    .map(([event, f]) => ({ object_type: "FINANCING", id: financingId(event), name: f.name, date: f.date, issuance_ids: f.issuances }));
 
   // ---------- stakeholders (O3, L20) ----------
   const stakeholders = ledger.holders.map((h) => {
@@ -1081,7 +1086,6 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
   });
 
   // ---------- the issuer and the manifest ----------
-  const issuerId = freshObjectId("issuer");
   const issuer: Json = { object_type: "ISSUER", id: issuerId };
   if (typeof company?.legal_name === "string") issuer.legal_name = company.legal_name;
   else w.blank(OCF_FILES.manifest, issuerId, "legal_name", issuer);

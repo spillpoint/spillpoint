@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import { buildLedger, ledgerAsOf, readOcf, readOcfLedger, writeOcf } from "../src/index.ts";
 import { type CheckThree, type Refused, checkThree, differencesFrom } from "./support/history-round-trip.ts";
+import { fixturePackage } from "./support/history.ts";
 import { applyLedgerChange } from "./support/ledger.ts";
 import { eventDates, filledExport, millraceRecorded, quillfern, roundTripLedgers } from "./support/ocf-write.ts";
 
@@ -58,6 +59,63 @@ describe("writeOcf's Financing for each round, and a recorded purchase's cost ba
     const r = readOcfLedger(filledExport(millraceRecorded, "2022-06-30").files);
     const seed = (r.ledger.events as Json[]).find((e) => e.type === "recorded_round")!;
     expect(seed.conversions.map((c: Json) => (typeof c.series === "string" ? c.series : c.series.id))).toEqual(["seed_safes", "seed_safes"]);
+  });
+});
+
+// ---------- a Financing's id, export after export (O16; 12c2 review) ----------
+
+const financingIds = (ledger: Json, date: string): string[] => financingsOf(filledExport(ledger, date).files).map((f) => f.id);
+
+/** A ledger exported and read back three times, as of its last event: each export's Financings, and each history's recorded rounds, by id. */
+function threeCycles(ledger: Json): { exports: string[][]; rounds: string[][] } {
+  const date = eventDates(ledger).at(-1)!;
+  const exports: string[][] = [];
+  const rounds: string[][] = [];
+  for (let k = 0, at = ledger; k < 3; k++) {
+    exports.push(financingIds(at, date));
+    at = checkThree(at, date).history!;
+    rounds.push((at.events as Json[]).filter((e) => e.type === "recorded_round").map((e) => e.id));
+  }
+  return { exports, rounds };
+}
+
+describe("a round's Financing has the round's own id where no other object does, so a history keeps its rounds' ids", () => {
+  const ledgerNamed = (name: string) => roundTripLedgers().find((l) => l.name === name)!.ledger as Json;
+
+  // Each of these names its rounds as their series, so a class has the id already, in the first export and after.
+  it.each([
+    ["Quillfern", "ledger-01-quillfern", ["financing:seed", "financing:series_a"]],
+    ["Millrace recorded", "ledger-04-millrace-recorded", ["financing:seed", "financing:series_a", "financing:series_b"]],
+    ["Millrace's rounds, worked out", "millrace", ["financing:seed", "financing:series_a", "financing:series_b"]],
+    ["the later-closing fixture", "ledger-05-checks/later-closing.json", ["financing:series_a"]],
+  ])("%s: three exports and readings give the same Financings and rounds from the second export on", (_, name, ids) => {
+    const { exports, rounds } = threeCycles(ledgerNamed(name));
+    expect(exports).toEqual([ids, ids, ids]);
+    expect(rounds).toEqual([ids, ids, ids]);
+  });
+
+  it("a round named apart from its series: its Financing has its id from the first export, and so does the round read back", () => {
+    const ledger = applyLedgerChange(quillfern, [
+      { op: "set", path: "events.seed.id", value: "seed_closing" },
+      { op: "set", path: "events.series_a.id", value: "series_a_closing" },
+    ]);
+    const ids = ["seed_closing", "series_a_closing"];
+    expect(threeCycles(ledger)).toEqual({ exports: [ids, ids, ids], rounds: [ids, ids, ids] });
+  });
+
+  it("a round read from another tool's Financing keeps that Financing's id when it's exported", () => {
+    const files = fixturePackage("history-03-read", "financing-dated-otherwise.json", "ocf-12-ledger");
+    expect(financingsOf(files).map((f) => f.id)).toEqual(["fin-seed"]);
+    expect(financingIds(readOcfLedger(files).ledger as Json, "2022-08-01")).toEqual(["fin-seed"]);
+  });
+
+  it("gives way to a holder, a class, the plan, the issuer or a transaction with the round's id, so every id in the package is unique", () => {
+    for (const taken of ["founder_a", "common", "plan", "issuer", "tx:founders:1"]) {
+      const out = writeOcf(applyLedgerChange(quillfern, [{ op: "set", path: "events.seed.id", value: taken }]), "2022-08-01");
+      expect(financingsOf(out.files).map((f) => f.id), taken).toEqual([`financing:${taken}`]);
+      const ids = out.files.flatMap((f) => [...((f.content as Json).issuer ? [(f.content as Json).issuer.id] : []), ...((f.content as Json).items ?? []).map((o: Json) => o.id)]);
+      expect(new Set(ids).size, taken).toBe(ids.length);
+    }
   });
 });
 
