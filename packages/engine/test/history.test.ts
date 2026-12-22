@@ -13,10 +13,11 @@ import { HistoryRefusal, ImportRefusal, buildLedger, ledgerAsOf, readCapTable, r
 import type { CapTableImport, OcfFile, OcfLedgerImport } from "../src/index.ts";
 import {
   type CutAllowances, applyPackageChange, cutDifferences, fillImport, fillLedger, fixturePackage, fixtureReading, historyFixtureNames, leftOut, readCut,
-  readHistoryCase, readHistoryFixture, transactionDates, without,
+  FORMED_IN, quillfernFormedIn, readHistoryCase, readHistoryFixture, transactionDates, without,
 } from "./support/history.ts";
 import { builtTable, comparableTable, comparableWarnings, expectedTableJson, ledgerTableJson, readLedgerCase, warningJson } from "./support/ledger.ts";
 import { packageFiles, withFixture } from "./support/ocf.ts";
+import { standIn } from "./support/ocf-write.ts";
 
 type Json = Record<string, any>;
 
@@ -296,29 +297,54 @@ describe("history-03, 29 fixtures, each one change to case 12's package, by hand
   });
 });
 
-// ---------- the issuer's answers (O22; 12d2) ----------
+// ---------- where the company was formed (O17, O22; 12d2, 12d3) ----------
 
-describe("an export answer about the issuer is the package's own issuer's, whatever its id", () => {
-  // Both locked packages are Delaware companies, whose country the export writes itself, so no case asks this.
-  const withIssuer = (change: (issuer: Json) => void) => {
-    const files = structuredClone(packageFiles("ocf-12-ledger"));
-    change((files.find((f) => (f.content as Json).file_type === "OCF_MANIFEST_FILE")!.content as Json).issuer);
-    return readOcfLedger(files);
-  };
-  const country = (r: OcfLedgerImport) => r.export_answers.filter((a) => a.field === "country_of_formation");
+describe("the company's state and country, read from the package's issuer, whatever its id", () => {
+  // Both locked packages are Delaware companies, so no case has a company formed outside the US.
+  const issuerOf = (files: readonly { content: unknown }[]) => (files.find((f) => (f.content as Json).file_type === "OCF_MANIFEST_FILE")!.content as Json).issuer as Json;
+  const place = (issuer: Json) => ({ country: issuer.country_of_formation, subdivision: issuer.country_subdivision_of_formation });
+  const answers = (r: OcfLedgerImport) => r.export_answers.filter((a) => a.id === "issuer");
 
-  it("gives the country of a company formed outside the US, which an export asks for", () => {
-    const r = withIssuer((i) => Object.assign(i, { country_of_formation: "CA", country_subdivision_of_formation: "ON" }));
-    expect(country(r)).toEqual([{ file: "Manifest.ocf.json", id: "issuer", field: "country_of_formation", value: "CA" }]);
+  describe.each(FORMED_IN)("formed in $country, subdivision $subdivision", ({ country, subdivision, state }) => {
+    const files = quillfernFormedIn({ country, subdivision });
+    const asked = subdivision ? [] : [{ file: "Manifest.ocf.json", id: "issuer", field: "country_of_formation" }];
+
+    it(`is read with the state ${state}, and the country an answer only where there's no state`, () => {
+      const r = readOcfLedger(files);
+      expect((r.ledger.company as Json).state).toBe(state);
+      expect(answers(r)).toEqual(asked.map((b) => ({ ...b, value: country })));
+    });
+
+    it("is written with its own country and subdivision, asking only a country with no state, and read again the same", () => {
+      let at = files;
+      for (let k = 0; k < 2; k++) {
+        const r = readOcfLedger(at);
+        const blank = writeOcf(r.ledger, r.as_of);
+        expect(blank.toFill.filter((b) => b.id === "issuer")).toEqual(asked);
+        expect(blank.notes.map((n) => n.code)).not.toContain("state_not_written");
+        const own = new Map(r.export_answers.map((a) => [JSON.stringify([a.file, a.id, a.field]), a.value]));
+        const out = writeOcf(r.ledger, r.as_of, { fill: blank.toFill.map((b) => ({ ...b, value: own.get(JSON.stringify([b.file, b.id, b.field])) ?? standIn(b) })) });
+        expect(place(issuerOf(out.files))).toEqual({ country, subdivision });
+        const again = readOcfLedger(out.files);
+        expect(again.ledger.company).toEqual(r.ledger.company);
+        expect(answers(again)).toEqual(answers(r));
+        at = out.files as OcfFile[];
+      }
+    });
   });
 
-  it("gives the country where the package names no state, and nothing where it names neither", () => {
-    expect(country(withIssuer((i) => delete i.country_subdivision_of_formation)).map((a) => a.value)).toEqual(["US"]);
-    const neither = withIssuer((i) => {
-      delete i.country_subdivision_of_formation;
+  it("is the code as written where the package gives no country, which OCF requires, and nothing where it gives neither", () => {
+    const bare = (change: (issuer: Json) => void) => {
+      const files = quillfernFormedIn({ country: "US", subdivision: "DE" });
+      change(issuerOf(files));
+      return readOcfLedger(files);
+    };
+    expect((bare((i) => delete i.country_of_formation).ledger.company as Json).state).toBe("DE");
+    const neither = bare((i) => {
       delete i.country_of_formation;
+      delete i.country_subdivision_of_formation;
     });
-    expect(country(neither)).toEqual([]);
+    expect([(neither.ledger.company as Json).state, answers(neither)]).toEqual([null, []]);
   });
 });
 

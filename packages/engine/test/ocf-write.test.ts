@@ -182,7 +182,7 @@ describe("the package", () => {
 
   // O17 (11o2): OCF 1.2.0's issuer takes the state of formation only as a code, country_subdivision_of_formation, and
   // allows no other field. Checked against OCF 1.2.0's schemas with scripts/ocf-schema-check.py on each of these.
-  describe("the state of incorporation, written only as a US state's code (11o2)", () => {
+  describe("the state of incorporation, written only as its code (11o2, 12d3)", () => {
     const withState = (state: string) => {
       const ledger = { ...(quillfern as Json), company: { ...((quillfern as Json).company as Json), state } };
       const blank = writeOcf(ledger, "2025-12-31");
@@ -232,6 +232,34 @@ describe("the package", () => {
       expect(issuer).not.toHaveProperty("country_subdivision_of_formation");
       expect(blank.notes.map((n) => n.code)).not.toContain("state_not_written");
     });
+
+    // 12d3: a place as ISO 3166-2 writes it, as readOcfLedger reads a company formed outside the US (O22).
+    it.each([
+      ["BR-SC", "BR", "SC"],
+      ["CA-ON", "CA", "ON"],
+      ["DE-BE", "DE", "BE"],
+      ["GB-ENG", "GB", "ENG"],
+      ["AT-9", "AT", "9"],
+      ["  FR-75 ", "FR", "75"],
+      ["US-DE", "US", "DE"],
+      ["US-DC", "US", "DC"],
+    ])("%s is written as the country %s and its subdivision %s, with no note and no country asked", (state, country, subdivision) => {
+      const { blank, issuer } = withState(state);
+      expect([issuer.country_of_formation, issuer.country_subdivision_of_formation]).toEqual([country, subdivision]);
+      expect(blank.toFill.map((b) => b.field)).not.toContain("country_of_formation");
+      expect(blank.notes.map((n) => n.code)).not.toContain("state_not_written");
+    });
+
+    it.each(["US-ON", "US-PR", "US-1", "br-sc", "BR SC", "BR-", "BR-ABCD", "BRA-SC", "State of BR-SC", "BR-SC, Brazil"])(
+      "%s isn't a US state or a place in that form: it isn't written, a note names it, and the country is asked",
+      (state) => {
+        const { blank, issuer } = withState(state);
+        expect(issuer).not.toHaveProperty("country_of_formation");
+        expect(issuer).not.toHaveProperty("country_subdivision_of_formation");
+        expect(blank.toFill).toContainEqual({ file: "Manifest.ocf.json", id: "issuer", field: "country_of_formation" });
+        expect(blank.notes.filter((n) => n.code === "state_not_written").map((n) => n.text)).toEqual([expect.stringContaining(`recorded as ${state}, isn't written`)]);
+      },
+    );
 
     it("never writes country_subdivision_name_of_formation, which OCF 1.2.0's issuer doesn't have", () => {
       for (const state of ["Delaware", "State of Delaware", "Deleware", "Ontario", "Cayman Islands", "Commonwealth of Massachusetts"]) {

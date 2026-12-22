@@ -491,7 +491,7 @@ At $1.0821 a share:
 - **What OCF asks for and the ledger doesn't record** is never guessed. Votes per share, a price paid that wasn't entered, a holder's kind, how a conversion rounds and the like are left out and listed in `toFill`, each by its file, its object's id and its field. Give them as `writeOcf(ledger, date, { fill })`, each with its `value`, and they're written in, with the checksums to match. Until each is filled in the package isn't complete OCF.
 - **Numbers** are written to OCF's 10 decimal places at most: a price with more is rounded half up, and noted.
 - **As OCF 1.2.0 has it:** a SAFE's and a note's exit multiple is a ratio, and a grant repriced by the date is written at its new exercise price, every security of it, its first issuance and each balance *(1.2.0)*, its earlier one and the repricing's date in its comments, since 1.2.0 has no repricing transaction. A recorded round's purchase is written with its amount as its `cost_basis` *(1.2.0)*, the total paid for it, and each series as it ranks on the date, since OCF gives a class one seniority. `readOcf` reads an exit multiple written either way, and a repricing transaction from a later OCF.
-
+- **Where the company was formed** is written as its country and its state's code: a US state by its name or its code, "Delaware" or "DE", and *(1.2.0)* a place outside the US as ISO 3166-2 writes it, the country's code, a hyphen and the subdivision's, "BR-SC" or "CA-ON". Any other state isn't written, `state_not_written`, and the country is left to fill in.
 - **An amount that was worked out, not paid** *(1.2.0)*: `readOcfLedger` works a purchase's amount out from its shares and price where a package gives none, which can be a dollar or two off what was wired. Name those purchases and they're written with no `cost_basis`, so the export doesn't say a sum was paid that the papers didn't: `writeOcf(ledger, date, { workedOutAmounts: { series_a: ["PA-1", "PA-2"] } })`, each round's or later closing's event id with its purchases' lots. Read again, the same amounts are worked out. An event or a lot that isn't a recorded purchase's is an `InputError`. Without the option every recorded purchase's amount is written.
 
 The rules are in [`docs/ASSUMPTIONS.md`](https://github.com/spillpoint/spillpoint/blob/main/docs/ASSUMPTIONS.md), O16 to O21.
@@ -796,7 +796,7 @@ as of 2025-06-30: ana 8000000 common, fund 2000000 seed
 
 **What it gives,** an `OcfLedgerImport`, snake_case like `readOcf`'s, since it's case-file data:
 - `as_of`: the package's date.
-- `ledger`: what `buildLedger` and `ledgerAsOf` read: `company`, `holders`, `plan` and `events`, with `null` for each blank.
+- `ledger`: what `buildLedger` and `ledgerAsOf` read: `company`, `holders`, `plan` and `events`, with `null` for each blank. The company's `state` is its subdivision's code, "DE", with its country's before it outside the US, "BR-SC", as `writeOcf` reads it.
 - `to_fill`: the blanks, as `readOcf` lists them, for every series, SAFE and note in the history, and the plan's question where OCF doesn't settle it, `{plan, field: "returns_to_pool"}`.
 - `report`: `readOcf`'s counts, a Financing read; `readOcf`'s notes that still apply, and the history's own, listed under [Stable from 1.0](#stable-from-10).
 - `export_answers`: what the package says that `writeOcf` would ask of this ledger, `{file, id, field, value}`, to pass as `fill`.
@@ -1364,7 +1364,7 @@ How it wrote what it did:
 - `plan_overdrawn`: as of the date, grants are more than the plan reserves. OCF records it; `readOcf` refuses an overdrawn plan.
 - `start_issue_order`: a starting table's order puts a SAFE or note before a series, which can't come back from one date.
 - `start_class_renamed`: a starting table's option or warrant class with a name other than an import gives it.
-- `state_not_written`: the company's state of incorporation, left out because the export doesn't read it as a US state, by its name or its code. OCF 1.2.0 takes a state only as its code. The country is left to fill in.
+- `state_not_written`: the company's state of incorporation, left out because the export doesn't read it as a US state, by its name or its code, or *(1.2.0)* as a place outside the US in ISO 3166-2's form, "CA-ON". OCF 1.2.0 takes a state only as its code. The country is left to fill in.
 
 ## License
 
