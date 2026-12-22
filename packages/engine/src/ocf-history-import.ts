@@ -17,7 +17,7 @@ import { buildLedger, ledgerAsOf } from "./ledger.ts";
 import type { CapTable } from "./model.ts";
 import { HistoryReader, type OcfLedgerSource, type Package, dateWords, historyRefusal, packageOf } from "./ocf-history.ts";
 import type { Json } from "./ocf-read.ts";
-import { type OcfFill, writeOcf } from "./ocf-write.ts";
+import { OCF_FILES, type OcfFill, writeOcf } from "./ocf-write.ts";
 import { type OcfFile, readOcf } from "./ocf.ts";
 
 /** An OCF package read with its history (O22): the ledger, its blanks, its report, the export's answers and each event's sources. */
@@ -243,6 +243,8 @@ const typeOf = (o: Json): string => (o.object_type as string).replace(/^TX_PLAN_
 /** The package's object a blank is about. */
 function answerSource(b: { file: string; id: string | null }, pkg: Package, written: Json[], fromOf: Map<string, string[]>): Json | undefined {
   if (b.id == null) return pkg.manifest;
+  // The issuer, the manifest's one object (O2): the export names it by an id of its own, not the package's.
+  if (b.file === OCF_FILES.manifest) return pkg.issuer;
   const m = TRANSACTION_ID.exec(b.id);
   if (!m) return pkg.byId.get(b.id);
   // writeOcf names each transaction by its event, numbered; the k-th it writes of a type is the k-th of that type the event was read from.

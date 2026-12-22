@@ -63,7 +63,7 @@ export interface EventDraft {
   trialLabel?: string;
   /** 11k1b (P12): a round worked out from its terms, as it was before it was recorded in place, to put back. */
   workedOut?: Json;
-  /** 12d1 (P20): the purchases, by place, whose amounts an import worked out from their shares and price, until each is retyped. */
+  /** 12d1 (P20): the purchases, by place, whose amounts an import worked out from their shares and price, until each is retyped or confirmed. */
   amountsWorkedOut?: number[];
 }
 
@@ -367,6 +367,22 @@ export function setEvent(d: RoundsDraft, key: string, json: Json): RoundsDraft {
       const { amountsWorkedOut: marks, ...rest } = e;
       const kept = marks ? marksKept(marks, e.json, json) : [];
       return { ...rest, json, ...(kept.length > 0 ? { amountsWorkedOut: kept } : {}) };
+    }),
+  };
+}
+
+/**
+ * "This is the amount in the papers" (12d2, P20): the founder has checked a purchase's worked-out amount against the
+ * papers, and it's right as it stands. Its mark goes, and nothing else changes.
+ */
+export function confirmAmount(d: RoundsDraft, key: string, place: number): RoundsDraft {
+  return {
+    ...d,
+    events: d.events.map((e) => {
+      if (e.key !== key || !e.amountsWorkedOut) return e;
+      const { amountsWorkedOut: marks, ...rest } = e;
+      const left = marks.filter((i) => i !== place);
+      return { ...rest, ...(left.length > 0 ? { amountsWorkedOut: left } : {}) };
     }),
   };
 }

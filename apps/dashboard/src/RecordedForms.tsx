@@ -17,7 +17,7 @@ import type { Fields } from "./RoundsEditor.tsx";
 import { dollars, dollarsAndCents, halfUp, parseDollars, possessive, sharePrice, withoutCodes } from "./format.ts";
 import { buildRounds, eventTitle, holderNamer, setIn } from "./roundsDraft.ts";
 import type { EventDraft, RoundsDraft } from "./roundsDraft.ts";
-import { WORKED_OUT_AMOUNT } from "./workedOutAmounts.ts";
+import { IN_THE_PAPERS, WORKED_OUT_AMOUNT } from "./workedOutAmounts.ts";
 
 type Json = Record<string, unknown>;
 
@@ -57,12 +57,35 @@ const RULES: Record<string, string> = {
   full_ratchet: "full ratchet",
 };
 
-/** A purchase's amount, and, until it's retyped, that an import worked it out from its shares and price (12d1, P20). */
+/**
+ * A purchase's amount. Until it's retyped, one an import worked out from its shares and price says so (12d1, P20), with a
+ * button for when the papers give that very amount (12d2): $3,000,000 worked out where $3,000,000 was wired has nothing
+ * to retype.
+ */
 function purchaseAmount(f: Fields, i: number) {
   const path = `purchases[${i}].amount`;
-  if (!f.amountsWorkedOut.includes(i)) return f.text(path, "Amount ($)", { numeric: true, money: true });
-  const paid = parseDollars(f.value(path));
-  return f.text(path, "Amount ($)", { numeric: true, hint: `${paid ? `${dollarsAndCents(paid)}. ` : ""}${WORKED_OUT_AMOUNT}` });
+  const marked = f.amountsWorkedOut.includes(i);
+  const paid = marked ? parseDollars(f.value(path)) : null;
+  const whose = f.holderName(f.value(`purchases[${i}].holder`));
+  return (
+    <div className="purchase-amount">
+      {f.text(path, "Amount ($)", marked ? { numeric: true, hint: `${paid ? `${dollarsAndCents(paid)}. ` : ""}${WORKED_OUT_AMOUNT}` } : { numeric: true, money: true })}
+      {marked && (
+        <button
+          type="button"
+          className="file-button"
+          aria-label={`${IN_THE_PAPERS}: purchase ${i + 1}${whose ? `, ${whose}` : ""}`}
+          onClick={() => {
+            f.confirmAmount(i);
+            // The button goes with the mark, so the focus goes to the amount it was about.
+            document.getElementById(f.id(path))?.focus();
+          }}
+        >
+          {IN_THE_PAPERS}
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** What a round can't show yet, said once at the top of its form. */

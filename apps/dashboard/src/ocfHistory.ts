@@ -6,16 +6,24 @@
 // Every note readOcfLedger can give has its words here, or in ocfImport.ts where it's readOcf's and says the same of a
 // history. None shows its code, a field's name or a transaction's id: a transaction is what it did, whose, and when.
 //
-// **The purchase amounts nobody gave** (P20, New in 12d1): OCF's amount paid, `cost_basis`, is optional, and without it
+// **Once for each kind** (12d2): notes of one kind whose words differ only by the series are one line, naming each, here
+// and in the cap table's review (`onceForSeries`).
+//
+// **What an export would ask** (12d2, the plan's answer 9): what the package says that the record has no field for, each
+// class's votes a share, a conversion's rounding, a cancellation's reason in its own words, is readOcfLedger's
+// `export_answers`, kept in the file (`ocf_answers`, C13), so "Export to OCF" asks only what the package didn't say.
+//
+// **The purchase amounts nobody gave** (P20, 12d1): OCF's amount paid, `cost_basis`, is optional, and without it
 // a purchase's amount is its shares times its price (O25), which can be a dollar or two off what was wired. Each such
 // purchase is marked on the record as worked out, so it's never later taken for the papers' own.
 
 import { D } from "spillpoint";
 import type { CapTableImport, ImportNote, OcfLedgerImport } from "spillpoint";
 
-import { dateText, possessive, strikeText } from "./format.ts";
-import { amountOf, blankKey, count, fillNote, fillSeries, noteContext, noteLine, price, question, safeWithCap } from "./ocfImport.ts";
-import type { NoteContext, Package, Question, Terms } from "./ocfImport.ts";
+import { dateText, listed, possessive, strikeText } from "./format.ts";
+import { eventOf } from "./ocfExport.ts";
+import { amountOf, blankKey, count, fillNote, fillSeries, noteContext, noteSaid, onceForSeries, price, question, safeWithCap } from "./ocfImport.ts";
+import type { NoteContext, Package, Question, Said, Terms } from "./ocfImport.ts";
 import type { Rounds } from "./rounds.ts";
 import { lastOnOrBefore } from "./rounds.ts";
 
@@ -99,27 +107,47 @@ function written(n: ImportNote, pkg: Package): string {
   return `The comments on ${what}`;
 }
 
-/** A round or a later closing as the review names it: "the Series A Preferred round", "Series A Preferred's later closing on Jun 15, 2024". */
-function roundName(event: Json, events: Json[]): string {
+/** The series of a round or a later closing. */
+function seriesOf(event: Json, events: Json[]): string {
   const round = event.type === "later_closing" ? events.find((e) => e.id === event.round) : event;
-  const series = String((round?.series as Json | undefined)?.name ?? "");
-  return event.type === "later_closing" ? `${possessive(series)} later closing on ${day(event.date)}` : `the ${series} round`;
+  return String((round?.series as Json | undefined)?.name ?? "");
+}
+
+/**
+ * A round or a later closing as the review names it, "the Series A Preferred round", "Series A Preferred's later closing
+ * on Jun 15, 2024"; and several alike together, "the Seed Preferred and Series B Preferred rounds".
+ */
+function roundNames(event: Json, series: string[]): string {
+  const one = series.length === 1;
+  if (event.type === "later_closing") return `${listed(series.map(possessive))} later ${one ? "closing" : "closings"} on ${day(event.date)}`;
+  return `the ${listed(series)} ${one ? "round" : "rounds"}`;
 }
 
 /** The history's own notes (O23 to O26), and `readOcf`'s that say something else of a history, each in plain words. */
-const LINES: Record<string, (n: ImportNote, at: { history: OcfLedgerImport; pkg: Package; asOf: string }) => string> = {
+const LINES: Record<string, (n: ImportNote, at: { history: OcfLedgerImport; pkg: Package; asOf: string }) => Said> = {
   // O11: what OCF has no field for, and where each goes on a record of events.
   no_dividend_field: () => "OCF has no field for cumulative dividends. If a series has them, add them to its round on the Ledger.",
   no_conversion_group_field: () =>
     "OCF has no field for series that must convert together, and a record of events has no place for one yet. If the charter makes them vote as a class, open the export as a cap table instead, and add that in the editor.",
   no_carve_out_field: () => "OCF has no field for a management carve-out. If the sale has one, add it on Payouts, under Exit terms.",
-  no_anti_dilution_field: (n, { pkg }) =>
-    `OCF has no field for ${possessive(pkg.name(n.subject!))} anti-dilution, so it's read as none. If the charter has it, set it on its round on the Ledger: the check of a later round reads it. ` +
-    "A sale doesn't need it: any adjustment is already in the conversion price.",
+  no_anti_dilution_field: (n, { pkg }) => ({
+    series: pkg.name(n.subject!),
+    words: (series) =>
+      (series.length === 1
+        ? `OCF has no field for ${possessive(series[0]!)} anti-dilution, so it's read as none. If the charter has it, set it on its round on the Ledger`
+        : `OCF has no field for the anti-dilution of ${listed(series)}, so each is read as having none. If the charter gives any of them some, set it on that series' round on the Ledger`) +
+      ": the check of a later round reads it. A sale doesn't need it: any adjustment is already in the conversion price.",
+  }),
 
   // O23: the company, its classes and its plan.
   issuer_authorized_set_aside: () => "The company's own total of authorized shares isn't kept: the Ledger holds each class's.",
-  authorized_as_of: (n, { pkg, asOf }) => `${possessive(pkg.name(n.subject!))} authorized shares changed along the way. The Ledger holds one number for each class, so it's the one as of ${asOf}.`,
+  authorized_as_of: (n, { pkg, asOf }) => ({
+    series: pkg.name(n.subject!),
+    words: (series) =>
+      series.length === 1
+        ? `${possessive(series[0]!)} authorized shares changed along the way. The Ledger holds one number for each class, so it's the one as of ${asOf}.`
+        : `The authorized shares of ${listed(series)} changed along the way. The Ledger holds one number for each class, so each is the one as of ${asOf}.`,
+  }),
   plan_adoption_dated: (n, { history, pkg }) => {
     const plan = pkg.name(n.subject!);
     const adopted = eventsOf(history).find((e) => e.id === n.subject);
@@ -178,11 +206,18 @@ const LINES: Record<string, (n: ImportNote, at: { history: OcfLedgerImport; pkg:
   },
   financing_date_differs: (n, { history, pkg }) => {
     const round = eventsOf(history).find((e) => e.id === n.subject)!;
-    return `The export dates ${roundName(round, [])} ${day(pkg.object(n.subject!)?.date)}, but its first shares were issued on ${day(round.date)}, which is the date the Ledger has.`;
+    return `The export dates ${roundNames(round, [seriesOf(round, [])])} ${day(pkg.object(n.subject!)?.date)}, but its first shares were issued on ${day(round.date)}, which is the date the Ledger has.`;
   },
   round_price_from_purchases: (n, { history }) => {
     const round = eventsOf(history).find((e) => e.id === n.subject)!;
-    return `The export gives ${String((round.series as Json).name)} no price of its own, so its round is recorded at what its purchases paid, ${price(new D(String(round.price_per_share)))} a share.`;
+    const paid = `${price(new D(String(round.price_per_share)))} a share`;
+    return {
+      series: seriesOf(round, []),
+      words: (series) =>
+        series.length === 1
+          ? `The export gives ${series[0]} no price of its own, so its round is recorded at what its purchases paid, ${paid}.`
+          : `The export gives ${listed(series)} no prices of their own, so each round is recorded at what its purchases paid, ${paid}.`,
+    };
   },
   purchase_amounts_worked_out: (n, { history, pkg }) => {
     const events = eventsOf(history);
@@ -190,53 +225,97 @@ const LINES: Record<string, (n: ImportNote, at: { history: OcfLedgerImport; pkg:
     const of = (round.purchases as Json[]).length;
     const without = (workedOutAmounts(history, pkg)[String(round.id)] ?? []).length;
     const which = without < of ? `for ${without} of the ${of} purchases` : of === 1 ? "for the purchase" : `for the ${of} purchases`;
-    return (
-      `The export gives no amount paid ${which} in ${roundName(round, events)}, so ${without === 1 ? "it's" : "each is"} worked out from ${without === 1 ? "its" : "the"} shares and price. ` +
-      `The Ledger marks ${without === 1 ? "it" : "each"} until you enter the amount from the papers.`
-    );
+    return {
+      series: seriesOf(round, events),
+      words: (series) => {
+        const one = without === 1 && series.length === 1;
+        return (
+          `The export gives no amount paid ${which} in ${series.length === 1 ? "" : "each of "}${roundNames(round, series)}, so ${one ? "it's" : "each is"} worked out from ` +
+          `${without === 1 ? "its" : "the"} shares and price. The Ledger marks ${one ? "it" : "each"} until you enter or confirm the amount from the papers.`
+        );
+      },
+    };
   },
   no_term_sheet_field: (n, { history }) => {
-    const events = eventsOf(history);
-    return `OCF has no field for the term sheet's pre-money or option pool, so ${roundName(events.find((e) => e.id === n.subject)!, events)} has neither. Add them to it on the Ledger, and its check compares the round with them.`;
+    const round = eventsOf(history).find((e) => e.id === n.subject)!;
+    return {
+      series: seriesOf(round, eventsOf(history)),
+      words: (series) =>
+        `OCF has no field for the term sheet's pre-money or option pool, so ${roundNames(round, series)} ${series.length === 1 ? "has" : "have"} neither. ` +
+        `Add them to ${series.length === 1 ? "it" : "each"} on the Ledger, and its check compares the round with them.`,
+    };
   },
   later_closing_conversion_price: (n, { pkg }) => {
     const tx = pkg.object(n.subject!);
-    return `${named(n.subject!, pkg)}${pkg.object(String(tx?.stock_class_id)) ? "" : " of an earlier series"} came at a later closing. The Ledger has it on the round itself, as the price after its last closing.`;
+    return {
+      series: pkg.name(String(tx?.stock_class_id)),
+      words: (series) =>
+        series.length === 1
+          ? `${possessive(series[0]!)} conversion price change on ${day(tx?.date)} came at a later closing. The Ledger has it on the round itself, as the price after its last closing.`
+          : `The conversion price changes of ${listed(series)} on ${day(tx?.date)} came at a later closing. The Ledger has each on the round itself, as the price after its last closing.`,
+    };
   },
 
   // O26.
-  split_before_issued: (n, { pkg }) => `${named(n.subject!, pkg)} is left out: none had been issued before that day, so it changed nothing.`,
+  split_before_issued: (n, { pkg }) => {
+    const tx = pkg.object(n.subject!);
+    return {
+      series: pkg.name(String(tx?.stock_class_id)),
+      words: (series) =>
+        series.length === 1
+          ? `${possessive(series[0]!)} split on ${day(tx?.date)} is left out: none had been issued before that day, so it changed nothing.`
+          : `The splits of ${listed(series)} on ${day(tx?.date)} are left out: no shares of theirs had been issued before that day, so they changed nothing.`,
+    };
+  },
 };
 
 /** A sentence's first letter, when a name or a lowercase word starts it. */
 const sentence = (s: string) => s.replace(/^[a-z]/, (c) => c.toUpperCase());
 
 /**
- * The report's notes for an export opened with its history, in plain words, in the engine's order. Words written on the
- * package's objects, a reason or a comment, can be on every transaction, so more than one is summed up in a line that
- * opens to say which.
+ * Whether words written on a transaction are one of the export's answers (12d2): a cancellation's reason, which the
+ * Ledger has no place for in the package's own words, but an export to OCF asks for. Its blank is named for the event
+ * the transaction was read into.
+ */
+function keptForExport(n: ImportNote, history: OcfLedgerImport, pkg: Package): boolean {
+  const events = new Set(history.sources.filter((s) => s.from.includes(n.subject ?? "")).map((s) => s.event));
+  return history.export_answers.some((a) => a.field === n.field && a.value === pkg.object(n.subject ?? "")?.[n.field ?? ""] && a.id !== null && events.has(eventOf(a.id) ?? ""));
+}
+
+/** Reasons and comments: one said in full, more summed up in a line that opens to say which. */
+function writtenLine(notes: ImportNote[], pkg: Package, kept: boolean): ReviewLine[] {
+  if (notes.length === 0) return [];
+  const [first] = notes;
+  const comments = notes.length > 1 || first!.field === "comments";
+  // Only a reason is ever one of the export's answers.
+  const what = notes.length === 1 ? written(first!, pkg) : `${notes.length} ${kept ? "reasons" : "reasons and comments"} written in the export`;
+  const text = kept
+    ? `${what} ${comments ? "have" : "has"} no place on the Ledger. When you save, the file keeps ${comments ? "them" : "it"} for an export to OCF, which asks for ${comments ? "them" : "it"}.`
+    : `${what} ${comments ? "aren't kept: the Ledger has no place for them" : "isn't kept: the Ledger has no place for it"}.`;
+  return [notes.length === 1 ? text : { text, details: notes.map((t) => `${written(t, pkg)}.`) }];
+}
+
+/**
+ * The report's notes for an export opened with its history, in plain words, in the engine's order, notes that differ
+ * only by the series said once (12d2). Words written on the package's objects, a reason or a comment, can be on every
+ * transaction, so more than one is summed up in a line that opens to say which: those the file keeps for an export
+ * to OCF, and those nothing keeps.
  */
 export function historyLines(history: OcfLedgerImport, table: CapTableImport, pkg: Package): ReviewLine[] {
   const asOf = day(history.as_of);
   const series = new Map(eventsOf(history).filter((e) => e.type === "recorded_round").map((e) => [String((e.series as Json).id), e.series as Json]));
   const base = noteContext(table, asOf);
   const context: NoteContext = { ...base, security: (id) => series.get(id) ?? base.security(id) };
-  const text = history.report.notes.filter((n) => n.code === "text_not_carried");
-  const lines: ReviewLine[] = [];
-  for (const n of history.report.notes) {
-    if (n.code === "text_not_carried") {
-      if (n !== text[0]) continue;
-      lines.push(
-        text.length === 1
-          ? `${written(n, pkg)} ${n.field === "comments" ? "aren't kept: the Ledger has no place for them" : "isn't kept: the Ledger has no place for it"}.`
-          : { text: `${text.length} reasons and comments written in the export aren't kept: the Ledger has no place for them.`, details: text.map((t) => `${written(t, pkg)}.`) },
-      );
-      continue;
-    }
-    const words = LINES[n.code];
-    lines.push(sentence(words ? words(n, { history, pkg, asOf }) : noteLine(n, context, pkg)));
-  }
-  return lines;
+  const texts = history.report.notes.filter((n) => n.code === "text_not_carried");
+  const kept = texts.filter((n) => keptForExport(n, history, pkg));
+  // Every reason and comment stands where the first of them does.
+  const WRITTEN = "\u0001";
+  const lines = onceForSeries(
+    history.report.notes
+      .filter((n) => n === texts[0] || !texts.includes(n))
+      .map((n) => ({ code: n.code, said: n === texts[0] ? WRITTEN : (LINES[n.code]?.(n, { history, pkg, asOf }) ?? noteSaid(n, context, pkg)) })),
+  );
+  return lines.flatMap((line) => (line === WRITTEN ? [...writtenLine(texts.filter((n) => !kept.includes(n)), pkg, false), ...writtenLine(kept, pkg, true)] : [sentence(line)]));
 }
 
 // ---------- the terms to fill in ----------

@@ -2,7 +2,7 @@
 // through scripts/ocf-schema-packages.ts) share: the ledgers it runs on, the dates it writes each as of, and a
 // stand-in for each blank the export lists (O17), so every package is complete before it's read or checked.
 
-import type { OcfBlank, OcfExport } from "../../src/ocf-write.ts";
+import type { OcfBlank, OcfExport, WriteOcfOptions } from "../../src/ocf-write.ts";
 import { writeOcf } from "../../src/ocf-write.ts";
 import { ALL_CASES, OCF_CASES, OCX_CASES, readCaseFile } from "./cases.ts";
 import { applyLedgerChange, fixtureNames, ledgerOf, readFixture, readLedgerCase } from "./ledger.ts";
@@ -23,10 +23,17 @@ export function standIn(b: OcfBlank): unknown {
   return "Stand-in";
 }
 
-/** The export with every blank filled in by a stand-in, as the page will ask for each (11n). */
-export function filledExport(ledger: unknown, date: string): OcfExport {
-  const first = writeOcf(ledger, date);
-  return writeOcf(ledger, date, { fill: first.toFill.map((b) => ({ ...b, value: standIn(b) })) });
+/** The export with every blank filled in by a stand-in, as the page will ask for each (11n), and any other option given. */
+export function filledExport(ledger: unknown, date: string, options: Omit<WriteOcfOptions, "fill"> = {}): OcfExport {
+  const first = writeOcf(ledger, date, options);
+  return writeOcf(ledger, date, { ...options, fill: first.toFill.map((b) => ({ ...b, value: standIn(b) })) });
+}
+
+/** Every recorded purchase of a ledger, by event and lot, as `workedOutAmounts` takes them (12d2); null with none, or where one names no lot. */
+export function everyPurchase(ledger: Json): Record<string, string[]> | null {
+  const rounds = (ledger.events as Json[]).filter((e) => (e.type === "recorded_round" || e.type === "later_closing") && (e.purchases as Json[]).length > 0);
+  if (rounds.length === 0 || rounds.some((e) => (e.purchases as Json[]).some((p) => p.lot == null))) return null;
+  return Object.fromEntries(rounds.map((e) => [e.id as string, (e.purchases as Json[]).map((p) => p.lot as string)]));
 }
 
 /** Each date an event of the ledger is dated. */

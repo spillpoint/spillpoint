@@ -390,6 +390,10 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .worth-checking__event { text-align: left; }
 /* 11l3 review, item 1: notes from before a held change, said so at the top. */
 .worth-checking__held { margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid var(--warn); color: var(--text); }
+/* 12d2: a marked amount and its button, one cell of the purchase's grid. */
+.purchase-amount { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.purchase-amount .field { align-self: stretch; }
+.purchase-amount .file-button { padding: 4px 10px; font-size: 0.875rem; text-align: left; }
 .event-form .recorded__intro, .event-form .recorded__note { max-width: 64ch; margin: 8px 0 0; }
 .rounds__record-it { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-top: 12px; }
 .rounds__trial-note { margin: 12px 0 0; max-width: 64ch; }

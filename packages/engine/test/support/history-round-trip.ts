@@ -4,7 +4,7 @@
 // What the suite and `scripts/history-fuzz.ts` share.
 
 import { D, HistoryRefusal, ImportRefusal, ledgerAsOf, readOcfLedger } from "../../src/index.ts";
-import type { CapTable, OcfExport, OcfLedgerImport } from "../../src/index.ts";
+import type { CapTable, OcfExport, OcfLedgerImport, WriteOcfOptions } from "../../src/index.ts";
 import { filledExport, eventDates } from "./ocf-write.ts";
 import { comparableTable, withPricesAt } from "./ledger.ts";
 import { capTableJson } from "./write.ts";
@@ -38,9 +38,9 @@ export interface CheckThree {
   history?: Json;
 }
 
-/** O28's third check on one ledger, written as of one date. */
-export function checkThree(ledger: Json, date: string): CheckThree {
-  const out = filledExport(ledger, date);
+/** O28's third check on one ledger, written as of one date, with `writeOcf`'s options but its fill, when any are given. */
+export function checkThree(ledger: Json, date: string, options: Omit<WriteOcfOptions, "fill"> = {}): CheckThree {
+  const out = filledExport(ledger, date, options);
   let r: OcfLedgerImport;
   try {
     r = readOcfLedger(out.files);

@@ -19,6 +19,7 @@ import { Field } from "./fields.tsx";
 import { amountHint, dateText, parseDollars, possessive, withoutCodes } from "./format.ts";
 import type { ImportSource } from "./importSources.ts";
 import { defaultTop, longDate, summary } from "./ocfImport.ts";
+import type { OcfAnswer } from "./ocfExport.ts";
 import type { Question } from "./ocfImport.ts";
 import { answered, shown } from "./ocxImport.ts";
 import type { AtUse } from "./ocxSummary.ts";
@@ -36,6 +37,8 @@ export interface ImportUse {
   issueOrder: string[];
   /** Opened with its history (P20): the record, its events. Without it, `draft` is a cap table imported on its own. */
   record?: Rounds;
+  /** With its history, what the package says that an export to OCF asks and the record has no field for (12d2; C13). */
+  ocfAnswers?: OcfAnswer[];
   /** Start the company's rounds on it at once, with a priced round that converts its SAFEs and notes. */
   addRound?: boolean;
 }
@@ -120,7 +123,7 @@ export function ImportReview({ source, onUse, onCancel }: Props) {
     }
     const range: [string, string] = ["0", upTo!.toFixed()];
     const record = history?.record(answers);
-    const chosen = (draft: Draft): ImportUse => ({ name: source.name, source: source.from, draft, asOf: result.as_of, issueOrder: result.issue_order, ...(record ? { record } : {}) });
+    const chosen = (draft: Draft): ImportUse => ({ name: source.name, source: source.from, draft, asOf: result.as_of, issueOrder: result.issue_order, ...(record ? { record, ocfAnswers: history!.ocfAnswers } : {}) });
     const stopped = (e: unknown, text: string) => {
       setProblem(text);
       setAtUse({ refusal: stoppedCode(e), answers: answerKinds(asked, answers), ...(record ? { withHistory: true } : {}) });
