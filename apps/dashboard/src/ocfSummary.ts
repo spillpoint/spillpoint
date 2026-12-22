@@ -4,7 +4,7 @@
 
 import type { OcfFile } from "spillpoint";
 
-import type { Failure, Imported, Read } from "./ocfImport.ts";
+import type { Failure, History, Imported, Read } from "./ocfImport.ts";
 
 type Json = Record<string, unknown>;
 
@@ -91,6 +91,27 @@ function failureLine(failure: Failure, read: Read | null): string {
   }
 }
 
+/**
+ * What the package's history gave (12d1, P20): how many events, its notes' codes and its blanks' fields, each counted;
+ * or a refusal's term and its transaction's type, looked up from its id, which is never printed, nor its date or words.
+ * `last_table_differs` is on no transaction, so it's the term alone.
+ */
+function historySummary(history: History, files: readonly OcfFile[]): string[] {
+  if (!history.ok) {
+    if (!("refusal" in history)) return [`History: not read, unexpected ${shownAs(history.unexpected)}`];
+    const { term, transaction } = history.refusal;
+    const on = objectsOf(files).find((o) => o.id === transaction);
+    return [`History: refused, ${shownAs(term)}${on ? ` (${shownAs(on.object_type)})` : ""}`];
+  }
+  const { ledger, report, to_fill } = history.result;
+  const events = (ledger.events as unknown[]).length;
+  return [
+    `History: read, ${events} event${events === 1 ? "" : "s"}`,
+    `History notes: ${counts(tally(report.notes.map((n) => shownAs(n.code))))}`,
+    `History blanks: ${counts(tally(to_fill.map((b) => shownAs(b.field))))}`,
+  ];
+}
+
 /** The summary: counts and codes only (O15). */
 export function summaryLines(imported: Imported, engineVersion: string): string[] {
   const read = imported.ok ? imported : imported.read;
@@ -110,5 +131,6 @@ export function summaryLines(imported: Imported, engineVersion: string): string[
   lines.push(`Notes: ${counts(tally(report.notes.map((n) => shownAs(n.code))))}`);
   lines.push(`Unrecognized fields: ${counts(tally(report.notes.filter((n) => n.code === "unrecognized_field").map((n) => shownAs(n.field))))}`);
   lines.push(`Blanks: ${counts(tally(to_fill.map((b) => shownAs(b.field))))}`);
+  lines.push(...historySummary(imported.history, imported.files));
   return lines;
 }

@@ -3,9 +3,13 @@
 // shows what the import read and noted before the cap table is used (answer
 // 9), asks for each term OCF left open, and only then opens the cap table, as
 // a saved file would be. Everything happens on this computer.
+//
+// Since 12d1 a package's history is read too, by the engine's readOcfLedger,
+// so it can open as the company's events, not just its last cap table (P20).
+// One whose history spillpoint's ledger can't hold still opens as a cap table.
 
-import { D, ImportRefusal, readOcf } from "spillpoint";
-import type { CapTableImport, ImportBlank, OcfFile } from "spillpoint";
+import { D, HistoryRefusal, ImportRefusal, readOcf, readOcfLedger } from "spillpoint";
+import type { CapTableImport, ImportBlank, ImportNote, OcfFile, OcfLedgerImport } from "spillpoint";
 
 import { halfUp, possessive, shortDollars, strikeText } from "./format.ts";
 import { MOST_BYTES, ZipError, readZip } from "./zip.ts";
@@ -40,7 +44,14 @@ export type Failure =
   | { stage: "json"; code: "not_json" | "no_json" }
   | { stage: "import"; refusal: ImportRefusal };
 
-export type Imported = ({ ok: true; result: CapTableImport } & Read) | { ok: false; message: string; failure: Failure; read: Read | null };
+/**
+ * The package's history (12d1, P20): read as a ledger; or refused, with the engine's words for what the ledger can't
+ * hold; or, a safety net no case reaches, stopped by an error of spillpoint's own, by its name, so a package whose
+ * cap table reads still opens, and says so.
+ */
+export type History = { ok: true; result: OcfLedgerImport } | { ok: false; refusal: HistoryRefusal } | { ok: false; unexpected: string };
+
+export type Imported = ({ ok: true; result: CapTableImport; history: History } & Read) | { ok: false; message: string; failure: Failure; read: Read | null };
 
 /** What a zip made on a Mac carries besides the files themselves: resource forks and folder settings. */
 const clutter = (name: string) => name.startsWith("__MACOSX/") || /(^|\/)\._/.test(name) || /(^|\/)\.DS_Store$/.test(name);
@@ -90,7 +101,7 @@ export async function importOcf(picked: readonly Picked[]): Promise<Imported> {
   }
   if (read.files.length === 0) return fail(`Couldn't import it: ${source} holds no .json files, so no OCF package.`, { stage: "json", code: "no_json" }, read);
   try {
-    return { ok: true, result: readOcf(read.files), ...read };
+    return { ok: true, result: readOcf(read.files), history: readHistory(read.files), ...read };
   } catch (e) {
     if (!(e instanceof ImportRefusal)) throw e;
     const message = e.message.endsWith(".") ? e.message : `${e.message}.`;
@@ -101,6 +112,16 @@ export async function importOcf(picked: readonly Picked[]): Promise<Imported> {
       { stage: "import", refusal: e },
       read,
     );
+  }
+}
+
+/** The history of a package `readOcf` has read (P20). Whatever it holds, the package still opens as a cap table. */
+function readHistory(files: readonly OcfFile[]): History {
+  try {
+    return { ok: true, result: readOcfLedger(files) };
+  } catch (e) {
+    if (e instanceof HistoryRefusal) return { ok: false, refusal: e };
+    return { ok: false, unexpected: e instanceof Error ? e.name : "unknown" };
   }
 }
 
@@ -116,7 +137,11 @@ export class Package {
     let issuer = "";
     for (const f of files) {
       const c = f.content as Json;
-      if (c.file_type === "OCF_MANIFEST_FILE") issuer = String((c.issuer as Json | undefined)?.legal_name ?? "");
+      if (c.file_type === "OCF_MANIFEST_FILE") {
+        const company = c.issuer as Json | undefined;
+        issuer = String(company?.legal_name ?? "");
+        if (company?.id != null) this.byId.set(String(company.id), { ...company, object_type: "ISSUER" });
+      }
       for (const o of (Array.isArray(c.items) ? c.items : []) as Json[]) {
         this.byId.set(String(o.id), o);
         if (/_ISSUANCE$/.test(String(o.object_type)) && typeof o.security_id === "string") this.bySecurity.set(o.security_id, o);
@@ -125,11 +150,23 @@ export class Package {
     this.issuer = issuer || "The company";
   }
 
-  /** A stakeholder's legal name, or a class's name, by id. */
+  /** Any object in the package, by id. */
+  object(id: string): Json | undefined {
+    return this.byId.get(id);
+  }
+
+  /** Every object in the package, the issuer among them. */
+  objects(): Json[] {
+    return [...this.byId.values()];
+  }
+
+  /** A stakeholder's legal name, or a class's, a plan's or the company's name, by id. */
   name(id: string): string {
     const o = this.byId.get(id);
     if (!o) return id;
     if (o.object_type === "STAKEHOLDER") return String((o.name as Json | undefined)?.legal_name ?? id);
+    if (o.object_type === "ISSUER") return this.issuer;
+    if (o.object_type === "STOCK_PLAN") return String(o.plan_name ?? id);
     return typeof o.name === "string" ? o.name : id;
   }
 
@@ -149,7 +186,7 @@ export function longDate(iso: string): string {
 const grouped = (n: string) => n.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 /** A share count as written in the package: "125,000". */
-function count(value: unknown): string {
+export function count(value: unknown): string {
   return grouped(new D(String(value)).toFixed());
 }
 
@@ -159,102 +196,115 @@ export function price(amount: D): string {
   return `$${halfUp(amount, places).toFixed(places)}`;
 }
 
-const amountOf = (o: Json | undefined, field: string): D | null => {
+export const amountOf = (o: Json | undefined, field: string): D | null => {
   const m = o?.[field] as Json | undefined;
   return m && typeof m.amount === "string" ? new D(m.amount) : null;
 };
 
+/** What a note's line says besides the note: the package's date in words, a series' terms, and what's still outstanding on that date. */
+export interface NoteContext {
+  asOf: string;
+  security: (id: string) => Json | undefined;
+  /** SAFEs and notes outstanding on the package's date, and whether any is a note, whose interest needs the sale's date. */
+  convertiblesOutstanding: number;
+  hasNotes: boolean;
+}
+
+export function noteContext(result: CapTableImport, asOf: string): NoteContext {
+  const ct = result.cap_table as { securities: Json[]; unconverted_safes?: unknown[]; unconverted_notes?: unknown[] };
+  const notes = (ct.unconverted_notes ?? []).length;
+  return { asOf, security: (id) => ct.securities.find((s) => s.id === id), convertiblesOutstanding: (ct.unconverted_safes ?? []).length + notes, hasNotes: notes > 0 };
+}
+
 /** One line for each of the report's notes (O10), in plain English. */
 export function reportLines(result: CapTableImport, pkg: Package): string[] {
-  const securities = (result.cap_table as { securities: Json[] }).securities;
-  const security = (id: string) => securities.find((s) => s.id === id);
-  const ct = result.cap_table as { unconverted_safes?: unknown[]; unconverted_notes?: unknown[] };
-  const hasNotes = (ct.unconverted_notes ?? []).length > 0;
-  const convertiblesOutstanding = (ct.unconverted_safes ?? []).length + (ct.unconverted_notes ?? []).length;
-  const asOf = longDate(result.as_of);
-  const holderOf = (sec: string) => pkg.name(String(pkg.issuance(sec)?.stakeholder_id ?? ""));
+  const context = noteContext(result, longDate(result.as_of));
+  return result.report.notes.map((n) => noteLine(n, context, pkg));
+}
 
-  return result.report.notes.map((n) => {
-    const subject = n.subject ?? "";
-    const cls = pkg.name(subject);
-    switch (n.code) {
-      case "no_dividend_field":
-        return "OCF has no field for cumulative dividends. If a series has them, add them in the editor.";
-      case "no_conversion_group_field":
-        return "OCF has no field for series that must convert together. If the charter makes them vote as a class, add that in the editor.";
-      case "no_carve_out_field":
-        return "OCF has no field for a management carve-out. If the sale has one, add it in the editor.";
-      case "no_sale_date_field":
-        return `OCF has no field for the sale's date. ${hasNotes ? "Notes accrue interest up to it, so it's asked for below." : "Nothing here needs it."}`;
-      case "convertible_seniority_ignored":
-        return convertiblesOutstanding > 0
-          ? "Seniority among the SAFEs and notes is ignored: the ones still outstanding rank alike."
-          : `Seniority among the SAFEs and notes doesn't matter: none is outstanding on ${asOf}.`;
-      case "common_preference_ignored":
-        return `${cls} is common stock but gives a liquidation preference. Common has none, so it's ignored.`;
-      case "no_anti_dilution_field":
-        return `OCF has no field for ${possessive(cls)} anti-dilution, so it's read as none. A sale doesn't need it: any adjustment is already in the conversion price.`;
-      case "participation_cap_includes_preference": {
-        const s = security(subject);
-        if (s?.participation === "participating_capped") {
-          return `${possessive(cls)} participation cap is read as including its preference, so it gets at most ${String(s.cap_multiple)}x its issue price in all. OCF doesn't say which.`;
-        }
-        if (s?.participation === "non_participating") {
-          return `${possessive(cls)} participation cap equals its preference, so it's read as non-participating. OCF doesn't say whether a cap includes the preference.`;
-        }
-        return `${possessive(cls)} participation cap is read as including its preference. OCF doesn't say which.`;
+/** One of `readOcf`'s notes in plain English, as a cap table opened from the package has it. */
+export function noteLine(n: ImportNote, { asOf, security, convertiblesOutstanding, hasNotes }: NoteContext, pkg: Package): string {
+  const holderOf = (sec: string) => pkg.name(String(pkg.issuance(sec)?.stakeholder_id ?? ""));
+  const subject = n.subject ?? "";
+  const cls = pkg.name(subject);
+  switch (n.code) {
+    case "no_dividend_field":
+      return "OCF has no field for cumulative dividends. If a series has them, add them in the editor.";
+    case "no_conversion_group_field":
+      return "OCF has no field for series that must convert together. If the charter makes them vote as a class, add that in the editor.";
+    case "no_carve_out_field":
+      return "OCF has no field for a management carve-out. If the sale has one, add it in the editor.";
+    case "no_sale_date_field":
+      return `OCF has no field for the sale's date. ${hasNotes ? "Notes accrue interest up to it, so it's asked for below." : "Nothing here needs it."}`;
+    case "convertible_seniority_ignored":
+      return convertiblesOutstanding > 0
+        ? "Seniority among the SAFEs and notes is ignored: the ones still outstanding rank alike."
+        : `Seniority among the SAFEs and notes doesn't matter: none is outstanding on ${asOf}.`;
+    case "common_preference_ignored":
+      return `${cls} is common stock but gives a liquidation preference. Common has none, so it's ignored.`;
+    case "no_anti_dilution_field":
+      return `OCF has no field for ${possessive(cls)} anti-dilution, so it's read as none. A sale doesn't need it: any adjustment is already in the conversion price.`;
+    case "participation_cap_includes_preference": {
+      const s = security(subject);
+      if (s?.participation === "participating_capped") {
+        return `${possessive(cls)} participation cap is read as including its preference, so it gets at most ${String(s.cap_multiple)}x its issue price in all. OCF doesn't say which.`;
       }
-      case "conversion_rounding_not_modeled":
-        return `${possessive(cls)} conversion says how to round converted shares. spillpoint converts without rounding, so a payout can differ by a fraction of a share.`;
-      case "conversion_ratio_rounded":
-        return `${possessive(cls)} conversion ratio agrees with its prices only to the places they're written to. spillpoint uses its conversion price, the charter's defined term.`;
-      case "unrecognized_field":
-        return `${pkg.name(subject)} has a field spillpoint doesn't know, "${n.field ?? ""}". It's ignored.`;
-      case "issued_at_other_price": {
-        // Jordan's wording (04a review).
-        const iss = pkg.issuance(subject);
-        const clsId = String(iss?.stock_class_id ?? "");
-        const name = pkg.name(clsId);
-        const s = security(clsId);
-        const issued = amountOf(iss, "share_price");
-        const preference =
-          s && typeof s.original_issue_price === "string" ? new D(s.original_issue_price).times(typeof s.preference_multiple === "string" ? s.preference_multiple : "1") : null;
-        return (
-          `${possessive(holderOf(subject))} ${count(iss?.quantity ?? "0")} ${name} were issued at ${issued ? price(issued) : "another price"} but carry ${possessive(name)} ` +
-          `${preference ? `${price(preference)} ` : ""}preference. If they should be a separate series with a lower preference (as a SAFE's shares often are), set that up in the editor.`
-        );
+      if (s?.participation === "non_participating") {
+        return `${possessive(cls)} participation cap equals its preference, so it's read as non-participating. OCF doesn't say whether a cap includes the preference.`;
       }
-      case "expired_option_left_out": {
-        const iss = pkg.issuance(subject);
-        const strike = amountOf(iss, "exercise_price");
-        const what = String(iss?.compensation_type ?? iss?.plan_security_type) === "RSU" ? "RSUs" : `options${strike ? ` at ${strikeText(strike)}` : ""}`;
-        const when = typeof iss?.expiration_date === "string" ? ` on ${longDate(iss.expiration_date)}` : "";
-        return `${possessive(holderOf(subject))} ${count(iss?.quantity ?? "0")} ${what} expired${when}, before ${asOf}, so they're left out.`;
-      }
-      case "expired_warrant_left_out": {
-        const iss = pkg.issuance(subject);
-        const when = typeof iss?.warrant_expiration_date === "string" ? ` on ${longDate(iss.warrant_expiration_date)}` : "";
-        return `${possessive(holderOf(subject))} warrant expired${when}, before ${asOf}, so it's left out.`;
-      }
-      case "rsu_as_option":
-        return `${possessive(holderOf(subject))} RSUs are read as options with no strike: each delivers a share for nothing.`;
-      case "safe_exit_multiple_read_as_1":
-        return `${possessive(holderOf(subject))} SAFE gives no exit multiple, so at a sale it's paid its purchase amount, as a SAFE's Cash-Out Amount is.`;
-      case "note_cap_read_as_pre_money":
-        return `The cap on ${possessive(holderOf(subject))} note is read as pre-money, the only kind spillpoint models for a note. OCF doesn't say which.`;
-      // O9 (0.5.0 plan, answer 11): with another SAFE or note outstanding, the import refuses instead.
-      case "note_base_other_convertibles_ignored":
-        return `${possessive(holderOf(subject))} note counts other SAFEs and notes in the shares its cap divides by. None is outstanding beside it, so that changes nothing.`;
-      case "left_out_stakeholder":
-        return `${pkg.name(subject)} holds nothing on ${asOf}, so they're left out.`;
-      case "left_out_stock_class":
-        return `${cls} has nothing outstanding on ${asOf}, so it's left out.`;
-      case "not_in_manifest":
-        return `${subject} isn't in the package's manifest. It was read anyway.`;
-      default:
-        return `${n.code}${subject ? ` (${subject})` : ""}`;
+      return `${possessive(cls)} participation cap is read as including its preference. OCF doesn't say which.`;
     }
-  });
+    case "conversion_rounding_not_modeled":
+      return `${possessive(cls)} conversion says how to round converted shares. spillpoint converts without rounding, so a payout can differ by a fraction of a share.`;
+    case "conversion_ratio_rounded":
+      return `${possessive(cls)} conversion ratio agrees with its prices only to the places they're written to. spillpoint uses its conversion price, the charter's defined term.`;
+    case "unrecognized_field":
+      return `${pkg.name(subject)} has a field spillpoint doesn't know, "${n.field ?? ""}". It's ignored.`;
+    case "issued_at_other_price": {
+      // Jordan's wording (04a review).
+      const iss = pkg.issuance(subject);
+      const clsId = String(iss?.stock_class_id ?? "");
+      const name = pkg.name(clsId);
+      const s = security(clsId);
+      const issued = amountOf(iss, "share_price");
+      const preference =
+        s && typeof s.original_issue_price === "string" ? new D(s.original_issue_price).times(typeof s.preference_multiple === "string" ? s.preference_multiple : "1") : null;
+      return (
+        `${possessive(holderOf(subject))} ${count(iss?.quantity ?? "0")} ${name} were issued at ${issued ? price(issued) : "another price"} but carry ${possessive(name)} ` +
+        `${preference ? `${price(preference)} ` : ""}preference. If they should be a separate series with a lower preference (as a SAFE's shares often are), set that up in the editor.`
+      );
+    }
+    case "expired_option_left_out": {
+      const iss = pkg.issuance(subject);
+      const strike = amountOf(iss, "exercise_price");
+      const what = String(iss?.compensation_type ?? iss?.plan_security_type) === "RSU" ? "RSUs" : `options${strike ? ` at ${strikeText(strike)}` : ""}`;
+      const when = typeof iss?.expiration_date === "string" ? ` on ${longDate(iss.expiration_date)}` : "";
+      return `${possessive(holderOf(subject))} ${count(iss?.quantity ?? "0")} ${what} expired${when}, before ${asOf}, so they're left out.`;
+    }
+    case "expired_warrant_left_out": {
+      const iss = pkg.issuance(subject);
+      const when = typeof iss?.warrant_expiration_date === "string" ? ` on ${longDate(iss.warrant_expiration_date)}` : "";
+      return `${possessive(holderOf(subject))} warrant expired${when}, before ${asOf}, so it's left out.`;
+    }
+    case "rsu_as_option":
+      return `${possessive(holderOf(subject))} RSUs are read as options with no strike: each delivers a share for nothing.`;
+    case "safe_exit_multiple_read_as_1":
+      return `${possessive(holderOf(subject))} SAFE gives no exit multiple, so at a sale it's paid its purchase amount, as a SAFE's Cash-Out Amount is.`;
+    case "note_cap_read_as_pre_money":
+      return `The cap on ${possessive(holderOf(subject))} note is read as pre-money, the only kind spillpoint models for a note. OCF doesn't say which.`;
+    // O9 (0.5.0 plan, answer 11): with another SAFE or note outstanding, the import refuses instead.
+    case "note_base_other_convertibles_ignored":
+      return `${possessive(holderOf(subject))} note counts other SAFEs and notes in the shares its cap divides by. None is outstanding beside it, so that changes nothing.`;
+    case "left_out_stakeholder":
+      return `${pkg.name(subject)} holds nothing on ${asOf}, so they're left out.`;
+    case "left_out_stock_class":
+      return `${cls} has nothing outstanding on ${asOf}, so it's left out.`;
+    case "not_in_manifest":
+      return `${subject} isn't in the package's manifest. It was read anyway.`;
+    default:
+      // Every note readOcf and readOcfLedger give has its words, which the tests hold (12d1): a code is never shown.
+      return `The import noted something${subject ? ` about ${cls}` : ""} that this page has no words for yet. The summary to share, below, names it.`;
+  }
 }
 
 /** What was read, as one sentence: "10 holders; 3 classes of stock, 2 option classes and a warrant class; 2 SAFEs and a note; an unissued pool of 1,260,000." */
@@ -317,70 +367,89 @@ export interface Question {
   showWhen?: { key: string; value: string };
 }
 
+/** A blank's key: what it's a term of, and the term. */
+export const blankKey = (b: ImportBlank): string =>
+  b.plan != null ? `plan:${b.plan}:${b.field}` : `${b.security ? "security" : b.safe ? "safe" : "note"}:${b.security ?? b.safe ?? b.note}:${b.field}`;
+
+/** The terms a blank's question names: a series', a SAFE's or a note's, by id, from a cap table or from a history's events. */
+export interface Terms {
+  security: (id: string) => Json | undefined;
+  safe: (id: string) => Json | undefined;
+  note: (id: string) => Json | undefined;
+}
+
 /** One question for each blank the import left (O1, answer 4). */
 export function questions(result: CapTableImport, pkg: Package): Question[] {
   const ct = result.cap_table as { securities: Json[]; unconverted_safes?: Json[]; unconverted_notes?: Json[] };
-  return result.to_fill.map((blank) => {
-    const key = `${blank.security ? "security" : blank.safe ? "safe" : "note"}:${blank.security ?? blank.safe ?? blank.note}:${blank.field}`;
-    if (blank.security) {
-      const s = ct.securities.find((x) => x.id === blank.security)!;
-      const name = String(s.name);
-      switch (blank.field) {
-        case "participation":
-          return {
-            key, blank,
-            label: `Does ${name} participate?`,
-            hint:
-              s.cap_multiple != null
-                ? `OCF has no participation flag, and with no preference multiple its ${String(s.cap_multiple)}x cap can't settle it.`
-                : `OCF has no participation flag, and ${name} gives no participation cap, so it could be either.`,
-            choices: [
-              { value: "non_participating", label: "Non-participating: its preference, or converting, whichever pays more" },
-              { value: "participating", label: "Participating, without a cap: its preference, then a share of the rest as if converted" },
-              ...(s.cap_multiple != null ? [{ value: "participating_capped", label: `Participating, capped at ${String(s.cap_multiple)}x its issue price in all` }] : []),
-            ],
-          };
-        case "original_issue_price":
-          return { key, blank, label: `${possessive(name)} original issue price, a share`, hint: "OCF gives none: the price its investors paid for each share." };
-        case "preference_multiple":
-          return { key, blank, label: `${possessive(name)} liquidation preference, as a multiple of its issue price`, hint: "OCF gives none. 1 means 1x: its issue price back, a share." };
-        case "conversion_price":
-          return { key, blank, label: `${possessive(name)} conversion price, a share`, hint: "OCF gives no conversion right. It's usually the issue price, unless anti-dilution lowered it." };
-      }
+  const terms: Terms = {
+    security: (id) => ct.securities.find((x) => x.id === id),
+    safe: (id) => ct.unconverted_safes?.find((x) => x.id === id),
+    note: (id) => ct.unconverted_notes?.find((x) => x.id === id),
+  };
+  return result.to_fill.map((blank) => question(blank, terms, pkg));
+}
+
+/** A blank's question, in plain words. */
+export function question(blank: ImportBlank, terms: Terms, pkg: Package): Question {
+  const key = blankKey(blank);
+  if (blank.security) {
+    const s = terms.security(blank.security)!;
+    const name = String(s.name);
+    switch (blank.field) {
+      case "participation":
+        return {
+          key, blank,
+          label: `Does ${name} participate?`,
+          hint:
+            s.cap_multiple != null
+              ? `OCF has no participation flag, and with no preference multiple its ${String(s.cap_multiple)}x cap can't settle it.`
+              : `OCF has no participation flag, and ${name} gives no participation cap, so it could be either.`,
+          choices: [
+            { value: "non_participating", label: "Non-participating: its preference, or converting, whichever pays more" },
+            { value: "participating", label: "Participating, without a cap: its preference, then a share of the rest as if converted" },
+            ...(s.cap_multiple != null ? [{ value: "participating_capped", label: `Participating, capped at ${String(s.cap_multiple)}x its issue price in all` }] : []),
+          ],
+        };
+      case "original_issue_price":
+        return { key, blank, label: `${possessive(name)} original issue price, a share`, hint: "OCF gives none: the price its investors paid for each share." };
+      case "preference_multiple":
+        return { key, blank, label: `${possessive(name)} liquidation preference, as a multiple of its issue price`, hint: "OCF gives none. 1 means 1x: its issue price back, a share." };
+      case "conversion_price":
+        return { key, blank, label: `${possessive(name)} conversion price, a share`, hint: "OCF gives no conversion right. It's usually the issue price, unless anti-dilution lowered it." };
     }
-    if (blank.safe) {
-      const f = ct.unconverted_safes!.find((x) => x.id === blank.safe)!;
-      const who = pkg.name(String(f.holder));
-      return {
-        key, blank,
-        // Jordan's wording (04a2 review).
-        label: "Is this SAFE's cap pre-money or post-money?",
-        hint: `${possessive(who)} ${shortDollars(new D(String(f.purchase_amount)))} SAFE, capped at ${shortDollars(new D(String(f.valuation_cap)))}. OCF gives no conversion timing to say which.`,
-        choices: [
-          { value: "post_money", label: "Post-money" },
-          { value: "pre_money", label: "Pre-money" },
-        ],
-      };
-    }
-    const note = ct.unconverted_notes!.find((x) => x.id === blank.note)!;
-    const who = pkg.name(String(note.holder));
-    if (blank.field === "conversion_base") {
-      return {
-        key, blank,
-        label: `What does ${possessive(who)} note's cap divide by?`,
-        hint: "Its capitalization rules match neither reading spillpoint models.",
-        choices: [
-          { value: "with_pool", label: "The company's shares, options and unissued pool" },
-          { value: "without_pool", label: "The company's shares and options, without the unissued pool" },
-        ],
-      };
-    }
+  }
+  if (blank.safe) {
+    const f = terms.safe(blank.safe)!;
+    const who = pkg.name(String(f.holder));
     return {
       key, blank,
-      label: `${possessive(who)} note's repayment multiple at a sale`,
-      hint: "OCF gives no exit multiple, and spillpoint won't assume 1x. At a sale the note takes this multiple of principal plus interest, or converts, whichever pays more.",
+      // Jordan's wording (04a2 review).
+      label: "Is this SAFE's cap pre-money or post-money?",
+      hint: `${possessive(who)} ${shortDollars(new D(String(f.purchase_amount)))} SAFE, capped at ${shortDollars(new D(String(f.valuation_cap)))}. OCF gives no conversion timing to say which.`,
+      choices: [
+        { value: "post_money", label: "Post-money" },
+        { value: "pre_money", label: "Pre-money" },
+      ],
     };
-  });
+  }
+  const note = terms.note(blank.note!)!;
+  const who = pkg.name(String(note.holder));
+  if (blank.field === "conversion_base") {
+    return {
+      key, blank,
+      label: `What does ${possessive(who)} note's cap divide by?`,
+      hint: "Its capitalization rules match neither reading spillpoint models.",
+      choices: [
+        { value: "with_pool", label: "The company's shares, options and unissued pool" },
+        { value: "without_pool", label: "The company's shares and options, without the unissued pool" },
+      ],
+    };
+  }
+  return {
+    key, blank,
+    label: `${possessive(who)} note's repayment multiple at a sale`,
+    hint: "OCF gives no exit multiple, and spillpoint won't assume 1x. At a sale the note takes this multiple of principal plus interest, or converts, whichever pays more.",
+  };
 }
 
 /** A typed amount, written exactly: "$1.50" or "1,000" → "1.50", "1000". Null if it isn't a positive number. */
@@ -416,22 +485,27 @@ export function defaultTop(capTable: Json): string {
 export function filled(result: CapTableImport, answers: Record<string, string>): Json {
   const ct = structuredClone(result.cap_table) as Json & { securities: Json[]; unconverted_safes?: Json[]; unconverted_notes?: Json[] };
   for (const q of result.to_fill) {
-    const key = `${q.security ? "security" : q.safe ? "safe" : "note"}:${q.security ?? q.safe ?? q.note}:${q.field}`;
-    const answer = answers[key]!;
-    if (q.security) {
-      const s = ct.securities.find((x) => x.id === q.security)!;
-      s[q.field] = q.field === "participation" ? answer : exactAmount(answer);
-      if (q.field === "participation" && answer !== "participating_capped") s.cap_multiple = null;
-    } else if (q.safe) {
-      ct.unconverted_safes = ct.unconverted_safes!.map((f) => {
-        if (f.id !== q.safe) return f;
-        const { valuation_cap, cap_type: _blank, ...rest } = f;
-        return { ...rest, [answer === "post_money" ? "post_money_cap" : "pre_money_cap"]: valuation_cap };
-      });
-    } else {
-      const n = ct.unconverted_notes!.find((x) => x.id === q.note)!;
-      n[q.field] = q.field === "conversion_base" ? answer : exactAmount(answer);
-    }
+    const answer = answers[blankKey(q)]!;
+    if (q.security) fillSeries(ct.securities.find((x) => x.id === q.security)!, q.field, answer);
+    else if (q.safe) ct.unconverted_safes = ct.unconverted_safes!.map((f) => (f.id === q.safe ? safeWithCap(f, answer) : f));
+    else fillNote(ct.unconverted_notes!.find((x) => x.id === q.note)!, q.field, answer);
   }
   return ct;
+}
+
+/** A series' blank term filled in: one answered "participating, without a cap", or non-participating, has no cap. */
+export function fillSeries(series: Json, field: string, answer: string): void {
+  series[field] = field === "participation" ? answer : exactAmount(answer);
+  if (field === "participation" && answer !== "participating_capped") series.cap_multiple = null;
+}
+
+/** A SAFE whose cap's kind was blank, with its cap as the answer has it. */
+export function safeWithCap(safe: Json, answer: string): Json {
+  const { valuation_cap, cap_type: _blank, ...rest } = safe;
+  return { ...rest, [answer === "post_money" ? "post_money_cap" : "pre_money_cap"]: valuation_cap };
+}
+
+/** A note's blank term filled in. */
+export function fillNote(note: Json, field: string, answer: string): void {
+  note[field] = field === "conversion_base" ? answer : exactAmount(answer);
 }

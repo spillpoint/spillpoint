@@ -79,6 +79,11 @@ describe("the built page", () => {
     for (const words of ["Export to OCF", "Download the OCF package", "application/zip"]) expect(all, words).toContain(words);
   });
 
+  it("covers opening an OCF export with its history (12d1): its code is in the scripts these checks read", () => {
+    const all = scripts.map(({ text }) => text).join("\n");
+    for (const words of ["Open it with its history", "Its history can't be read as events", "The export gave no amount."]) expect(all, words).toContain(words);
+  });
+
   it("contains no way to send anything, and keeps nothing in browser storage", () => {
     const forbidden = /\bfetch\b|XMLHttpRequest|WebSocket|EventSource|sendBeacon|RTCPeerConnection|importScripts|serviceWorker|localStorage|sessionStorage|indexedDB|document\.cookie/g;
     const found = scripts.flatMap(({ file, text }) => [...text.matchAll(forbidden)].map((m) => `${file}: ${m[0]}`));

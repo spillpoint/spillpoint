@@ -13,7 +13,7 @@ import type { OcfFile } from "spillpoint";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App.tsx";
-import { openTab, shown } from "./parts.ts";
+import { asCapTable, openTab, shown } from "./parts.ts";
 import { buildExit, draftFromExit } from "../src/draft.ts";
 import { fromRounds } from "../src/rounds.ts";
 import { addEvent, buildRounds, moveEvent, removeEvent, setEvent, startingRounds } from "../src/roundsDraft.ts";
@@ -54,6 +54,7 @@ async function importQuillfern() {
   render(<App />);
   fireEvent.change(screen.getByLabelText(/Open a cap table export/), { target: { files: [zip("quillfern-macos.zip")] } });
   await screen.findByRole("region", { name: /^Importing / });
+  asCapTable();
   click("Use this cap table");
   await screen.findByText(/^Imported Quillfern Labs, Inc\./);
 }

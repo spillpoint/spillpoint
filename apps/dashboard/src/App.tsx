@@ -416,7 +416,9 @@ export function App() {
   const [unsaved, setUnsaved] = useState(false);
   const [fileStatus, setFileStatus] = useState<FileStatus>(null);
   // An import being reviewed, OCF or OCX: its report and questions come before its cap table is used (M6 plan, answer 9).
-  const [importing, setImporting] = useState<ImportSource | null>(null);
+  const [importing, setImporting] = useState<{ source: ImportSource; n: number } | null>(null);
+  /** Each export opened has a review of its own: one opened over another's starts afresh, with none of its choices or answers (12d1). */
+  const reviewImport = (source: ImportSource) => setImporting((was) => ({ source, n: (was?.n ?? 0) + 1 }));
   useUnsavedWarning(unsaved);
   // 11l3 review, item 2: on a phone, the start buttons' lines are shorter and, on Payouts, the notice follows the payouts card.
   const narrow = useNarrow();
@@ -652,7 +654,7 @@ export function App() {
         return;
       }
       setFileStatus(null);
-      setImporting(ocxSource(result, build.engineVersion));
+      reviewImport(ocxSource(result, build.engineVersion));
       return;
     }
     const result = await importOcf(picked);
@@ -661,28 +663,32 @@ export function App() {
       return;
     }
     setFileStatus(null);
-    setImporting(ocfSource(result, build.engineVersion));
+    reviewImport(ocfSource(result, build.engineVersion));
   };
-  /** An import's cap table, once its questions are answered, opens as a saved file would; it isn't saved until you save it. */
+  /**
+   * An import's cap table, once its questions are answered, opens as a saved file would; it isn't saved until you save it.
+   * With its history (12d1, P20), it opens as the company's events on the Ledger, Modeling starting as of its date.
+   */
   const applyImport = (use: ImportUse) => {
-    const start = {
+    const start: Start = {
       id: IMPORTED,
       label: `${use.name}, imported from ${use.source}`,
       fictional: false,
       draft: use.draft,
       name: use.name,
       defaultExitValue: middleOf(use.draft.range),
-      rounds: null,
-      origin: { date: use.asOf, issueOrder: use.issueOrder },
+      ...(use.record ? { rounds: use.record, where: LEDGER } : { rounds: null, origin: { date: use.asOf, issueOrder: use.issueOrder } }),
     };
+    const withHistory = use.record ? " with its history" : "";
     if (!use.addRound) {
-      begin(start, { kind: "done", text: `Imported ${use.name} from ${use.source}. It isn't saved yet: Save keeps it as a spillpoint file.` });
+      begin(start, { kind: "done", text: `Imported ${use.name} from ${use.source}${withHistory}. It isn't saved yet: Save keeps it as a spillpoint file.` });
       setUnsaved(true);
       return;
     }
     // "Use it to add a round" (05b3b): the table starts the company's rounds, and the Rounds tab opens at a round that
     // converts its SAFEs and notes. Until one does, the Payouts tab says why it can't pay out.
-    const made = roundOn(startingRounds(use.draft, start.origin), use.draft.range);
+    const on = use.record ? onRecord(use.record, null) : { ok: true as const, trials: startingRounds(use.draft, start.origin ?? null) };
+    const made = on.ok ? roundOn(on.trials, use.draft.range) : on;
     if (!made.ok) {
       setFileStatus({ kind: "problem", text: `A round can't be added to it yet. ${made.message}` });
       return;
@@ -693,7 +699,7 @@ export function App() {
     setSession((s) => ({ ...s, opening: made.key, where: { part: "modeling", tab: "rounds" } }));
     setFileStatus({
       kind: "done",
-      text: `Imported ${use.name} from ${use.source}, with a round to convert its SAFEs and notes. It isn't saved yet: Save keeps it as a spillpoint file.`,
+      text: `Imported ${use.name} from ${use.source}${withHistory}, with a round to convert its SAFEs and notes. It isn't saved yet: Save keeps it as a spillpoint file.`,
     });
   };
 
@@ -806,7 +812,8 @@ export function App() {
       {!noticeBelow && <GovernanceNote />}
       {importing && (
         <ImportReview
-          source={importing}
+          key={importing.n}
+          source={importing.source}
           onUse={applyImport}
           onCancel={() => setImporting(null)}
         />

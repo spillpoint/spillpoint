@@ -1,5 +1,7 @@
 // Opening an OCF export, clicked through in a simulated browser (M6, 04f): the report shows before the cap table is
-// used (answer 9), each term OCF leaves open is asked, and the cap table then opens as a saved file would.
+// used (answer 9), each term OCF leaves open is asked, and the cap table then opens as a saved file would. Since 12d1 an
+// export opens with its history unless "Open it as a cap table as of ..." is chosen, which gives this import exactly:
+// these tests choose it, and ocf-history.test.tsx opens the history.
 
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -8,6 +10,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App.tsx";
+import { asCapTable } from "./parts.ts";
 import { exitOf, payoutsAtBreakpoints } from "./payouts.ts";
 
 const cases = resolve(import.meta.dirname, "../../../cases");
@@ -38,6 +41,7 @@ describe("Quillfern Labs, from a zip", () => {
       expect(within(panel).getByRole("heading", { level: 2 }).textContent).toBe("Importing Quillfern Labs, Inc.");
       // Nothing is used yet: the payouts aren't on the page until you say so.
       expect(screen.queryByRole("tab", { name: "Payouts" })).toBeNull();
+      asCapTable();
       // The line for shares issued at another price, in Jordan's words (04a review).
       expect(
         within(panel).getByText(
@@ -66,6 +70,7 @@ describe("the terms OCF leaves open", () => {
     render(<App />);
     upload(packageOf("ocf-11-millrace"));
     const panel = await review();
+    asCapTable();
     const question = within(panel).getByRole("group", { name: "Does Series B Preferred participate?" });
     click("Use this cap table");
     expect(screen.getByRole("alert").textContent).toBe("Answer each question above first: every one changes who gets what.");

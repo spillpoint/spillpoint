@@ -26,7 +26,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { capTableJson, exampleContents } from "../src/rounds.ts";
 import { ANALYSIS_TIMEOUT } from "./analysis.ts";
-import { ledger, openTab, rounds, shown } from "./parts.ts";
+import { asCapTable, ledger, openTab, rounds, shown } from "./parts.ts";
 import { exitOf, payoutsAtBreakpoints, version7Text } from "./payouts.ts";
 
 type Json = Record<string, unknown>;
@@ -71,6 +71,7 @@ async function importQuillfern() {
   render(<App />);
   fireEvent.change(screen.getByLabelText(/Open a cap table export/), { target: { files: [zip("quillfern-macos.zip")] } });
   await screen.findByRole("region", { name: /^Importing / });
+  asCapTable();
   click("Use this cap table");
   await screen.findByText(/^Imported Quillfern Labs, Inc\./);
 }

@@ -11,6 +11,7 @@ import { ISSUE_PRICE, PLACEHOLDER, answerSets, checkExport } from "../src/ocfChe
 import type { EngineRuns } from "../src/ocfCheck.ts";
 import type { Picked } from "../src/ocfImport.ts";
 import type { OcxWorkbook } from "spillpoint";
+import { fixturePackage, historyFixtureNames } from "../../../packages/engine/test/support/history.ts";
 import { applyOcxChange } from "../../../packages/engine/test/support/ocx.ts";
 import type { OcxFixture } from "../../../packages/engine/test/support/ocx.ts";
 import { xlsxOf } from "./workbooks.ts";
@@ -62,6 +63,27 @@ function noConversionRight(): Picked[] {
   ];
 }
 
+/** The history cases' fixtures, each its change made to case 12's package (C22): 29 read, 20 refused. */
+const HISTORY_FIXTURES = ["history-03-read", "history-04-refused"].flatMap((c) =>
+  historyFixtureNames(c).map((name) => ({
+    case: c,
+    name,
+    picked: fixturePackage(c, name, "ocf-12-ledger").map((f): Picked => ({ name: f.name, bytes: new TextEncoder().encode(JSON.stringify(f.content)) })),
+  })),
+);
+
+/** history-04's refusals, each with its term and the type of the transaction, or other object, it's on. */
+function historyRefusals() {
+  const { fixtures } = JSON.parse(readFileSync(resolve(cases, "history-04-refused/expected.json"), "utf8")) as { fixtures: Record<string, { refused: { term: string; transaction: string } }> };
+  return {
+    terms: HISTORY_FIXTURES.filter((f) => f.case === "history-04-refused").map((f) => {
+      const { term, transaction } = fixtures[f.name]!.refused;
+      const objects = f.picked.flatMap((p) => (JSON.parse(new TextDecoder().decode(p.bytes)) as { items?: { id: string; object_type: string }[] }).items ?? []);
+      return { picked: f.picked, term, type: objects.find((o) => o.id === transaction)?.object_type };
+    }),
+  };
+}
+
 const check = async (picked: Picked[]) => (await checkExport(picked, "0.4.0")).filter((line) => !line.startsWith("Objects: "));
 
 describe("what it prints", () => {
@@ -78,6 +100,8 @@ describe("what it prints", () => {
         "safe_exit_multiple_read_as_1 2, unrecognized_field 1",
       "Unrecognized fields: board_seat 1",
       "Blanks: participation 1, repayment_multiple 1",
+      // Its history (12d1): the refusal's term and its transaction's type, and nothing else of it.
+      "History: refused, consolidation (TX_STOCK_CONSOLIDATION)",
       "Answer sets: 2 tried, of 2 possible",
       "set 1: #1 participation=non_participating, #2 repayment_multiple=placeholder: reads",
       "set 2: #1 participation=participating, #2 repayment_multiple=placeholder: reads",
@@ -94,10 +118,24 @@ describe("what it prints", () => {
 
   it("Quillfern, from a zip: nothing to fill in, and the engine reads it", async () => {
     const zip = resolve(import.meta.dirname, "fixtures/quillfern-macos.zip");
-    expect((await check([{ name: "quillfern-macos.zip", bytes: new Uint8Array(readFileSync(zip)) }])).slice(-2)).toEqual([
+    expect((await check([{ name: "quillfern-macos.zip", bytes: new Uint8Array(readFileSync(zip)) }])).slice(-5)).toEqual([
       "Blanks: none",
+      "History: read, 22 events",
+      "History notes: conversion_rounding_not_modeled 2, convertible_seniority_ignored 1, kept_in_lot 1, no_anti_dilution_field 2, no_carve_out_field 1, " +
+        "no_conversion_group_field 1, no_dividend_field 1, no_sale_date_field 1, no_term_sheet_field 2, participation_cap_includes_preference 2, " +
+        "plan_adoption_dated 1, purchase_amounts_worked_out 2, retracted_left_out 1, text_not_carried 4",
+      "History blanks: none",
       "The engine, with nothing to fill in: reads",
     ]);
+  });
+
+  it("a history (12d1): how many events, its notes' codes and its blanks; or its refusal's term, and its transaction's type", async () => {
+    expect((await check(packageOf("ocf-11-millrace"))).filter((l) => /^History(?! notes)/.test(l))).toEqual(["History: read, 15 events", "History blanks: participation 1"]);
+    const { terms } = historyRefusals();
+    expect(terms.length).toBe(20);
+    for (const { picked, term, type } of terms) {
+      expect((await check(picked)).filter((l) => l.startsWith("History"))).toEqual([`History: refused, ${term}${type ? ` (${type})` : ""}`]);
+    }
   });
 
   it("a refusal: its kind and term, and for a term that says little, the value behind it, never its subject", async () => {
@@ -111,7 +149,7 @@ describe("what it prints", () => {
 
 describe("a placeholder is printed as a word, never its value (#64)", () => {
   it("a conversion price with no conversion right: the class's issue price is used, and printed as the words", async () => {
-    expect((await check(noConversionRight())).slice(-3)).toEqual([
+    expect((await check(noConversionRight())).filter((l) => !l.startsWith("History")).slice(-3)).toEqual([
       "Blanks: conversion_price 1",
       "Answer sets: 1 tried, of 1 possible",
       `set 1: #1 conversion_price=${ISSUE_PRICE}: reads`,
@@ -163,6 +201,8 @@ describe("what it never prints", () => {
     ...packages.map((c) => [c, packageOf(c)] as [string, Picked[]]),
     ...fixtureCases.flatMap((c) => readdirSync(resolve(cases, c, "fixtures")).map((f) => [`${c}/${f}`, withFixture(c, f)] as [string, Picked[]])),
     ["a preferred class with no conversion right, at $1.37", noConversionRight()],
+    // 12d1: every fixture of case 12's package read with its history, and every one whose history is refused.
+    ...HISTORY_FIXTURES.map((f) => [`${f.case}/${f.name}`, f.picked] as [string, Picked[]]),
   ];
   /** Every answer a set line may print: a choice's own code, or a placeholder's word. */
   const PRINTABLE = new Set(["non_participating", "participating", "participating_capped", "pre_money", "post_money", "with_pool", "without_pool", PLACEHOLDER, ISSUE_PRICE]);

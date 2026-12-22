@@ -252,6 +252,8 @@ function fieldsFor(event: EventDraft, draft: RoundsDraft, onDraft: (d: RoundsDra
     json,
     /** The numbers a round worked out from its terms gave, beside the blank ones once it's recorded from its papers (11k1b). */
     trial: event.trial ?? null,
+    /** The purchases, by place, whose amounts an import worked out, until each is retyped (12d1). */
+    amountsWorkedOut: event.amountsWorkedOut ?? [],
     set,
     update,
     id,

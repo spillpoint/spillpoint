@@ -20,6 +20,7 @@ import type { Draft } from "./draft.ts";
 import { conversionLines, conversionRows } from "./conversions.ts";
 import { dateText, dollars, dollarsAndCents, halfUp, percent, possessive, sharePrice, strikeText, withoutCodes } from "./format.ts";
 import { safesOwnCompanyText } from "./saleLimits.ts";
+import { WORKED_OUT_AMOUNT, purchaseLots } from "./workedOutAmounts.ts";
 
 type Decimal = D;
 type Json = Record<string, unknown>;
@@ -43,6 +44,8 @@ export interface Rounds {
   documents?: Record<string, Paper[]>;
   /** The company's own papers, its certificate of incorporation, as the founder marked them (11k1): beside `documents`. */
   companyDocuments?: Paper[];
+  /** The purchases whose amounts an import worked out, by event id and lot (12d1, P20): the page's, never the engine's. */
+  workedOutAmounts?: Record<string, string[]>;
 }
 
 /** The events `buildCapTables` reads: a company's rounds, as every file before the ledger kept them (C14, R31). */
@@ -451,7 +454,7 @@ export function eventViews(rounds: Rounds, tables: TableAfter[]): EventView[] {
     const total = ct.positions.reduce((sum, p) => sum.plus(asConverted(p.security, p.shares)), ct.unissuedPool);
     const share = (n: Decimal) => (total.isZero() ? ZERO : n.div(total));
     const described = describe(ev, t, holder, security, i > 0 ? tables[i - 1]! : null, starting, papersLots);
-    const lines = described.lines;
+    const lines = [...described.lines, ...workedOutLines(ev, rounds.workedOutAmounts?.[t.event], holder)];
     // 11k2: the record's first plan's reserve is the plan's adoption (L4).
     const title = ev.type === "plan_increase" && rounds.events.findIndex((e) => e.type === "plan_increase") === i ? "Plan adopted" : described.title;
     const stakes = new Map<string, Decimal>();
@@ -613,6 +616,15 @@ function movementLines(t: LedgerTable, holder: Name, security: Name, papersLots:
   });
   if (!t.poolChange.isZero()) lines.push(`The unissued pool: ${signed(t.poolChange, count)} shares, ${count(t.capTable.unissuedPool)} after.`);
   return lines.length > 0 ? lines : ["Nothing held changed."];
+}
+
+/** 12d1 (P20): each purchase whose amount an import worked out, with the amount, and that the export gave none. */
+function workedOutLines(ev: Json, lots: readonly string[] | undefined, holder: Name): Line[] {
+  if (!lots) return [];
+  const all = purchaseLots(ev);
+  return ((ev.purchases as Json[] | undefined) ?? []).flatMap((p, i): Line[] =>
+    lots.includes(all[i]!) ? [{ text: `${possessive(holder(p.holder))} purchase of ${count(new D(String(p.shares)))} shares: ${dollarsAndCents(new D(String(p.amount)))}.`, details: [WORKED_OUT_AMOUNT] }] : [],
+  );
 }
 
 /**
