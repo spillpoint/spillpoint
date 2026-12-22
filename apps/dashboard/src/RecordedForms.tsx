@@ -14,9 +14,10 @@ import { convertibleChoices } from "./LedgerForms.tsx";
 import type { OpenBefore } from "./LedgerForms.tsx";
 import { ANTI_DILUTION, PARTICIPATION, RoundDividend, seniorityChoice, seniorityFor } from "./RoundsEditor.tsx";
 import type { Fields } from "./RoundsEditor.tsx";
-import { dollars, halfUp, possessive, sharePrice, withoutCodes } from "./format.ts";
+import { dollars, dollarsAndCents, halfUp, parseDollars, possessive, sharePrice, withoutCodes } from "./format.ts";
 import { buildRounds, eventTitle, holderNamer, setIn } from "./roundsDraft.ts";
 import type { EventDraft, RoundsDraft } from "./roundsDraft.ts";
+import { WORKED_OUT_AMOUNT } from "./workedOutAmounts.ts";
 
 type Json = Record<string, unknown>;
 
@@ -55,6 +56,14 @@ const RULES: Record<string, string> = {
   narrow_based: "narrow-based weighted average",
   full_ratchet: "full ratchet",
 };
+
+/** A purchase's amount, and, until it's retyped, that an import worked it out from its shares and price (12d1, P20). */
+function purchaseAmount(f: Fields, i: number) {
+  const path = `purchases[${i}].amount`;
+  if (!f.amountsWorkedOut.includes(i)) return f.text(path, "Amount ($)", { numeric: true, money: true });
+  const paid = parseDollars(f.value(path));
+  return f.text(path, "Amount ($)", { numeric: true, hint: `${paid ? `${dollarsAndCents(paid)}. ` : ""}${WORKED_OUT_AMOUNT}` });
+}
 
 /** What a round can't show yet, said once at the top of its form. */
 function WorkedNote({ worked }: { worked: Worked }) {
@@ -115,7 +124,7 @@ export function RecordedRoundFields(props: {
       {f.rows("purchases", "Purchase", { holder: "", amount: "", shares: "" }, (i) => (
         <>
           {f.holder(`purchases[${i}].holder`, "Investor")}
-          {f.text(`purchases[${i}].amount`, "Amount ($)", { numeric: true, money: true })}
+          {purchaseAmount(f, i)}
           {f.text(`purchases[${i}].shares`, "Shares issued", { numeric: true, hint: worksOut(w?.purchases.find((p) => p.event === String(json.id) && p.index === i)?.shares) })}
           {f.text(`purchases[${i}].lot`, "Lot (certificate number)", { hint: "If the papers give none, leave it blank: spillpoint names it after this event and the investor." })}
         </>
@@ -333,7 +342,7 @@ export function LaterClosingFields(props: { f: Fields; draft: RoundsDraft; event
       {f.rows("purchases", "Purchase", { holder: "", amount: "", shares: "" }, (i) => (
         <>
           {f.holder(`purchases[${i}].holder`, "Investor")}
-          {f.text(`purchases[${i}].amount`, "Amount ($)", { numeric: true, money: true })}
+          {purchaseAmount(f, i)}
           {f.text(`purchases[${i}].shares`, "Shares issued", { numeric: true, hint: worksOut(w?.purchases.find((p) => p.event === String(json.id) && p.index === i)?.shares) })}
           {f.text(`purchases[${i}].lot`, "Lot (certificate number)", { hint: "If the papers give none, leave it blank: spillpoint names it after this event and the investor." })}
         </>

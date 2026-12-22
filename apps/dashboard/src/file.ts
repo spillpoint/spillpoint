@@ -75,6 +75,11 @@
 // doesn't ask again. No payout reads them: {"ocf_answers": [{"file", "id", "field", "value"}]}. They go with any record,
 // a cap table entered directly or imported among them, and a save keeps only those an export still asks for.
 //
+// Since 12d1 a record opened from an OCF export with its history keeps, beside its papers, which purchases' amounts the
+// import worked out from their shares and price, the export giving none, by the event and the purchase's lot (L3):
+// {"worked_out_amounts": {"<event id>": ["<lot>", ...]}}. The events hold the amounts, as the import gave them, and never
+// say so themselves. Written only when any is marked, so a file without it is as it was.
+//
 // Since 11l1 Modeling can start as of a date, set by "Model from this date" on the Table: {"from": {"as_of":
 // "2024-03-01"}}, the record as of that date (L2), on a record of events with one dated on or before it.
 //
@@ -96,6 +101,7 @@ import { readDocuments, readPaperList } from "./papers.ts";
 import { fromRecord, fromRounds, lastOnOrBefore, stockIssuedIn } from "./rounds.ts";
 import type { ExitTerms, Rounds } from "./rounds.ts";
 import type { Origin } from "./roundsDraft.ts";
+import { readWorkedOutAmounts } from "./workedOutAmounts.ts";
 
 export const FORMAT = "spillpoint";
 export const VERSION = 8;
@@ -105,8 +111,8 @@ const FIELDS_7 = [
   "format", "version", "name", "cap_table", "as_of", "issue_order", "holders", "events", "cap_table_after_event", "carve_out", "range", "exit_date",
   "payment_schedules", "view",
 ];
-/** Version 8's (11j1a): since 11j2a a ledger's `company` and `plan` too, and since 11j2b2 the papers, `documents`. */
-const FIELDS_8 = ["format", "version", "name", "company", "holders", "plan", "events", "documents", "company_documents", "ocf_answers", "modeling", "view"];
+/** Version 8's (11j1a): since 11j2a a ledger's `company` and `plan` too, since 11j2b2 the papers, `documents`, and since 12d1 `worked_out_amounts`. */
+const FIELDS_8 = ["format", "version", "name", "company", "holders", "plan", "events", "documents", "worked_out_amounts", "company_documents", "ocf_answers", "modeling", "view"];
 const MODELING_FIELDS = ["from", "holders", "rounds", "range", "exit_date", "carve_out", "payment_schedules"];
 const VIEW_FIELDS = ["exit_value", "you"];
 /** Version 8's view: where you were, the part and its tab (11j1b), before the exit value and the holder you are. */
@@ -155,6 +161,8 @@ export function fileText(name: string, draft: Draft, view?: View, record?: Round
     events: kept.events,
     // The papers each event comes from (11j2b2): whether the founder has each, and a note. Only when any is marked.
     ...(kept.documents ? { documents: kept.documents } : {}),
+    // The purchases whose amounts an import worked out (12d1), only when there are any.
+    ...(kept.workedOutAmounts ? { worked_out_amounts: kept.workedOutAmounts } : {}),
     // The company's own papers (11k1), apart from the events', marked the same way.
     ...(kept.companyDocuments ? { company_documents: kept.companyDocuments } : {}),
     // An export to OCF's answers with no home in the record (11n), only when there are any.
@@ -332,7 +340,7 @@ function openVersion7(file: Json): Opening {
  * events or a cap table's starting table, before anything is built on it, so a problem says which part it's in.
  */
 function openRecord(file: Json): Opening {
-  const { company: companyRecord, holders, plan, events, documents: papers, company_documents: companyPapers, modeling } = file;
+  const { company: companyRecord, holders, plan, events, documents: papers, worked_out_amounts: workedOut, company_documents: companyPapers, modeling } = file;
   // 11k1: a record may have no events yet, a company started from its papers; it still lists its holders and events.
   if (!Array.isArray(holders) || !Array.isArray(events)) {
     return { message: "Its record needs its holders and its events: a cap table entered directly is one event, the cap table the company starts from." };
@@ -340,6 +348,9 @@ function openRecord(file: Json): Opening {
   // The papers each event comes from (11j2b2): only the record's events have them.
   const documents = papers == null ? undefined : readDocuments(papers, (events as Json[]).map((e) => String(e?.id)));
   if (typeof documents === "string") return { message: documents };
+  // The purchases whose amounts an import worked out (12d1).
+  const workedOutAmounts = workedOut == null ? undefined : readWorkedOutAmounts(workedOut, events as Json[]);
+  if (typeof workedOutAmounts === "string") return { message: workedOutAmounts };
   // The company's own papers (11k1), in a field of their own.
   const companyDocuments = companyPapers == null ? undefined : readPaperList(companyPapers, "Its company's papers, company_documents,");
   if (typeof companyDocuments === "string") return { message: companyDocuments };
@@ -366,7 +377,7 @@ function openRecord(file: Json): Opening {
   const record: Rounds = {
     holders: holders as Json[], events: events as Json[], after: noEvents ? "" : String(afterEvent), ...(asOf ? { asOf } : {}),
     ...(companyRecord != null ? { company: companyRecord as Json } : {}), ...(plan != null ? { plan: plan as Json } : {}),
-    ...(documents ? { documents } : {}), ...(companyDocuments ? { companyDocuments } : {}),
+    ...(documents ? { documents } : {}), ...(workedOutAmounts ? { workedOutAmounts } : {}), ...(companyDocuments ? { companyDocuments } : {}),
   };
   const trials = tried.events.length > 0 ? tried : null;
   const ledger = companyRecord != null || plan != null || documents != null || companyDocuments != null || (holders as Json[]).some((h) => h != null && typeof h === "object" && "kind" in h);

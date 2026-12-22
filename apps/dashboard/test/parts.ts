@@ -13,6 +13,9 @@ export function openTab(name: TabName) {
   fireEvent.click(screen.getByRole("tab", { name }));
 }
 
+/** On the review of an OCF export opened with its history, the other choice: its cap table alone, as every export opened until 12d1. */
+export const asCapTable = () => fireEvent.click(screen.getByRole("radio", { name: /^Open it as a cap table as of / }));
+
 /** The part and the tab shown: ["Modeling", "Payouts"]. */
 export function shown(): [string, string] {
   const part = screen.getByRole("tablist", { name: "Part" }).querySelector('[aria-selected="true"]')!.textContent!;

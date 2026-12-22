@@ -10,6 +10,8 @@ import { shownAs } from "./ocfSummary.ts";
 export interface AtUse {
   refusal: string;
   answers: string[];
+  /** Using an OCF export with its history (12d1), not its cap table alone. */
+  withHistory?: boolean;
 }
 
 const VERSION = /^[0-9A-Za-z.+-]{1,32}$/;
@@ -31,7 +33,7 @@ function tally(codes: Iterable<string>): Map<string, number> {
 
 /** The lines Use adds when it stops: the engine's code and each answer's kind (05a review). */
 export function atUseLines(atUse: AtUse | undefined): string[] {
-  return atUse ? [`Use: stopped, ${shownAs(atUse.refusal)}`, `Answers: ${atUse.answers.length ? atUse.answers.join(", ") : "none"}`] : [];
+  return atUse ? [`Use: stopped, ${shownAs(atUse.refusal)}${atUse.withHistory ? ", with its history" : ""}`, `Answers: ${atUse.answers.length ? atUse.answers.join(", ") : "none"}`] : [];
 }
 
 /** The summary: counts and codes only (O15), then the workbook's structure (OX2). */

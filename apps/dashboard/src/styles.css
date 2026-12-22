@@ -471,15 +471,18 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .import h3 { margin: 24px 0 8px; }
 .import__lines { padding-left: 20px; }
 .import__lines li { margin-bottom: 6px; }
+/* 12d1: the export's history, its two choices or why it has none to open, above what to check; and a line's own list, closed until opened. */
+.import__history { margin: 16px 0; }
+.import__which summary, .import__counts summary { cursor: pointer; color: var(--accent); }
+.import__which ul { padding-left: 20px; margin: 4px 0; }
 .import__counts { margin-top: 12px; }
-.import__counts summary { cursor: pointer; color: var(--accent); }
 .import__tallies { display: flex; flex-wrap: wrap; gap: 8px 48px; }
 .import__tallies h4 { margin: 12px 0 4px; font-size: 0.9375rem; }
 .import__tallies ul { margin: 0; padding-left: 20px; columns: 2; column-gap: 32px; }
 .import__question { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; margin: 0 0 12px; }
 .import__question[aria-invalid] { border-left: 4px solid var(--error); }
 .import__question legend { font-weight: 600; padding: 0 4px; }
-.import__choice { display: block; margin: 4px 0; }
+.import__choice { display: block; margin: 4px 0; padding-left: 1.75em; text-indent: -1.75em; }
 .import .field__hint { max-width: 64ch; }
 .import__question .field__hint { margin: 0 0 6px; }
 .import__actions { display: flex; gap: 12px; margin-top: 16px; }

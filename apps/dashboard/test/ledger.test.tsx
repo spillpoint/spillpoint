@@ -28,7 +28,7 @@ import { App } from "../src/App.tsx";
 import { withoutCodes } from "../src/format.ts";
 import { capTableJson } from "../src/rounds.ts";
 import { ANALYSIS_TIMEOUT } from "./analysis.ts";
-import { ledger, openTab, rounds, shown } from "./parts.ts";
+import { asCapTable, ledger, openTab, rounds, shown } from "./parts.ts";
 import { exitOf } from "./payouts.ts";
 
 type Json = Record<string, unknown>;
@@ -460,6 +460,7 @@ describe("the Ledger's top line (from the 11j1b review)", () => {
     const zip = new File([readFileSync(resolve(import.meta.dirname, "fixtures", "quillfern-macos.zip"))], "quillfern-macos.zip", { type: "application/zip" });
     fireEvent.change(screen.getByLabelText(/Open a cap table export/), { target: { files: [zip] } });
     await screen.findByRole("region", { name: /^Importing / });
+    asCapTable();
     click("Use this cap table");
     await screen.findByText(/^Imported Quillfern Labs, Inc\./);
   }

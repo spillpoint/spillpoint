@@ -4,19 +4,26 @@
 // can start a company's rounds instead (R31; 0.5.0 plan, 05b3b answers): "Use it to add a round" opens a priced round
 // that converts them. Since 0.6.0 (06g) it shows an OCX workbook's import too, with its own kinds of question, and
 // offers the summary to share (O15).
+//
+// Since 12d1 an OCF export opens with its history (P20): two choices at the top, its history, chosen to start, or today's
+// cap table as of its date, each with its own notes and questions. Its history becomes the record, its events on the
+// Ledger; the sale's terms asked here, the notes' sale date and the exit values, are Modeling's either way. An export
+// whose history can't be read opens as a cap table, with why at the top.
 
 import { useState } from "react";
-import { InputError, UnsupportedTermError, readExit } from "spillpoint";
+import { InputError, LedgerRefusal, UnsupportedTermError, readExit } from "spillpoint";
 
-import { NotShownYet, draftFromExit } from "./draft.ts";
+import { NotShownYet, buildExit, draftFromExit, scratchDraft, withoutStock } from "./draft.ts";
 import type { Draft } from "./draft.ts";
 import { Field } from "./fields.tsx";
-import { amountHint, parseDollars, possessive, withoutCodes } from "./format.ts";
+import { amountHint, dateText, parseDollars, possessive, withoutCodes } from "./format.ts";
 import type { ImportSource } from "./importSources.ts";
 import { defaultTop, longDate, summary } from "./ocfImport.ts";
 import type { Question } from "./ocfImport.ts";
 import { answered, shown } from "./ocxImport.ts";
 import type { AtUse } from "./ocxSummary.ts";
+import { fromRecord, stockIssuedIn } from "./rounds.ts";
+import type { Rounds } from "./rounds.ts";
 import { safesOwnCompanyText, saleLimitText } from "./saleLimits.ts";
 import { ShareSummary } from "./ShareSummary.tsx";
 
@@ -27,6 +34,8 @@ export interface ImportUse {
   /** The export's date, and the order its series, SAFEs and notes were issued in (O14), for "Add a round" (R31). */
   asOf: string;
   issueOrder: string[];
+  /** Opened with its history (P20): the record, its events. Without it, `draft` is a cap table imported on its own. */
+  record?: Rounds;
   /** Start the company's rounds on it at once, with a priced round that converts its SAFEs and notes. */
   addRound?: boolean;
 }
@@ -41,6 +50,7 @@ interface Props {
 function stoppedCode(e: unknown): string {
   if (e instanceof UnsupportedTermError) return e.term;
   if (e instanceof NotShownYet) return "not_shown_yet";
+  if (e instanceof LedgerRefusal) return "LedgerRefusal";
   if (e instanceof InputError) return "InputError";
   return "unexpected";
 }
@@ -58,7 +68,11 @@ function answerKinds(asked: Question[], answers: Record<string, string>): string
 
 export function ImportReview({ source, onUse, onCancel }: Props) {
   const { result } = source;
-  const asked = source.questions;
+  // P20: its history to start, when it has one the ledger can hold.
+  const [withHistory, setWithHistory] = useState(source.history != null);
+  const history = withHistory ? (source.history ?? null) : null;
+  const { questions: asked, lines } = history ?? source;
+  const report = history?.report ?? result.report;
   const hasNotes = ((result.cap_table as { unconverted_notes?: unknown[] }).unconverted_notes ?? []).length > 0;
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [saleDate, setSaleDate] = useState("");
@@ -73,6 +87,15 @@ export function ImportReview({ source, onUse, onCancel }: Props) {
   const answer = (changes: Record<string, string>) => {
     setAnswers((a) => ({ ...a, ...changes }));
     setMissing((m) => new Set([...m].filter((k) => !Object.keys(changes).some((c) => c === k || c.startsWith(`${k}:`)))));
+    setProblem(null);
+    setAtUse(undefined);
+    setOffer(null);
+  };
+
+  /** The other choice's notes and questions, with what stopped this one put away. An answer both ask for is kept. */
+  const choose = (next: boolean) => {
+    setWithHistory(next);
+    setMissing(new Set());
     setProblem(null);
     setAtUse(undefined);
     setOffer(null);
@@ -95,17 +118,30 @@ export function ImportReview({ source, onUse, onCancel }: Props) {
       setProblem("Answer each question above first: every one changes who gets what.");
       return;
     }
-    const exit = {
-      cap_table: source.filled(answers),
-      range: ["0", upTo!.toFixed()],
-      exit_values: [],
-      ...(hasNotes ? { exit_date: saleDate } : {}),
-    };
-    const chosen = (draft: Draft): ImportUse => ({ name: source.name, source: source.from, draft, asOf: result.as_of, issueOrder: result.issue_order });
+    const range: [string, string] = ["0", upTo!.toFixed()];
+    const record = history?.record(answers);
+    const chosen = (draft: Draft): ImportUse => ({ name: source.name, source: source.from, draft, asOf: result.as_of, issueOrder: result.issue_order, ...(record ? { record } : {}) });
     const stopped = (e: unknown, text: string) => {
       setProblem(text);
-      setAtUse({ refusal: stoppedCode(e), answers: answerKinds(asked, answers) });
+      setAtUse({ refusal: stoppedCode(e), answers: answerKinds(asked, answers), ...(record ? { withHistory: true } : {}) });
     };
+    let exit: { cap_table: Record<string, unknown> };
+    if (record) {
+      // Its history: the payouts are on the record as of the package's date, as "Model from this date" has them (P15).
+      if (!stockIssuedIn(record)) {
+        // 11k1: with no stock issued yet there's nothing to pay out, and the record opens as it is.
+        onUse(chosen(withoutStock({ ...scratchDraft(), range, exitDate: hasNotes ? saleDate : "" })));
+        return;
+      }
+      const built = fromRecord(record, range, hasNotes ? { exit_date: saleDate } : {}, () => false);
+      if (!built.ok) {
+        stopped(built.error, `This history can't be used yet. ${built.message}`);
+        return;
+      }
+      exit = buildExit(built.draft).json as unknown as typeof exit;
+    } else {
+      exit = { cap_table: source.filled(answers), range, exit_values: [], ...(hasNotes ? { exit_date: saleDate } : {}) } as typeof exit;
+    }
     try {
       readExit(exit, undefined, "import");
       onUse(chosen(draftFromExit(exit)));
@@ -241,24 +277,52 @@ export function ImportReview({ source, onUse, onCancel }: Props) {
         </p>
       )}
 
+      {source.historyRefused && <p className="notice import__history">{source.historyRefused}</p>}
+      {source.history && (
+        <fieldset className="import__question import__history">
+          <legend>{source.history.line}</legend>
+          <label className="import__choice">
+            <input type="radio" name="import-opens" checked={withHistory} onChange={() => choose(true)} /> Open it with its history
+          </label>
+          <label className="import__choice">
+            <input type="radio" name="import-opens" checked={!withHistory} onChange={() => choose(false)} /> Open it as a cap table as of {dateText(result.as_of)}
+          </label>
+        </fieldset>
+      )}
+
       <h3>What to check</h3>
       <ul className="import__lines">
-        {source.lines.map((line, i) => (
-          <li key={i}>{line}</li>
-        ))}
+        {lines.map((line, i) =>
+          typeof line === "string" ? (
+            <li key={i}>{line}</li>
+          ) : (
+            <li key={i}>
+              {line.text}
+              <details className="import__which">
+                <summary>Which ones</summary>
+                <ul>
+                  {line.details.map((d, k) => (
+                    <li key={k}>{d}</li>
+                  ))}
+                </ul>
+              </details>
+            </li>
+          ),
+        )}
       </ul>
+      {history && <p>Once it's opened, what's worth checking shows on the Ledger.</p>}
 
       <details className="import__counts">
         <summary>What was read</summary>
         <div className="import__tallies">
           <div>
-            <h4>Read, for the cap table</h4>
-            <ul>{count(result.report.read)}</ul>
+            <h4>{history ? "Read, for its history" : "Read, for the cap table"}</h4>
+            <ul>{count(report.read)}</ul>
           </div>
-          {Object.keys(result.report.not_needed).length > 0 && (
+          {Object.keys(report.not_needed).length > 0 && (
             <div>
               <h4>Read and set aside, since they don't change who gets what</h4>
-              <ul>{count(result.report.not_needed)}</ul>
+              <ul>{count(report.not_needed)}</ul>
             </div>
           )}
         </div>
@@ -292,7 +356,7 @@ export function ImportReview({ source, onUse, onCancel }: Props) {
             setMissing((m) => new Set([...m].filter((k) => k !== "top")));
           }}
           numeric
-          hint={amountHint(top) ?? "Ten times what comes ahead of common at a sale, rounded up. You can change it later in the editor."}
+          hint={amountHint(top) ?? `Ten times what comes ahead of common at a sale, rounded up. You can change it later ${history ? "on Payouts" : "in the editor"}.`}
           error={missing.has("top") ? "Enter an amount above zero." : null}
         />
       </div>

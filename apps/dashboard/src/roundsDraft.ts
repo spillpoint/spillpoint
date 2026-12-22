@@ -39,6 +39,7 @@ import type { Paper } from "./papers.ts";
 import { lastOnOrBefore, ledgerInput } from "./rounds.ts";
 import type { Rounds } from "./rounds.ts";
 import { dollars, pageDates, parseDollars, possessive } from "./format.ts";
+import { markedPlaces, marksKept, purchaseLots } from "./workedOutAmounts.ts";
 
 type Json = Record<string, unknown>;
 
@@ -62,6 +63,8 @@ export interface EventDraft {
   trialLabel?: string;
   /** 11k1b (P12): a round worked out from its terms, as it was before it was recorded in place, to put back. */
   workedOut?: Json;
+  /** 12d1 (P20): the purchases, by place, whose amounts an import worked out from their shares and price, until each is retyped. */
+  amountsWorkedOut?: number[];
 }
 
 /** A holder the events can name. One from the starting table is that table's own: named, and removed, on the Cap table tab. */
@@ -166,7 +169,8 @@ export function draftFromRounds(rounds: Rounds): RoundsDraft {
     if (ev.type !== "start") {
       const json = mapEvent(ev, keyOf, asPercent);
       // The event as the file gave it, for its numbers retyped (11j2c1, P9; every event since 11j2c2).
-      return { key: key(), json, loaded: structuredClone(json), ...papers(ev) };
+      const marked = markedPlaces(ev, rounds.workedOutAmounts?.[String(ev.id)]);
+      return { key: key(), json, loaded: structuredClone(json), ...papers(ev), ...(marked.length > 0 ? { amountsWorkedOut: marked } : {}) };
     }
     const { cap_table: _table, ...json } = ev;
     return { key: key(), json, ...papers(ev) };
@@ -336,10 +340,15 @@ export function buildRounds(d: RoundsDraft): Rounds {
     return normaliseAll(withIds, "") as Json;
   });
   const documents = documentsOf(d.events);
+  // The purchases whose amounts an import worked out (12d1), by the lots the record is built with.
+  const workedOut = Object.fromEntries(
+    d.events.flatMap((e, i) => (e.amountsWorkedOut ? [[String(e.json.id), purchaseLots(events[i]!).filter((_, k) => e.amountsWorkedOut!.includes(k))] as const] : [])),
+  );
   // The company record as typed on its card, its numbers without "$" and commas, as a ledger event's are (11j2b2).
   return {
     ...(d.company ? { company: asTypedAll(d.company) as Json } : {}), holders, ...(d.plan ? { plan: d.plan } : {}), events,
     ...(documents ? { documents } : {}),
+    ...(Object.keys(workedOut).length > 0 ? { workedOutAmounts: workedOut } : {}),
     // The company's own papers (11k1), only when any is marked.
     ...(d.companyPapers && d.companyPapers.length > 0 ? { companyDocuments: d.companyPapers } : {}),
     // 11l1: as of Modeling's date, the last event on or before it (L2), so everything that names one names it.
@@ -349,8 +358,17 @@ export function buildRounds(d: RoundsDraft): Rounds {
 
 // ---------- edits ----------
 
+/** An event's fields changed. A purchase whose amount an import worked out keeps its mark until the amount is retyped (12d1). */
 export function setEvent(d: RoundsDraft, key: string, json: Json): RoundsDraft {
-  return { ...d, events: d.events.map((e) => (e.key === key ? { ...e, json } : e)) };
+  return {
+    ...d,
+    events: d.events.map((e) => {
+      if (e.key !== key) return e;
+      const { amountsWorkedOut: marks, ...rest } = e;
+      const kept = marks ? marksKept(marks, e.json, json) : [];
+      return { ...rest, json, ...(kept.length > 0 ? { amountsWorkedOut: kept } : {}) };
+    }),
+  };
 }
 
 export function addHolder(d: RoundsDraft): RoundsDraft {
