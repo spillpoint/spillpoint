@@ -13,7 +13,7 @@ from the files there, nothing fetched while checking. The packages are those the
 `--export` checks one package the page's "Export to OCF" downloaded (11n) instead: its MD5s, and every file and object
 against its schema, its blanks all answered. It reads the .zip where it is and writes nothing.
 
-For each package it checks:
+For each package it checks, the Financings file and each purchase's cost basis among them since 12c2 (O16):
   - every file listed in the manifest with the MD5 of its text;
   - with its blanks filled in by the tests' stand-ins, the manifest and each file against its file schema, and each
     object against its own object's schema, found by its `object_type`;
@@ -187,6 +187,11 @@ def main() -> None:
                 fail(f"{fname} against {file_schema['title']}: a {content['items'][i].get('object_type')} item fits none of its types", where)
             for object_type, oid, obj, _ in objects(fname, content):
                 counts["objects"] += 1
+                # 12c2: each round's Financing, and each purchase written with its cost basis, checked like the rest.
+                if object_type == "FINANCING":
+                    counts["financings"] += 1
+                if object_type == "TX_STOCK_ISSUANCE" and "cost_basis" in obj:
+                    counts["cost bases"] += 1
                 schema = by_object.get(object_type)
                 if schema is None:
                     fail(f"{object_type} isn't an object type OCF 1.2.0 has", where)
@@ -245,6 +250,7 @@ def report(failures, counts, examples: int, export) -> None:
     packages = f"{counts['packages']} package{'' if counts['packages'] == 1 else 's'}"
     blanks = "" if export else f"; {counts['blanks']} blanks listed"
     print(f"{packages}, {counts['files']} files and {counts['objects']} objects checked against OCF {OCF_TAG}'s schemas{blanks}.")
+    print(f"Among them, {counts['financings']} Financings and {counts['cost bases']} stock issuances with a cost basis (12c2).")
     if not failures:
         print("The export passes: every MD5 matches, and every file and object is valid." if export else "Every package passes: every MD5 matches, every object is valid filled in, and its blanks are exactly what the schemas require.")
         return

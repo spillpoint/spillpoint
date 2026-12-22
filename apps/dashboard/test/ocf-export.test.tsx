@@ -191,7 +191,7 @@ describe("Quillfern exported as of Aug 1, 2024", () => {
     const { name, files } = await downloadedPackage();
     expect(name).toBe("quillfern-labs-inc-ocf-2024-08-01.zip");
     expect(downloads.at(-1)!.blob.type).toBe("application/zip");
-    expect(files.map((f) => f.name)).toEqual(["Manifest.ocf.json", "Stakeholders.ocf.json", "StockClasses.ocf.json", "StockPlans.ocf.json", "Transactions.ocf.json"]);
+    expect(files.map((f) => f.name)).toEqual(["Manifest.ocf.json", "Stakeholders.ocf.json", "StockClasses.ocf.json", "StockPlans.ocf.json", "Transactions.ocf.json", "Financings.ocf.json"]);
     // generated_at is the export's time, stamped by the page, not asked.
     const manifest = files[0]!.content as Json;
     expect(Date.parse(String(manifest.generated_at))).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);

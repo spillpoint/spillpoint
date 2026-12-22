@@ -568,7 +568,34 @@ describe("item 5: a split dated on or before its class's first issuance (O26)", 
 });
 
 describe("item 6: a balance at another exercise price than its lot's", () => {
-  it("a grant's: writeOcf's package of a grant partly cancelled, then repriced, reads with the lot repriced right after the cancellation", () => {
+  it("a grant's: a package whose cancellation leaves its balance at another price reads with the lot repriced right after it", () => {
+    // Case 12's tx-16 cancels 100,000 of Employee E's opt-e1 at $0.10, leaving its 50,000 as opt-e2 at $0.05, which
+    // tx-17 then exercises. writeOcf wrote one so until 12c2 (item 3); an export from elsewhere still can.
+    const files = applyPackageChange(packageFiles("ocf-12-ledger"), [
+      { op: "set", path: "tx-16.balance_security_id", value: "opt-e2" },
+      {
+        op: "add", file: "Transactions.ocf.json", after: "tx-16",
+        object: {
+          object_type: "TX_EQUITY_COMPENSATION_ISSUANCE", id: "tx-e2", date: "2023-03-01", security_id: "opt-e2", custom_id: "OPT-E2", stakeholder_id: "employee_e",
+          stock_plan_id: "plan", compensation_type: "OPTION_ISO", quantity: "50000", exercise_price: { amount: "0.05", currency: "USD" }, expiration_date: "2031-10-01",
+          termination_exercise_windows: [], security_law_exemptions: [],
+        },
+      },
+      { op: "set", path: "tx-17.security_id", value: "opt-e2" },
+    ]);
+    const r = readOcfLedger(files);
+    const events = r.ledger.events as Json[];
+    const at = events.findIndex((e) => e.id === "tx-16");
+    expect(events[at + 1]).toEqual({ id: "tx-16:reprice", date: "2023-03-01", type: "reprice", lot: "opt-e1", strike: "0.05" });
+    expect(r.sources.find((s) => s.event === "tx-16:reprice")!.from).toEqual(["tx-16", "tx-e2"]);
+    expect(r.report.notes).toContainEqual({ code: "balance_repriced", subject: "opt-e2" });
+    // From the cancellation on, the history's strike is readOcf's, on every date.
+    const { left } = checkOne(files, r, []);
+    expect(left).toEqual([]);
+    expect(checkTwo(files, r, [])).toEqual([]);
+  });
+
+  it("a grant's that writeOcf repriced: every security at its new strike from its grant date, so no balance_repriced (O18, 12c2)", () => {
     const ledger = {
       holders: [{ id: "ana", name: "Ana", kind: "person" }, { id: "ben", name: "Ben", kind: "person" }],
       plan: { id: "plan", name: "2021 Plan", returns_to_pool: true },
@@ -580,17 +607,10 @@ describe("item 6: a balance at another exercise price than its lot's", () => {
         { id: "r", date: "2023-01-01", type: "reprice", lot: "o1", strike: "0.2" },
       ],
     };
-    const files = writeOcf(ledger, "2024-06-30").files;
-    const r = readOcfLedger(files);
-    const events = r.ledger.events as Json[];
-    const at = events.findIndex((e) => e.id === "tx:c:1");
-    expect(events[at + 1]).toEqual({ id: "tx:c:1:reprice", date: "2022-01-01", type: "reprice", lot: "o1", strike: "0.2" });
-    expect(r.sources.find((s) => s.event === "tx:c:1:reprice")!.from).toEqual(["tx:c:1", "tx:c:2"]);
-    expect(r.report.notes).toContainEqual({ code: "balance_repriced", subject: "o1#2" });
-    // From the cancellation on, the history's strike is readOcf's, on every date.
-    const { left } = checkOne(files, r, []);
-    expect(left).toEqual([]);
-    expect(checkTwo(files, r, [])).toEqual([]);
+    const r = readOcfLedger(writeOcf(ledger, "2024-06-30").files);
+    expect(r.report.notes.map((n) => n.code)).not.toContain("balance_repriced");
+    expect((r.ledger.events as Json[]).find((e) => e.type === "grant_options")!.grants[0].strike).toBe("0.2");
+    expect((r.ledger.events as Json[]).map((e) => e.type)).not.toContain("reprice");
   });
 
   it("a warrant's: a reprice buildLedger refuses (L7), so ledger_refused in its words", () => {

@@ -484,13 +484,13 @@ At $1.0821 a share:
 
 ## Writing a ledger as an Open Cap Format package *(1.1.0)*
 
-`writeOcf(ledger, date)` writes the ledger as of a date as an [Open Cap Format](https://open-cap-table-coalition.github.io/Open-Cap-Format-OCF/) 1.2.0 package, the files another cap table tool reads: the manifest, with the company's name, incorporation date and state; each holder; each class of stock with its authorized shares; the plan; every lot as an issuance; and every event up to the date as its transactions, from the first issuance on.
+`writeOcf(ledger, date)` writes the ledger as of a date as an [Open Cap Format](https://open-cap-table-coalition.github.io/Open-Cap-Format-OCF/) 1.2.0 package, the files another cap table tool reads: the manifest, with the company's name, incorporation date and state; each holder; each class of stock with its authorized shares; the plan; every lot as an issuance; every event up to the date as its transactions, from the first issuance on; and *(1.2.0)* a Financing for each round, naming the issuances it made.
 
 - **What it gives:** each file's JSON (`content`) and its `text`, which the manifest's checksum is of, ready to zip. `readOcf` reads the files back to the ledger's table as of the date, with its issue order.
 - **What OCF has no field for** is listed in `notes`, as an import lists it: anti-dilution, cumulative dividends, series that must convert together, a series participating without a cap, a note's maturity, a SAFE's amendment (its terms are written as amended). So is each choice the export makes, under [`OcfExportNoteCode`](#ocfexportnotecode). Each note also says it in words, its `text`, naming holders and classes by name and events by their ids.
 - **What OCF asks for and the ledger doesn't record** is never guessed. Votes per share, a price paid that wasn't entered, a holder's kind, how a conversion rounds and the like are left out and listed in `toFill`, each by its file, its object's id and its field. Give them as `writeOcf(ledger, date, { fill })`, each with its `value`, and they're written in, with the checksums to match. Until each is filled in the package isn't complete OCF.
 - **Numbers** are written to OCF's 10 decimal places at most: a price with more is rounded half up, and noted.
-- **As OCF 1.2.0 has it:** a SAFE's and a note's exit multiple is a ratio, and a grant repriced by the date is written at its new exercise price, its earlier one and the repricing's date in its comments, since 1.2.0 has no repricing transaction. `readOcf` reads an exit multiple written either way, and a repricing transaction from a later OCF.
+- **As OCF 1.2.0 has it:** a SAFE's and a note's exit multiple is a ratio, and a grant repriced by the date is written at its new exercise price, every security of it, its first issuance and each balance *(1.2.0)*, its earlier one and the repricing's date in its comments, since 1.2.0 has no repricing transaction. A recorded round's purchase is written with its amount as its `cost_basis` *(1.2.0)*, and each series as it ranks on the date, since OCF gives a class one seniority. `readOcf` reads an exit multiple written either way, and a repricing transaction from a later OCF.
 
 The rules are in [`docs/ASSUMPTIONS.md`](https://github.com/spillpoint/spillpoint/blob/main/docs/ASSUMPTIONS.md), O16 to O21.
 
@@ -548,7 +548,7 @@ console.log(`  unissued pool ${read.cap_table.unissued_pool}`);
 Output:
 
 ```
-Manifest.ocf.json, Stakeholders.ocf.json, StockClasses.ocf.json, StockPlans.ocf.json, Transactions.ocf.json
+Manifest.ocf.json, Stakeholders.ocf.json, StockClasses.ocf.json, StockPlans.ocf.json, Transactions.ocf.json, Financings.ocf.json
 to fill: Transactions.ocf.json, tx:safe:1, seniority
 to fill: StockClasses.ocf.json, common, votes_per_share
 to fill: Manifest.ocf.json, the package, generated_at
@@ -1358,6 +1358,7 @@ How it wrote what it did:
 - `pool_written_as_plan`: a pool with no plan, written as a plan of its own. With `field` `default_cancellation_behavior`: once a grant has expired by the date, the plan is written as retiring cancelled grants, the pool the ledger has, since with no plan expired shares don't go back to it.
 - `repricing_written_as_issued`: a grant repriced by the date, written as issued at its new exercise price, its earlier one and the repricing's date in its comments, since OCF 1.2.0 has no repricing transaction.
 - `repurchase_return_left_out`: plan stock repurchased back to the pool, which OCF's repurchase can't say as spillpoint reads it.
+- `seniority_as_of_date` *(1.2.0)*: a series whose ranking a later round changed, written as it ranks on the export's date, since OCF has one seniority for each class.
 - `plan_overdrawn`: as of the date, grants are more than the plan reserves. OCF records it; `readOcf` refuses an overdrawn plan.
 - `start_issue_order`: a starting table's order puts a SAFE or note before a series, which can't come back from one date.
 - `start_class_renamed`: a starting table's option or warrant class with a name other than an import gives it.

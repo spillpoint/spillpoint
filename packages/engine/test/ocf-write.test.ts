@@ -13,7 +13,7 @@ import { ImportRefusal, buildLedger, ledgerAsOf, readOcf } from "../src/index.ts
 import { md5 } from "../src/md5.ts";
 import { type OcfExport, writeOcf } from "../src/ocf-write.ts";
 import { readCaseFile } from "./support/cases.ts";
-import { comparableTable, withPricesAt } from "./support/ledger.ts";
+import { applyLedgerChange, comparableTable, withPricesAt } from "./support/ledger.ts";
 import { packageFiles } from "./support/ocf.ts";
 import { LEDGERS, ROUND_CASES, eventDates, filledExport, kinds, lapsedPool, millraceRecorded, quillfern, roundCaseLedger, rsus } from "./support/ocf-write.ts";
 import { capTableJson } from "./support/write.ts";
@@ -163,8 +163,8 @@ describe("every round case, read as a ledger (L1), round-trips at each event's d
 describe("the package", () => {
   const out = written(quillfern, "2025-12-31");
 
-  it("is a manifest and the four files it lists, each with its text's MD5", () => {
-    expect(out.files.map((f) => f.name)).toEqual(["Manifest.ocf.json", "Stakeholders.ocf.json", "StockClasses.ocf.json", "StockPlans.ocf.json", "Transactions.ocf.json"]);
+  it("is a manifest and the five files it lists, each with its text's MD5, its Financings the sixth (12c2)", () => {
+    expect(out.files.map((f) => f.name)).toEqual(["Manifest.ocf.json", "Stakeholders.ocf.json", "StockClasses.ocf.json", "StockPlans.ocf.json", "Transactions.ocf.json", "Financings.ocf.json"]);
     const manifest = out.files[0]!.content;
     expect(manifest).toMatchObject({ file_type: "OCF_MANIFEST_FILE", ocf_version: "1.2.0", as_of: "2025-12-31" });
     for (const f of out.files.slice(1)) {
@@ -449,6 +449,18 @@ describe("a repricing, which OCF 1.2.0 has no transaction for (L7, O18)", () => 
     for (const date of eventDates(quillfern)) {
       expect(transactionsOf(writeOcf(quillfern, date)).map((t) => t.object_type)).not.toContain("TX_EQUITY_COMPENSATION_REPRICING");
       expectRoundTrip(quillfern, date);
+    }
+  });
+
+  it("writes every security of a grant at its new strike, its first issuance and the balance a cancellation left (O18, 12c2)", () => {
+    // Employee E's opt-e1 is cancelled in part on Mar 1, 2023, so it's opt-e1 and its balance; then the grant is repriced.
+    const ledger = applyLedgerChange(quillfern, [{ op: "insert_after", event: "cancel_e1", new: { id: "e_reprice", date: "2023-03-15", type: "reprice", lot: "opt-e1", strike: "0.05" } }]);
+    const out = writeOcf(ledger, "2023-03-15");
+    const grant = transactionsOf(out).filter((t) => t.object_type === "TX_EQUITY_COMPENSATION_ISSUANCE" && String(t.security_id).startsWith("opt-e1"));
+    expect(grant.map((t) => t.security_id)).toEqual(["opt-e1", "opt-e1#2"]);
+    for (const t of grant) {
+      expect(t.exercise_price, String(t.security_id)).toEqual({ amount: "0.05", currency: "USD" });
+      expect(t.comments).toEqual(["Repriced on 2023-03-15: its exercise price was $0.10 a share before then."]);
     }
   });
 
