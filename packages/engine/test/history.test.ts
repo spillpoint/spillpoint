@@ -296,6 +296,32 @@ describe("history-03, 29 fixtures, each one change to case 12's package, by hand
   });
 });
 
+// ---------- the issuer's answers (O22; 12d2) ----------
+
+describe("an export answer about the issuer is the package's own issuer's, whatever its id", () => {
+  // Both locked packages are Delaware companies, whose country the export writes itself, so no case asks this.
+  const withIssuer = (change: (issuer: Json) => void) => {
+    const files = structuredClone(packageFiles("ocf-12-ledger"));
+    change((files.find((f) => (f.content as Json).file_type === "OCF_MANIFEST_FILE")!.content as Json).issuer);
+    return readOcfLedger(files);
+  };
+  const country = (r: OcfLedgerImport) => r.export_answers.filter((a) => a.field === "country_of_formation");
+
+  it("gives the country of a company formed outside the US, which an export asks for", () => {
+    const r = withIssuer((i) => Object.assign(i, { country_of_formation: "CA", country_subdivision_of_formation: "ON" }));
+    expect(country(r)).toEqual([{ file: "Manifest.ocf.json", id: "issuer", field: "country_of_formation", value: "CA" }]);
+  });
+
+  it("gives the country where the package names no state, and nothing where it names neither", () => {
+    expect(country(withIssuer((i) => delete i.country_subdivision_of_formation)).map((a) => a.value)).toEqual(["US"]);
+    const neither = withIssuer((i) => {
+      delete i.country_subdivision_of_formation;
+      delete i.country_of_formation;
+    });
+    expect(country(neither)).toEqual([]);
+  });
+});
+
 // ---------- history-04: the refusals ----------
 
 /** What readOcfLedger throws, as a case writes a refusal: `refused` for a HistoryRefusal, `import_refused` for readOcf's. */

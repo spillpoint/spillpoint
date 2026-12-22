@@ -70,6 +70,12 @@ export interface OcfExport {
 export interface WriteOcfOptions {
   /** Blanks filled in, each naming one the export lists (O17). */
   fill?: OcfFill[];
+  /**
+   * The purchases whose amounts were worked out from their shares and price, not read from the papers (O16, O25): by the
+   * event id of their recorded round or later closing, each purchase's lot as the ledger names it (L3). OCF's cost basis
+   * is the total paid, so these are written with none, and an import works the same amounts out again.
+   */
+  workedOutAmounts?: Record<string, readonly string[]>;
 }
 
 export const OCF_FILES = {
@@ -106,6 +112,43 @@ function stateCode(state: string): string | null {
   const s = state.trim().replace(/^(state|commonwealth)\s+of\s+/i, "");
   if (/^[A-Za-z]{2}$/.test(s) && Object.values(US_STATES).includes(s.toUpperCase())) return s.toUpperCase();
   return US_STATES[s.toLowerCase()] ?? null;
+}
+
+/** L3: each purchase's lot in a recorded round or a later closing: the one given, else `<event>:<holder>`, then `:2`, `:3` for more of the holder's with none. */
+function purchaseLots(ev: Json): string[] {
+  const lines = new Map<string, number>();
+  return ((ev.purchases as Json[] | undefined) ?? []).map((p) => {
+    if (p.lot != null) return p.lot as string;
+    const holder = p.holder as string;
+    const n = (lines.get(holder) ?? 0) + 1;
+    lines.set(holder, n);
+    return `${ev.id as string}:${holder}${n === 1 ? "" : `:${n}`}`;
+  });
+}
+
+/**
+ * O16: the purchases whose amounts were worked out, by event, each checked against the whole ledger, so one after the
+ * export's date is known too. An event that isn't a recorded round or a later closing, or a lot none of its purchases
+ * has, is an `InputError`: an amount left out by a mistyped name would otherwise be written as what was paid.
+ */
+function readWorkedOutAmounts(given: unknown, events: readonly Json[]): Map<string, Set<string>> {
+  const at = "options.workedOutAmounts";
+  const out = new Map<string, Set<string>>();
+  if (given === undefined) return out;
+  if (typeof given !== "object" || given === null || Array.isArray(given)) throw new InputError(at, "should be each event's purchases by their lots, { [event id]: [lot] }");
+  for (const [id, lots] of Object.entries(given)) {
+    const ev = events.find((e) => e.id === id);
+    if (ev?.type !== "recorded_round" && ev?.type !== "later_closing") {
+      throw new InputError(`${at}.${id}`, `${ev ? `event ${id} isn't a recorded round or a later closing` : `the ledger has no event ${id}`}, so it has no recorded purchase (O16)`);
+    }
+    if (!Array.isArray(lots)) throw new InputError(`${at}.${id}`, "should be a list of its purchases' lots");
+    const known = purchaseLots(ev);
+    lots.forEach((lot: unknown, k) => {
+      if (typeof lot !== "string" || !known.includes(lot)) throw new InputError(`${at}.${id}[${k}]`, `${String(lot)} isn't the lot of a purchase in event ${id} (O16)`);
+    });
+    out.set(id, new Set(lots as string[]));
+  }
+  return out;
 }
 
 /** A fraction of bigints, for a split's ratio and the product of a date's splits (O19). */
@@ -212,6 +255,7 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
   const all = buildLedger(value, path);
   const ledger = readLedger(value, path);
   const raw = value as Json;
+  const workedOut = readWorkedOutAmounts(options.workedOutAmounts, ledger.events);
 
   let last = -1;
   ledger.events.forEach((ev, i) => {
@@ -814,7 +858,8 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
     }
     const financing = financings.get(roundId)!;
     const issued = (n: number) => financing.issuances.push(w.transactions[n]!.id as string);
-    // O16, O25 (12c2): a recorded purchase's amount, from its papers, as OCF's cost basis, the total paid for it.
+    // O16, O25 (12c2): a recorded purchase's amount, from its papers, as OCF's cost basis, the total paid for it. One
+    // worked out from its shares and price isn't what the papers say was paid, so it has none (12d2).
     const purchases = ev.type === "recorded_round" || ev.type === "later_closing" ? ((ev.purchases as Json[] | undefined) ?? []) : [];
     let purchaseAt = 0;
     moves.forEach((m, k) => {
@@ -856,7 +901,7 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
         if (s?.kind !== "preferred") return;
         issued(n);
         const paid = purchases.find((p) => p.lot === m.lot) ?? purchases.filter((p) => p.lot == null)[purchaseAt++];
-        if (paid?.amount != null) w.transactions[n]!.cost_basis = money(new D(String(paid.amount)), w.transactions[n]!.security_id as string, "cost_basis");
+        if (paid?.amount != null && !workedOut.get(event)?.has(m.lot)) w.transactions[n]!.cost_basis = money(new D(String(paid.amount)), w.transactions[n]!.security_id as string, "cost_basis");
       }
     });
     if (recorded && ev.type === "recorded_round") {

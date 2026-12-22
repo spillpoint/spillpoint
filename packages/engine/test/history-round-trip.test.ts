@@ -7,11 +7,14 @@
 
 import { describe, expect, it } from "vitest";
 
-import { buildLedger, ledgerAsOf, readOcf, readOcfLedger, writeOcf } from "../src/index.ts";
+import { createHash } from "node:crypto";
+
+import { InputError, buildLedger, ledgerAsOf, readOcf, readOcfLedger, writeOcf } from "../src/index.ts";
 import { type CheckThree, type Refused, checkThree, differencesFrom } from "./support/history-round-trip.ts";
-import { fixturePackage } from "./support/history.ts";
+import { fillLedger, fixturePackage } from "./support/history.ts";
 import { applyLedgerChange } from "./support/ledger.ts";
-import { eventDates, filledExport, millraceRecorded, quillfern, roundTripLedgers } from "./support/ocf-write.ts";
+import { packageFiles } from "./support/ocf.ts";
+import { eventDates, everyPurchase, filledExport, millraceRecorded, quillfern, roundTripLedgers } from "./support/ocf-write.ts";
 
 type Json = Record<string, any>;
 
@@ -59,6 +62,113 @@ describe("writeOcf's Financing for each round, and a recorded purchase's cost ba
     const r = readOcfLedger(filledExport(millraceRecorded, "2022-06-30").files);
     const seed = (r.ledger.events as Json[]).find((e) => e.type === "recorded_round")!;
     expect(seed.conversions.map((c: Json) => (typeof c.series === "string" ? c.series : c.series.id))).toEqual(["seed_safes", "seed_safes"]);
+  });
+});
+
+// ---------- amounts worked out, not paid (O16; 12d2) ----------
+
+/** A history whose package gives no cost basis: its rounds' amounts are worked out from their shares and price (O25). */
+const historyOf = (caseName: string, fill: Json[] = []): Json => fillLedger(readOcfLedger(packageFiles(caseName)).ledger as Json, fill);
+const millraceHistory = historyOf("ocf-11-millrace", [{ security: "series_b", field: "participation", value: "non_participating" }]);
+const quillfernHistory = historyOf("ocf-12-ledger");
+const basisOf = (files: { name: string; content: unknown }[]) => Object.fromEntries(transactionsOf(files).filter((t) => t.cost_basis).map((t) => [t.security_id, t.cost_basis.amount]));
+
+describe("writeOcf's workedOutAmounts: a purchase whose amount was worked out has no cost basis (O16, 12d2)", () => {
+  it.each([
+    ["Millrace", millraceHistory],
+    ["Quillfern", quillfernHistory],
+  ])("%s's history: with every purchase named, no cost basis is written, and nothing else changes but the checksum", (_, ledger) => {
+    const all = everyPurchase(ledger)!;
+    const lots = Object.values(all).flat();
+    const [plain, marked] = [writeOcf(ledger, "2025-12-31"), writeOcf(ledger, "2025-12-31", { workedOutAmounts: all })];
+    expect(Object.keys(basisOf(plain.files)).sort()).toEqual([...lots].sort());
+    expect(basisOf(marked.files)).toEqual({});
+    const less = structuredClone(plain.files.map((f) => ({ name: f.name, content: f.content as Json })));
+    for (const t of transactionsOf(less)) delete t.cost_basis;
+    const checksums = (c: Json) => ({ ...c, transactions_files: null });
+    for (const [i, f] of marked.files.entries()) expect(i === 0 ? checksums(f.content) : f.content, f.name).toEqual(i === 0 ? checksums(less[i]!.content) : less[i]!.content);
+    const text = marked.files.find((f) => f.name === "Transactions.ocf.json")!.text;
+    expect((marked.files[0]!.content as Json).transactions_files[0].md5).toBe(createHash("md5").update(text).digest("hex"));
+    expect(marked.toFill).toEqual(plain.toFill);
+    // No note of its own, and none on a number that isn't written.
+    expect(marked.notes).toEqual(plain.notes.filter((n) => n.field !== "cost_basis"));
+  });
+
+  it("leaves out only the purchases named: Harbor Lane's beside Ridgeline's 9,000,000", () => {
+    const retyped = applyLedgerChange(millraceHistory, [{ op: "set", path: "events.series_a.purchases[0].amount", value: "9000000" }]);
+    const { series_a: _, ...others } = everyPurchase(retyped)!;
+    expect(basisOf(writeOcf(retyped, "2025-03-31", { workedOutAmounts: { ...others, series_a: ["sec-17"] } }).files)).toEqual({ "sec-16": "9000000" });
+  });
+
+  it("takes a later closing's purchase by its own event, and one after the export's date", () => {
+    const later = readOcfLedger(fixturePackage("history-03-read", "later-closing.json", "ocf-12-ledger")).ledger as Json;
+    const closing = (later.events as Json[]).find((e) => e.type === "later_closing")!;
+    const mark = { [closing.id]: closing.purchases.map((p: Json) => p.lot as string) };
+    const [plain, marked] = [writeOcf(later, "2025-12-31"), writeOcf(later, "2025-12-31", { workedOutAmounts: mark })].map((o) => Object.keys(basisOf(o.files)));
+    expect(plain!.filter((lot) => !marked!.includes(lot))).toEqual(mark[closing.id]);
+    expect(() => writeOcf(later, "2022-01-01", { workedOutAmounts: mark })).not.toThrow();
+  });
+
+  it("names a purchase with no lot of its own as the ledger does, <event>:<holder>, then :2 (L3)", () => {
+    const ledger = structuredClone(millraceRecorded) as Json;
+    const round = (ledger.events as Json[]).find((e) => e.id === "series_a")!;
+    const half = { holder: round.purchases[0].holder, amount: "1000000", shares: 1000 };
+    round.purchases = [half, { ...half }];
+    const lots = [`series_a:${half.holder}`, `series_a:${half.holder}:2`];
+    expect(Object.keys(basisOf(writeOcf(ledger, round.date).files)).filter((l) => l.startsWith("series_a:"))).toEqual(lots);
+    expect(Object.keys(basisOf(writeOcf(ledger, round.date, { workedOutAmounts: { series_a: [lots[1]!] } }).files)).filter((l) => l.startsWith("series_a:"))).toEqual([lots[0]]);
+  });
+
+  it.each([
+    ["an event the ledger hasn't", { series_z: ["sec-16"] }, "options.workedOutAmounts.series_z", /no event series_z/],
+    ["an event that isn't a round as recorded or a later closing", { "tx-04": ["safe_priya"] }, "options.workedOutAmounts.tx-04", /isn't a recorded round or a later closing/],
+    ["a lot another round's purchase has", { series_a: ["sec-16", "sec-22"] }, "options.workedOutAmounts.series_a[1]", /sec-22 isn't the lot of a purchase in event series_a/],
+    ["a conversion's lot", { seed: ["sec-11"] }, "options.workedOutAmounts.seed[0]", /sec-11 isn't the lot of a purchase/],
+    ["lots that aren't a list", { series_a: "sec-16" }, "options.workedOutAmounts.series_a", /list of its purchases' lots/],
+    ["a list in place of events", ["sec-16"], "options.workedOutAmounts", /each event's purchases/],
+  ])("refuses %s as an InputError", (_, workedOutAmounts, path, words) => {
+    try {
+      writeOcf(millraceHistory, "2025-12-31", { workedOutAmounts: workedOutAmounts as never });
+      expect.unreachable();
+    } catch (e) {
+      expect(e).toBeInstanceOf(InputError);
+      expect((e as InputError).path).toBe(path);
+      expect((e as InputError).message).toMatch(words);
+    }
+  });
+
+  it("read again, the same purchases' amounts are worked out again, the same, and each round says so", () => {
+    for (const ledger of [millraceHistory, quillfernHistory]) {
+      const all = everyPurchase(ledger)!;
+      const back = readOcfLedger(filledExport(ledger, "2025-12-31", { workedOutAmounts: all }).files);
+      const amounts = (l: Json) => (l.events as Json[]).filter((e) => e.type === "recorded_round").map((e) => e.purchases.map((p: Json) => [p.lot, p.amount]));
+      expect(amounts(back.ledger as Json)).toEqual(amounts(ledger));
+      expect(back.report.notes.filter((n) => n.code === "purchase_amounts_worked_out").map((n) => n.subject)).toEqual(Object.keys(all).map((id) => `financing:${id}`));
+    }
+  });
+
+  it.each([
+    ["Millrace's history", millraceHistory],
+    ["Quillfern's history", quillfernHistory],
+  ])("check 3 on %s, every purchase named: its package gives its table as of every date up to the export's", (_, ledger) => {
+    for (const date of eventDates(ledger)) {
+      const named = everyPurchase(ledger)!;
+      const c = checkThree(ledger, date, { workedOutAmounts: named });
+      expect({ date, outcome: c.outcome, differences: c.differences }).toEqual({ date, outcome: "read", differences: [] });
+    }
+  });
+
+  it("without it, every ledger case's and round case's package is byte for byte what it was before the option (main at 42fabfc)", () => {
+    const hash = createHash("sha256");
+    for (const { ledger, dates } of roundTripLedgers()) {
+      for (const date of dates) {
+        const out = writeOcf(ledger, date);
+        for (const f of out.files) hash.update(`${f.name}\n${f.text}`);
+        hash.update(JSON.stringify([out.notes, out.toFill]));
+      }
+    }
+    // Worked out by main's own writeOcf on the same 534 packages. A step that means to change what's written changes it here.
+    expect(hash.digest("hex")).toBe("e6e17d5469a2945343304de4fc161d78fc906b70e2da6e84279aa8510756407c");
   });
 });
 

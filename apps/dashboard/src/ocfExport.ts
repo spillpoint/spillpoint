@@ -10,9 +10,13 @@
 // event (L6). Every other answer is kept in the file, in a field of its own, `ocf_answers` (C13), so the next export
 // doesn't ask again; no payout reads it. A pool's plan name stays there: a plan record changes how the pool works (L4). A save drops an
 // answer whose blank isn't listed any more. The manifest's `generated_at` is the export's time, stamped, not asked.
+//
+// An export opened with its history brings the answers its own package gives (12d2; P20), so only what the package
+// didn't say is asked. And a purchase whose amount the import worked out, still marked so, is written with no amount
+// paid (O16): the export says what was paid only where the papers did.
 
 import { InputError, LedgerRefusal, writeOcf } from "spillpoint";
-import type { OcfBlank, OcfExport, OcfFill } from "spillpoint";
+import type { OcfBlank, OcfExport, OcfFill, WriteOcfOptions } from "spillpoint";
 
 import { slugOf } from "./asOfTable.ts";
 import { writeZip } from "./zip.ts";
@@ -81,16 +85,25 @@ export function leftToAnswer(out: OcfExport, answers: readonly OcfAnswer[]): Ocf
   return out.toFill.filter((b) => !stamped(b) && !answered.has(blankKey(b)));
 }
 
+/** The purchases whose amounts an import worked out and nobody has entered or confirmed since, by event and lot (P20). */
+export type WorkedOutAmounts = Record<string, readonly string[]>;
+
+/** The record written as OCF, with no amount paid for a purchase whose amount is still the import's own working (O16). */
+export function writeRecord(ledger: Json, asOf: string, workedOutAmounts: WorkedOutAmounts | undefined, fill?: OcfFill[]): OcfExport {
+  const options: WriteOcfOptions = { ...(fill ? { fill } : {}), ...(workedOutAmounts ? { workedOutAmounts } : {}) };
+  return writeOcf(ledger, asOf, options);
+}
+
 /**
  * The package, every blank filled in: each with its kept answer, and the manifest's time with the export's own. Null
  * while a blank is left. The files' text is what the manifest's checksums are of, so each is zipped as it is.
  */
-export function packageOf(ledger: Json, asOf: string, answers: readonly OcfAnswer[], now: Date): OcfExport | null {
-  const first = writeOcf(ledger, asOf);
+export function packageOf(ledger: Json, asOf: string, answers: readonly OcfAnswer[], now: Date, workedOutAmounts?: WorkedOutAmounts): OcfExport | null {
+  const first = writeRecord(ledger, asOf, workedOutAmounts);
   if (leftToAnswer(first, answers).length > 0) return null;
   const byKey = new Map(answers.map((a) => [blankKey(a), a]));
   const fill: OcfFill[] = first.toFill.map((b) => ({ ...b, value: stamped(b) ? now.toISOString() : byKey.get(blankKey(b))!.value }));
-  return writeOcf(ledger, asOf, { fill });
+  return writeRecord(ledger, asOf, workedOutAmounts, fill);
 }
 
 /** The package as a .zip of stored entries, its files at the top. */
@@ -163,9 +176,11 @@ export function eventOf(txId: string): string | null {
  * What the export asks, from what it lists to fill in, in plain words. `homes.record` says whether the record has the
  * forms to write answers to: a company's events do; a cap table entered directly or imported keeps every answer in the
  * file. `state` is the record's state of incorporation: without one, the country is asked as the state. `events` are
- * the record's, as the engine reads them, to find the issue line or cancellation a transaction was written for.
+ * the record's, as the engine reads them, to find the issue line or cancellation a transaction was written for. `kept`
+ * are the blanks the file already answers (12d2): each shows its answer as it's kept, a cancellation's reason in the
+ * package's own words say, which its event has no place for, and never asks for one on the record instead.
  */
-export function questionsFor(out: OcfExport, homes: { record: boolean; state: string | null; events: Json[] }): Question[] {
+export function questionsFor(out: OcfExport, homes: { record: boolean; state: string | null; events: Json[]; kept?: ReadonlySet<string> }): Question[] {
   const items = new Map<string, Json>();
   const issuances = new Map<string, Json>();
   for (const f of out.files) {
@@ -242,25 +257,26 @@ export function questionsFor(out: OcfExport, homes: { record: boolean; state: st
     if (stamped(b)) continue;
     const key = blankKey(b);
     const field = b.field.slice(b.field.lastIndexOf(".") + 1);
+    const kept = homes.kept?.has(key) ?? false;
     const ask = (group: string, label: string, input: Input, home?: Home) =>
       out_.push(home ? { key: homeKey(home), group, label, input, home } : { key, group, label, input, blank: b });
 
     if (b.file === MANIFEST) {
-      if (field === "legal_name") ask("company", "The company's legal name", "text", homes.record ? { company: "legal_name" } : undefined);
-      else if (field === "formation_date") ask("company", "Its date of incorporation", "date", homes.record ? { company: "incorporated" } : undefined);
+      if (field === "legal_name") ask("company", "The company's legal name", "text", homes.record && !kept ? { company: "legal_name" } : undefined);
+      else if (field === "formation_date") ask("company", "Its date of incorporation", "date", homes.record && !kept ? { company: "incorporated" } : undefined);
       else if (field === "country_of_formation") {
         // The state is the record's; a country is asked only where the state isn't a US state, or there's no record.
-        if (homes.record && !homes.state) ask("company", "The state it's incorporated in", "text", { company: "state" });
+        if (homes.record && !homes.state && !kept) ask("company", "The state it's incorporated in", "text", { company: "state" });
         else ask("company", "The country it's incorporated in, by its two-letter code", "country");
       } else ask("company", `The company's ${field.replace(/_/g, " ")}`, "text");
     } else if (b.file === STAKEHOLDERS) {
       const name = holder(b.id);
-      if (field === "stakeholder_type") ask("holders", `${name}: a person or an organization`, homes.record ? "kind" : "stakeholder", homes.record ? { holder: String(b.id) } : undefined);
+      if (field === "stakeholder_type") ask("holders", `${name}: a person or an organization`, homes.record && !kept ? "kind" : "stakeholder", homes.record && !kept ? { holder: String(b.id) } : undefined);
       else ask("holders", `${name}: ${field.replace(/_/g, " ")}`, "text");
     } else if (b.file === CLASSES) {
       const name = cls(b.id);
       if (field === "votes_per_share") ask("classes", `${name}: votes a share`, "votes");
-      else if (field === "initial_shares_authorized") ask("classes", `${name}: shares its charter authorizes`, "count", homes.record ? { authorized: String(b.id) } : undefined);
+      else if (field === "initial_shares_authorized") ask("classes", `${name}: shares its charter authorizes`, "count", homes.record && !kept ? { authorized: String(b.id) } : undefined);
       else if (field === "rounding_type") ask("classes", `${name}: how converting it rounds a fraction of a share`, "rounding");
       else ask("classes", `${name}: ${field.replace(/_/g, " ")}`, "text");
     } else if (b.file === PLANS) {
@@ -281,8 +297,8 @@ export function questionsFor(out: OcfExport, homes: { record: boolean; state: st
       };
       const [words, input] = asked[field] ?? [field.replace(/_/g, " "), "text"];
       // A stock issue's price paid goes on its line, and a cancellation's reason on its event (11n review).
-      const line = field === "share_price" ? issueLine(tx) : null;
-      const cancel = field === "reason_text" && homes.record && homes.events.find((e) => String(e.id) === group)?.type === "cancel" ? { cancel: group } : null;
+      const line = field === "share_price" && !kept ? issueLine(tx) : null;
+      const cancel = field === "reason_text" && homes.record && !kept && homes.events.find((e) => String(e.id) === group)?.type === "cancel" ? { cancel: group } : null;
       if (cancel) ask(group, `${what}: why`, "reason", cancel);
       else ask(group, `${what}: ${words}`, input, line ?? undefined);
     }

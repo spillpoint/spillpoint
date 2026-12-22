@@ -74,7 +74,7 @@ import { importOcx, isWorkbook } from "./ocxImport.ts";
 import { ocxShareLines } from "./ocxSummary.ts";
 import { paid } from "./paid.ts";
 import { ShareSummary } from "./ShareSummary.tsx";
-import { dollarsAndCents, parseDollars, shortDollars, withoutCodes } from "./format.ts";
+import { dollarsAndCents, listed, parseDollars, shortDollars, withoutCodes } from "./format.ts";
 import { saleLimitText } from "./saleLimits.ts";
 import { dateText, eventViews, exampleContents, fromRecord, fromRounds, hasStock, lastOnOrBefore, ledgerInput, recordAsOf, recordTables, refusalKey, stockIssuedIn } from "./rounds.ts";
 import type { FromRecord, FromRounds, RecordTables, Rounds, TableAfter } from "./rounds.ts";
@@ -677,7 +677,7 @@ export function App() {
       draft: use.draft,
       name: use.name,
       defaultExitValue: middleOf(use.draft.range),
-      ...(use.record ? { rounds: use.record, where: LEDGER } : { rounds: null, origin: { date: use.asOf, issueOrder: use.issueOrder } }),
+      ...(use.record ? { rounds: use.record, where: LEDGER, ocfAnswers: use.ocfAnswers ?? [] } : { rounds: null, origin: { date: use.asOf, issueOrder: use.issueOrder } }),
     };
     const withHistory = use.record ? " with its history" : "";
     if (!use.addRound) {
@@ -1194,7 +1194,7 @@ function Workspace(props: WorkspaceProps) {
     ? ""
     : trialNames.length === 0
       ? `At ${pays}`
-      : `In Modeling, with ${trialNames.length === 1 ? "its trial event" : `its ${trialNames.length} trial events`}, ${listOf(trialNames)}: at ${pays}`;
+      : `In Modeling, with ${trialNames.length === 1 ? "its trial event" : `its ${trialNames.length} trial events`}, ${listed(trialNames)}: at ${pays}`;
   // The record's warnings by event, and an earlier file's event the ledger won't read (11j2a).
   const recordBuilt = record?.built ?? null;
   // 11l3 review, item 1: while the record's last change is held, its notes are the last build's, from before it. The
@@ -1356,7 +1356,7 @@ function Workspace(props: WorkspaceProps) {
   const exportOcf = () => {
     if (!exportLedger || exportWaits) return;
     const now = new Date();
-    const out = packageOf(exportLedger, tableAsOf, ocfAnswers, now);
+    const out = packageOf(exportLedger, tableAsOf, ocfAnswers, now, asOfRounds?.workedOutAmounts);
     if (!out) return;
     const file = zipName(name, tableAsOf);
     download(file, zipOf(out, now), "application/zip");
@@ -1399,7 +1399,7 @@ function Workspace(props: WorkspaceProps) {
     const whoName = String(who?.name ?? holder);
     if (!solved.ok) return <p>Modeling has no payout to show yet{roundsProblem ? ": the record or a trial round has a problem to fix first" : ""}.</p>;
     const amount = paid(solved.answer.payout.lines).holderTotals.get(holder) ?? new D(0);
-    const counting = trialNames.length === 0 ? "" : ` and counting ${trialNames.length === 1 ? "its trial event" : `its ${trialNames.length} trial events`}, ${listOf(trialNames)},`;
+    const counting = trialNames.length === 0 ? "" : ` and counting ${trialNames.length === 1 ? "its trial event" : `its ${trialNames.length} trial events`}, ${listed(trialNames)},`;
     return (
       <p>
         <strong>Modeling's payout:</strong> at a {shortDollars(exitValue)} sale, {modelingWhere()},{counting} {whoName} gets {dollarsAndCents(amount)}. That's Modeling's, with
@@ -1576,6 +1576,7 @@ function Workspace(props: WorkspaceProps) {
                   key={tableAsOf}
                   ledger={exportLedger}
                   asOf={tableAsOf}
+                  workedOutAmounts={asOfRounds?.workedOutAmounts}
                   answers={ocfAnswers}
                   onAnswers={onOcfAnswers}
                   record={record ? { draft: record.rounds, onDraft: record.onRounds } : null}
@@ -1753,10 +1754,6 @@ const MODELING_TABS: { id: TabId; label: string }[] = [
 /** The part a tab is in. */
 const partOf = (tab: TabId): PartId => (tab === "ledger" || tab === "table" || tab === "holders" ? "cap_table" : "modeling");
 
-/** "a SAFE and Series B Preferred", "a SAFE, Options granted and Series B Preferred". */
-function listOf(items: string[]): string {
-  return items.length <= 2 ? items.join(" and ") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
-}
 
 /** A row of tabs, with the keys screen-reader users expect: arrows to move between them, Home and End for the first and last. */
 function TabList<T extends string>(props: {

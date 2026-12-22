@@ -12,12 +12,11 @@
 // ask again.
 
 import { useMemo, useRef, useState } from "react";
-import { writeOcf } from "spillpoint";
 
 import { Field, SelectField } from "./fields.tsx";
 import { dateText, pageDates } from "./format.ts";
-import { CHOICES, HINTS, blankKey, leftToAnswer, questionsFor, typedOf, valueOf } from "./ocfExport.ts";
-import type { OcfAnswer, Question } from "./ocfExport.ts";
+import { CHOICES, HINTS, blankKey, leftToAnswer, questionsFor, typedOf, valueOf, writeRecord } from "./ocfExport.ts";
+import type { OcfAnswer, Question, WorkedOutAmounts } from "./ocfExport.ts";
 import { companyWith, holderKindWith } from "./RecordCards.tsx";
 import { holderKeyById, setEvent, titlesOf } from "./roundsDraft.ts";
 import type { RoundsDraft } from "./roundsDraft.ts";
@@ -28,6 +27,8 @@ interface Props {
   /** The record as the Table reads it, the engine's ledger input (L1). */
   ledger: Json;
   asOf: string;
+  /** The purchases whose amounts are still an import's working (P20), written with no amount paid. */
+  workedOutAmounts: WorkedOutAmounts | undefined;
   /** The answers kept in the file. */
   answers: readonly OcfAnswer[];
   onAnswers: (next: OcfAnswer[]) => void;
@@ -85,12 +86,15 @@ function Notes({ notes, events }: { notes: { code: string; text: string }[]; eve
   );
 }
 
-export function OcfExportPanel({ ledger, asOf, answers, onAnswers, record, waits, onDownload, status, onClose }: Props) {
+export function OcfExportPanel({ ledger, asOf, workedOutAmounts, answers, onAnswers, record, waits, onDownload, status, onClose }: Props) {
   const events = (ledger.events as Json[] | undefined) ?? [];
-  const out = useMemo(() => writeOcf(ledger, asOf), [ledger, asOf]);
+  const out = useMemo(() => writeRecord(ledger, asOf, workedOutAmounts), [ledger, asOf, workedOutAmounts]);
   const company = (record?.draft.company ?? null) as Json | null;
   const state = typeof company?.state === "string" && company.state.trim() ? company.state : null;
-  const current = questionsFor(out, { record: record != null, state, events });
+  // What the file answers as the panel opens, from an earlier export or the package it was opened from (12d2). Set once,
+  // so an answer cleared to be typed again is still asked in the same words, in the same place.
+  const [kept] = useState<ReadonlySet<string>>(() => new Set(answers.map(blankKey)));
+  const current = questionsFor(out, { record: record != null, state, events, kept });
   // A question answered on the record stays in view while the panel is open, though its blank is gone once it's
   // answered, so nothing moves under the founder's hands. Any other is asked while its blank is listed: an answer kept
   // in the file doesn't change what's listed.
@@ -198,7 +202,8 @@ export function OcfExportPanel({ ledger, asOf, answers, onAnswers, record, waits
     }
     const text = typed[q.key] ?? typedOf(byKey.get(q.key)?.value);
     const v = valueOf(q.input, text);
-    const error = v && "error" in v ? v.error : null;
+    // An answer the file came with is said back as it is; what's typed over it is checked.
+    const error = v && "error" in v && q.key in typed ? v.error : null;
     const choices = CHOICES[q.input];
     return choices ? (
       <SelectField id={id} label={q.label} value={text} options={choices} onChange={(t) => setAnswer(q, t)} error={error} hint={HINTS[q.input]} wide />
@@ -246,8 +251,10 @@ export function OcfExportPanel({ ledger, asOf, answers, onAnswers, record, waits
       ) : (
         <>
           <p>
-            OCF asks for these, and the record doesn't have them. Nothing is filled in for you. The company's and holders' answers go on the record; the rest are kept
-            in the file when it's saved, so the next export doesn't ask again. No payout reads them.
+            OCF asks for these, and the record doesn't have them.{" "}
+            {kept.size > 0 ? "Any filled in already are your own answers, or what the export this was opened from says; nothing else is filled in for you." : "Nothing is filled in for you."}{" "}
+            The company's and holders' answers go on the record; the rest are kept in the file when it's saved, so the next export doesn't ask again. No payout reads
+            them.
           </p>
           {groups.map(({ g, qs }) => (
             <fieldset key={g} className="event-form ocf-export__group">

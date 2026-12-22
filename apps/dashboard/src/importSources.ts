@@ -5,6 +5,7 @@
 import type { CapTableImport } from "spillpoint";
 
 import { dateText, pageDates, withoutCodes } from "./format.ts";
+import type { OcfAnswer } from "./ocfExport.ts";
 import { historyLine, historyLines, historyQuestions, historyRecord } from "./ocfHistory.ts";
 import type { ReviewLine } from "./ocfHistory.ts";
 import { Package, filled, questions, reportLines, typeName } from "./ocfImport.ts";
@@ -27,6 +28,8 @@ export interface HistorySource {
   questions: Question[];
   /** The record it opens as, once each question is answered. */
   record: (answers: Record<string, string>) => Rounds;
+  /** What the package says that an export to OCF asks and the record has no field for, kept in the file (12d2; C13). */
+  ocfAnswers: OcfAnswer[];
 }
 
 export interface ImportSource {
@@ -85,6 +88,7 @@ function historyOf(history: History, table: CapTableImport, pkg: Package): Pick<
       report: result.report,
       questions: historyQuestions(result, pkg),
       record: (answers) => historyRecord(result, answers, pkg),
+      ocfAnswers: result.export_answers.map(({ file, id, field, value }) => ({ file, id, field, value })),
     },
   };
 }

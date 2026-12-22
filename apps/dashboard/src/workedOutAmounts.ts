@@ -1,17 +1,21 @@
 // The purchase amounts an OCF export didn't give (12d1; P20, C13). OCF's amount paid is optional, and an export opened
 // with its history without it has each purchase's amount worked out from its shares and price (O25): $8,999,998.24 where
 // $9,000,000 was wired, say. The import says so before it's used, but that isn't saved, so the record keeps a mark by
-// each such purchase, and its card and form say where the amount came from. The mark goes when the amount is retyped or
-// the purchase is removed: from then on it's the founder's, from the papers.
+// each such purchase, and its card and form say where the amount came from. The mark goes when the amount is retyped, when
+// the founder says it's the amount in the papers (12d2), or when the purchase is removed: from then on it's the
+// founder's, from the papers. While it stays, an export to OCF gives no amount paid for the purchase (O16).
 //
 // The file keeps it beside `documents`, `{"worked_out_amounts": {"<event id>": ["<lot>", ...]}}`, by the event and the
 // purchase's lot as the ledger names it (L3), never in the events, which stay as the import gave them (P6). It's the
-// page's alone: the engine never reads it, and no payout or check changes.
+// page's alone: the engine takes it only to leave those amounts out of an export (12d2), and no payout or check changes.
 
 type Json = Record<string, unknown>;
 
 /** What a marked purchase says, on its round's card and in its form. */
 export const WORKED_OUT_AMOUNT = "Worked out from its shares and price. The export gave no amount.";
+
+/** The button beside a marked amount in its form, for one the papers give as it stands (12d2). */
+export const IN_THE_PAPERS = "This is the amount in the papers";
 
 const PURCHASES = new Set(["recorded_round", "later_closing"]);
 const purchasesOf = (event: Json): Json[] => (PURCHASES.has(String(event.type)) && Array.isArray(event.purchases) ? (event.purchases as Json[]) : []);

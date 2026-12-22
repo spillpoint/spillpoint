@@ -188,3 +188,8 @@ export function possessive(name: unknown): string {
   const text = String(name);
   return /[a-z]s$/.test(text) ? `${text}'` : `${text}'s`;
 }
+
+/** Names in a sentence: "A", "A and B", "A, B and C". */
+export function listed(names: readonly string[]): string {
+  return names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}

@@ -121,12 +121,22 @@ describe("Quillfern's export, opened with its history", () => {
 
     expect(listed(panel)).toContain("Employee D's 400,000 Common Stock were retracted, so they're left out, as if never issued.");
     expect(listed(panel)).toContain(
-      "The export gives no amount paid for the 2 purchases in the Series A Preferred round, so each is worked out from the shares and price. The Ledger marks each until you enter the amount from the papers.",
+      "The export gives no amount paid for the 2 purchases in the Series A Preferred round, so each is worked out from the shares and price. The Ledger marks each until you enter or confirm the amount from the papers.",
     );
     expect(within(panel).getByText("Once it's opened, what's worth checking shows on the Ledger.")).toBeTruthy();
-    // Reasons and comments are one line, opened to say which.
-    const folded = within(panel).getByText("Which ones").closest("details")!;
-    expect([...folded.querySelectorAll("li")].map((li) => li.textContent)).toContain("The reason written on Angel S's SAFE conversion on Aug 1, 2022.");
+    // Reasons and comments are one line, opened to say which: those nothing keeps, then the cancellations' reasons, which
+    // the file keeps for an export to OCF (12d2).
+    const folded = [...panel.querySelectorAll(".import__lines > li")].filter((li) => li.querySelector("details"));
+    expect(folded.map((li) => [li.firstChild!.textContent, [...li.querySelectorAll("details li")].map((d) => d.textContent)])).toEqual([
+      [
+        "2 reasons and comments written in the export aren't kept: the Ledger has no place for them.",
+        ["The reason written on Employee D's stock retraction on Mar 8, 2021.", "The reason written on Angel S's SAFE conversion on Aug 1, 2022."],
+      ],
+      [
+        "2 reasons written in the export have no place on the Ledger. When you save, the file keeps them for an export to OCF, which asks for them.",
+        ["The reason written on Employee E's option cancellation on Mar 1, 2023.", "The reason written on Employee F's option cancellation on Jan 31, 2025."],
+      ],
+    ]);
 
     // The other choice's notes are the starting table's.
     asCapTable();
@@ -177,7 +187,7 @@ describe("Quillfern's export, opened with its history", () => {
   it("is a version 8 file with the import's events as given, Modeling as of its date, opened and saved again unchanged", async () => {
     await openHistory(QUILLFERN);
     const first = await save();
-    const { ledger: read } = readOcfLedger(QUILLFERN);
+    const { ledger: read, export_answers } = readOcfLedger(QUILLFERN);
     expect(first.json.version).toBe(8);
     for (const field of ["company", "holders", "plan", "events"]) expect(first.json[field], field).toEqual(read[field]);
     expect(first.json.modeling).toMatchObject({ from: { as_of: "2025-12-31" }, rounds: [] });
@@ -185,6 +195,8 @@ describe("Quillfern's export, opened with its history", () => {
     // No paper is marked as had: the export doesn't say.
     expect(first.json.documents).toBeUndefined();
     expect(first.json.worked_out_amounts).toEqual({ seed: ["ps-t1"], series_a: ["pa-u1", "pa-t1"] });
+    // What the package says that the record has no field for, for an export to OCF (12d2).
+    expect(first.json.ocf_answers).toEqual(export_answers);
     await openFile(first.text);
     expect(titles()).toHaveLength(22);
     expect((await save()).text).toBe(first.text);
@@ -322,6 +334,7 @@ describe("the other choice, and what each pays", () => {
     // Today's import exactly: one starting table, with its date and issue order, and no event, mark or history beside it.
     expect(asTable.saved.json.events).toEqual([{ id: "start", date: imported.as_of, type: "start", issue_order: imported.issue_order, cap_table: expect.any(Object) }]);
     expect(asTable.saved.json.worked_out_amounts).toBeUndefined();
+    expect(asTable.saved.json.ocf_answers).toBeUndefined();
 
     const withHistory = await used(files, false, answer);
     expect(withHistory.saved.json.modeling.from).toEqual({ as_of: imported.as_of });

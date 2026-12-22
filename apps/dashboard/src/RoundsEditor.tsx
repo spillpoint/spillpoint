@@ -16,7 +16,7 @@ import { HolderKind } from "./RecordCards.tsx";
 import type { OpenBefore } from "./LedgerForms.tsx";
 import { CheckField, Field, SelectField } from "./fields.tsx";
 import { amountHint, dateText, dollars, dollarsAndCents, parseDollars, sharePrice } from "./format.ts";
-import { LEDGER_FORMS, addHolder, antiDilutionBefore, eventFieldId, eventsNaming, getIn, holderFieldId, outstandingBefore, problemAt, setEvent, setIn } from "./roundsDraft.ts";
+import { LEDGER_FORMS, addHolder, antiDilutionBefore, confirmAmount, eventFieldId, eventsNaming, getIn, holderFieldId, outstandingBefore, problemAt, setEvent, setIn } from "./roundsDraft.ts";
 import type { EventDraft, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 
 type Json = Record<string, unknown>;
@@ -252,8 +252,11 @@ function fieldsFor(event: EventDraft, draft: RoundsDraft, onDraft: (d: RoundsDra
     json,
     /** The numbers a round worked out from its terms gave, beside the blank ones once it's recorded from its papers (11k1b). */
     trial: event.trial ?? null,
-    /** The purchases, by place, whose amounts an import worked out, until each is retyped (12d1). */
+    /** The purchases, by place, whose amounts an import worked out, until each is retyped or confirmed (12d1, 12d2). */
     amountsWorkedOut: event.amountsWorkedOut ?? [],
+    /** A worked-out amount is the papers' own: its mark goes, and the amount stays (12d2). */
+    confirmAmount: (i: number) => onDraft(confirmAmount(draft, event.key, i)),
+    holderName: (key: unknown) => draft.holders.find((h) => h.key === key)?.name || "",
     set,
     update,
     id,

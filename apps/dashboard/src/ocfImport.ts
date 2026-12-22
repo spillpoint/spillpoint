@@ -11,7 +11,7 @@
 import { D, HistoryRefusal, ImportRefusal, readOcf, readOcfLedger } from "spillpoint";
 import type { CapTableImport, ImportBlank, ImportNote, OcfFile, OcfLedgerImport } from "spillpoint";
 
-import { halfUp, possessive, shortDollars, strikeText } from "./format.ts";
+import { halfUp, listed, possessive, shortDollars, strikeText } from "./format.ts";
 import { MOST_BYTES, ZipError, readZip } from "./zip.ts";
 
 type Json = Record<string, unknown>;
@@ -216,17 +216,52 @@ export function noteContext(result: CapTableImport, asOf: string): NoteContext {
   return { asOf, security: (id) => ct.securities.find((s) => s.id === id), convertiblesOutstanding: (ct.unconverted_safes ?? []).length + notes, hasNotes: notes > 0 };
 }
 
-/** One line for each of the report's notes (O10), in plain English. */
+/**
+ * What a note says (12d2, P20): a sentence; or, when it's about a series, the series and the sentence for however many
+ * say the same, so a kind of note that's the same for each series is one line that names them all.
+ */
+export type Said = string | { series: string; words: (series: string[]) => string };
+
+/**
+ * The review's lines, in the notes' order. Notes of one kind whose words differ only by the series are said once, where
+ * the first of them stands, naming each series; any that differ in more, a cap's multiple or a round's date, stay apart.
+ */
+export function onceForSeries(notes: { code: string; said: Said }[]): string[] {
+  const lines: { series: string[]; words: (series: string[]) => string }[] = [];
+  const same = new Map<string, (typeof lines)[number]>();
+  for (const { code, said } of notes) {
+    if (typeof said === "string") {
+      lines.push({ series: [], words: () => said });
+      continue;
+    }
+    // The sentence with no series in it: what else it says.
+    const rest = `${code}\u0000${said.words(["\u0000"])}`;
+    const line = same.get(rest);
+    if (!line) {
+      const first = { series: [said.series], words: said.words };
+      same.set(rest, first);
+      lines.push(first);
+    } else if (!line.series.includes(said.series)) line.series.push(said.series);
+  }
+  return lines.map((l) => l.words(l.series));
+}
+
+/** The report's notes (O10), in plain English. */
 export function reportLines(result: CapTableImport, pkg: Package): string[] {
   const context = noteContext(result, longDate(result.as_of));
-  return result.report.notes.map((n) => noteLine(n, context, pkg));
+  return onceForSeries(result.report.notes.map((n) => ({ code: n.code, said: noteSaid(n, context, pkg) })));
 }
 
 /** One of `readOcf`'s notes in plain English, as a cap table opened from the package has it. */
-export function noteLine(n: ImportNote, { asOf, security, convertiblesOutstanding, hasNotes }: NoteContext, pkg: Package): string {
+export function noteSaid(n: ImportNote, { asOf, security, convertiblesOutstanding, hasNotes }: NoteContext, pkg: Package): Said {
   const holderOf = (sec: string) => pkg.name(String(pkg.issuance(sec)?.stakeholder_id ?? ""));
   const subject = n.subject ?? "";
   const cls = pkg.name(subject);
+  /** The words for one series, and for several together. */
+  const each = (one: (name: string) => string, several: (names: string) => string): Said => ({
+    series: cls,
+    words: (names) => (names.length === 1 ? one(names[0]!) : several(listed(names))),
+  });
   switch (n.code) {
     case "no_dividend_field":
       return "OCF has no field for cumulative dividends. If a series has them, add them in the editor.";
@@ -241,25 +276,53 @@ export function noteLine(n: ImportNote, { asOf, security, convertiblesOutstandin
         ? "Seniority among the SAFEs and notes is ignored: the ones still outstanding rank alike."
         : `Seniority among the SAFEs and notes doesn't matter: none is outstanding on ${asOf}.`;
     case "common_preference_ignored":
-      return `${cls} is common stock but gives a liquidation preference. Common has none, so it's ignored.`;
+      return each(
+        (s) => `${s} is common stock but gives a liquidation preference. Common has none, so it's ignored.`,
+        (all) => `${all} are common stock but give a liquidation preference. Common has none, so it's ignored.`,
+      );
     case "no_anti_dilution_field":
-      return `OCF has no field for ${possessive(cls)} anti-dilution, so it's read as none. A sale doesn't need it: any adjustment is already in the conversion price.`;
+      return each(
+        (s) => `OCF has no field for ${possessive(s)} anti-dilution, so it's read as none. A sale doesn't need it: any adjustment is already in the conversion price.`,
+        (all) => `OCF has no field for the anti-dilution of ${all}, so each is read as having none. A sale doesn't need it: any adjustment is already in the conversion price.`,
+      );
     case "participation_cap_includes_preference": {
       const s = security(subject);
       if (s?.participation === "participating_capped") {
-        return `${possessive(cls)} participation cap is read as including its preference, so it gets at most ${String(s.cap_multiple)}x its issue price in all. OCF doesn't say which.`;
+        const most = `gets at most ${String(s.cap_multiple)}x its issue price in all. OCF doesn't say which.`;
+        return each(
+          (name) => `${possessive(name)} participation cap is read as including its preference, so it ${most}`,
+          (all) => `The participation caps of ${all} are read as including the preference, so each series ${most}`,
+        );
       }
       if (s?.participation === "non_participating") {
-        return `${possessive(cls)} participation cap equals its preference, so it's read as non-participating. OCF doesn't say whether a cap includes the preference.`;
+        return each(
+          (name) => `${possessive(name)} participation cap equals its preference, so it's read as non-participating. OCF doesn't say whether a cap includes the preference.`,
+          (all) => `The participation caps of ${all} equal their preferences, so each series is read as non-participating. OCF doesn't say whether a cap includes the preference.`,
+        );
       }
-      return `${possessive(cls)} participation cap is read as including its preference. OCF doesn't say which.`;
+      return each(
+        (name) => `${possessive(name)} participation cap is read as including its preference. OCF doesn't say which.`,
+        (all) => `The participation caps of ${all} are read as including the preference. OCF doesn't say which.`,
+      );
     }
     case "conversion_rounding_not_modeled":
-      return `${possessive(cls)} conversion says how to round converted shares. spillpoint converts without rounding, so a payout can differ by a fraction of a share.`;
+      return each(
+        (s) => `${possessive(s)} conversion says how to round converted shares. spillpoint converts without rounding, so a payout can differ by a fraction of a share.`,
+        (all) => `The conversions of ${all} say how to round converted shares. spillpoint converts without rounding, so a payout can differ by a fraction of a share.`,
+      );
     case "conversion_ratio_rounded":
-      return `${possessive(cls)} conversion ratio agrees with its prices only to the places they're written to. spillpoint uses its conversion price, the charter's defined term.`;
-    case "unrecognized_field":
-      return `${pkg.name(subject)} has a field spillpoint doesn't know, "${n.field ?? ""}". It's ignored.`;
+      return each(
+        (s) => `${possessive(s)} conversion ratio agrees with its prices only to the places they're written to. spillpoint uses its conversion price, the charter's defined term.`,
+        (all) => `The conversion ratios of ${all} agree with their prices only to the places they're written to. spillpoint uses each one's conversion price, the charter's defined term.`,
+      );
+    case "unrecognized_field": {
+      const field = `a field spillpoint doesn't know, "${n.field ?? ""}". It's ignored.`;
+      if (pkg.object(subject)?.object_type !== "STOCK_CLASS") return `${cls} has ${field}`;
+      return each(
+        (s) => `${s} has ${field}`,
+        (all) => `${all} each have ${field}`,
+      );
+    }
     case "issued_at_other_price": {
       // Jordan's wording (04a review).
       const iss = pkg.issuance(subject);
@@ -298,7 +361,10 @@ export function noteLine(n: ImportNote, { asOf, security, convertiblesOutstandin
     case "left_out_stakeholder":
       return `${pkg.name(subject)} holds nothing on ${asOf}, so they're left out.`;
     case "left_out_stock_class":
-      return `${cls} has nothing outstanding on ${asOf}, so it's left out.`;
+      return each(
+        (s) => `${s} has nothing outstanding on ${asOf}, so it's left out.`,
+        (all) => `${all} have nothing outstanding on ${asOf}, so they're left out.`,
+      );
     case "not_in_manifest":
       return `${subject} isn't in the package's manifest. It was read anyway.`;
     default:
