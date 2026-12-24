@@ -2,8 +2,8 @@
 // in a simulated browser. Item 3 is in setup-acceptance.test.tsx, beside 11k1c's; item 9's engine and reference tests
 // are in packages/engine/test/ledger.test.ts and reference/tests/test_conversion_price_band.py.
 //
-// 1. A difference within the rounding of a stated price: under a heading of its own in "Worth checking", in no count,
-//    and information on its event's card.
+// 1. A difference within the rounding of a stated price: in a list of its own in "Worth checking", closed since 12d4, in
+//    no count of what's worth checking, and information on its event's card.
 // 2. "From the term sheet, for the check" open by itself on a round recorded from its papers whose terms give a
 //    pre-money or a pool target, and the implied pre-money saying it leaves out the pool's top-up while that's blank.
 // 4. No lot spillpoint names, and no SAFE's or note's id, on a card; the engine's words naming one by id name it as the
@@ -26,6 +26,9 @@ import { possessive } from "../src/format.ts";
 import { draftFromRounds, namingEvents } from "../src/roundsDraft.ts";
 import { WorthChecking } from "../src/WorthChecking.tsx";
 import { ledger, openTab } from "./parts.ts";
+
+// The worked-out Millrace, which these tests need: the page opens on the recorded one since 12d4.
+vi.mock("virtual:examples", () => import("./workedOut.ts"));
 
 type Json = Record<string, unknown>;
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
@@ -79,11 +82,13 @@ const ROUNDING = [
 ];
 
 describe("item 1: a difference within the rounding of a stated price", () => {
-  it("is under a heading of its own in Worth checking, after the rest, saying nothing needs doing; the rest as before", () => {
+  it("is in a list of its own in Worth checking, after the rest, closed, with its count, saying nothing needs doing; the rest as before", () => {
     render(<App />);
     recordSeed();
-    const roundingNotes = worth().querySelector(".worth-checking__rounding-notes")!;
-    expect(roundingNotes.querySelector(".worth-checking__subhead")!.textContent).toBe("Within the rounding of the papers' prices");
+    const roundingNotes = worth().querySelector<HTMLDetailsElement>("details.worth-checking__rounding-notes")!;
+    // 12d4: closed until opened, its count on the line that opens it.
+    expect(roundingNotes.open).toBe(false);
+    expect(roundingNotes.querySelector("summary")!.textContent).toBe("3 differences within the rounding of the papers' prices");
     expect(roundingNotes.querySelector(".field__hint")!.textContent).toBe(
       "The record matches its papers to the places they're written. Each of these differs from spillpoint's working only by the rounding of a price the papers state, so nothing needs doing.",
     );
@@ -110,7 +115,7 @@ describe("item 1: a difference within the rounding of a stated price", () => {
     const table = { event: "seed", warnings: [{ code: "recorded_differs", event: "seed", subject: "pool", text: ROUNDING[2]!, withinRounding: true }] } as unknown as LedgerTable;
     render(<WorthChecking built={{ tables: [table], ledger: true, refusal: null }} events={[{ id: "seed", title: "Seed Preferred, recorded as issued" } as never]} onEvent={() => {}} />);
     expect(screen.getByText("Nothing to check.")).toBeTruthy();
-    expect(screen.getByText("Within the rounding of the papers' prices")).toBeTruthy();
+    expect(screen.getByText("1 difference within the rounding of the papers' prices")).toBeTruthy();
   });
 });
 

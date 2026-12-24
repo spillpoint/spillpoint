@@ -9,12 +9,15 @@ import { resolve } from "node:path";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { D, paySchedule, prepare, readInputs, solve, toCents } from "spillpoint";
 import type { ExitInput } from "spillpoint";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App.tsx";
 import { PaymentsView } from "../src/PaymentsView.tsx";
 import { dollarsAndCents } from "../src/format.ts";
 import { leftOver, paid } from "../src/paid.ts";
+
+// The worked-out Millrace, which these tests need: the page opens on the recorded one since 12d4.
+vi.mock("virtual:examples", () => import("./workedOut.ts"));
 
 const casesDir = resolve(import.meta.dirname, "../../../cases");
 const box = () => screen.getByRole("textbox", { name: "Exit value" }) as HTMLInputElement;

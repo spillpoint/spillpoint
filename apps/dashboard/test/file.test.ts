@@ -12,12 +12,15 @@ import { resolve } from "node:path";
 import examples from "virtual:examples";
 import { D, buildCapTables, findBreakpoints, ledgerAsOf, prepare, readExit, readInputs, solve } from "spillpoint";
 import type { CapTable } from "spillpoint";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { buildExit, setPrice } from "../src/draft.ts";
 import { VERSION, fileName, fileText, readFile } from "../src/file.ts";
 import { exampleContents } from "../src/rounds.ts";
 import { exitOf, lockedMillraceExit, payoutsAtBreakpoints, version7Text } from "./payouts.ts";
+
+// The worked-out Millrace, which these tests need: the page opens on the recorded one since 12d4.
+vi.mock("virtual:examples", () => import("./workedOut.ts"));
 
 const millrace = examples[0]!;
 const contents = exampleContents(millrace);

@@ -3,6 +3,7 @@
 // - 1 and 2 in rounds-editor (a trial round's investor, its blanks), editor (a SAFE's and a carve-out's), ledger (a
 //   split's class), record-cards (the Company card's authorized row) and setup (a founder's stock)
 // - 6 and 7 in ledger ("a refused event")
+// - 15, the line under a made-up example's name, is gone since 12d4, with the notes it was there for (example)
 // - 11 in app; 16 in modeling, editor and rounds-editor; 18's dated events in table-as-of; 19 in modeling and the
 //   other files whose trial events are numbered; 20 in rounds-editor and editor; 23 in the fund page's chart test.
 
@@ -17,6 +18,9 @@ import { App } from "../src/App.tsx";
 import { EXPORT_LINE_SHORT, PAPERS_LINE_SHORT } from "../src/firstVisit.ts";
 import { analysed } from "./analysis.ts";
 import { ledger, openTab, payouts, rounds, shown, table } from "./parts.ts";
+
+// The worked-out Millrace, which these tests need: the page opens on the recorded one since 12d4.
+vi.mock("virtual:examples", () => import("./workedOut.ts"));
 
 type Json = Record<string, unknown>;
 
@@ -299,15 +303,6 @@ describe("payouts", () => {
 });
 
 describe("first look", () => {
-  it("15. says where Millrace is named that it's made up, and what its notes are for; not for a blank start", () => {
-    render(<App />);
-    expect(document.querySelector(".example-label__note")!.textContent).toBe(
-      "A made-up company: its \"Worth checking\" notes and unmarked papers are there to show what the checks look for.",
-    );
-    fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch" } });
-    expect(document.querySelector(".example-label__note")).toBeNull();
-  });
-
   it("17. sets the masthead, the notice and the tabs tighter on a phone, and the headline a size down", () => {
     // jsdom lays nothing out: the browser's measurements are in notes/review-11l3.md. These are the rules they come of.
     const css = readFileSync(resolve(import.meta.dirname, "../src/styles.css"), "utf8");
@@ -316,7 +311,6 @@ describe("first look", () => {
       ".notice { padding: 8px 12px; margin-bottom: 12px; font-size: 0.8125rem;",
       ".masthead__example { flex-direction: row;",
       ".start { row-gap: 6px; }",
-      ".example-label__note { font-size: 0.75rem;",
       ".founder__headline { font-size: 1.75rem;",
       ".tabs [role=\"tab\"] { padding: 5px 12px; }",
       ".founder + .notice, .card--quiet + .notice, .nothing-yet + .notice { margin-top: 12px; }",

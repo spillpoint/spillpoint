@@ -3,13 +3,16 @@
 // recorded number that differs from the one worked out is listed, both numbers in its words. One the stated price's own
 // rounding explains (L14) isn't something to fix: since 11n2 (item 1) those are under a heading of their own, after the
 // rest, saying the record matches its papers to the places they're written, and they're in no count of what's worth
-// checking. Never hidden. An earlier file's rounds the ledger won't read are said here too, since nothing in
-// them is checked until they're fixed.
+// checking. An earlier file's rounds the ledger won't read are said here too, since nothing in them is checked until
+// they're fixed.
 //
 // Since 11j2b2 the papers each event usually comes from that the founder hasn't marked as had are listed too, event by
 // event, under the same line (notes/plan-2.0.md, answer 3; P8), and a record without the company's says what that
 // leaves unchecked. Neither is one of the engine's warnings: the checks that read the company say nothing until it's
 // entered (L16).
+//
+// Since 12d4 those two lists, the papers and the differences within a price's rounding, start closed, each with its
+// count on the line that opens it, so the notes a founder should read aren't lost among them. The notes stay open.
 
 import type { LedgerTable, LedgerWarning } from "spillpoint";
 
@@ -59,7 +62,10 @@ export function WorthChecking({ built, events, onEvent, papers = [], onPapers, o
     tables.map((t) => ({ event: t.event, warnings: t.warnings.filter((w) => (w.withinRounding === true) === rounding) })).filter((t) => t.warnings.length > 0);
   const byEvent = split(false);
   const rounding = split(true);
-  const count = byEvent.reduce((n, t) => n + t.warnings.length, 0);
+  const countOf = (groups: { warnings: LedgerWarning[] }[]) => groups.reduce((n, t) => n + t.warnings.length, 0);
+  const count = countOf(byEvent);
+  const roundings = countOf(rounding);
+  const unmarked = papers.reduce((n, e) => n + e.papers.length, companyPapers.length);
   const list = (groups: { event: string; warnings: LedgerWarning[] }[]) => (
     <ul className="worth-checking__list">
       {groups.map((t) => (
@@ -105,14 +111,12 @@ export function WorthChecking({ built, events, onEvent, papers = [], onPapers, o
           )}
         </p>
       )}
-      {!refused && count === 0 && papers.length === 0 && companyPapers.length === 0 && <p>Nothing to check.</p>}
+      {!refused && count === 0 && unmarked === 0 && <p>Nothing to check.</p>}
       {byEvent.length > 0 && list(byEvent)}
-      {(papers.length > 0 || companyPapers.length > 0) && (
-        <>
+      {unmarked > 0 && (
+        <details className="worth-checking__fold">
           {/* Not a heading: the Ledger's third-level headings are its events. */}
-          <p className="worth-checking__subhead">
-            <strong>Papers not marked as had</strong>
-          </p>
+          <summary>{unmarked === 1 ? "1 paper" : `${unmarked} papers`} not marked as had</summary>
           <p className="field__hint">Each event lists the papers an event like it usually comes from. These aren't marked as had yet.</p>
           <ul className="worth-checking__papers">
             {companyPapers.length > 0 && (
@@ -132,7 +136,7 @@ export function WorthChecking({ built, events, onEvent, papers = [], onPapers, o
               </li>
             ))}
           </ul>
-        </>
+        </details>
       )}
       {onCompany && (
         <p className="worth-checking__company">
@@ -142,18 +146,15 @@ export function WorthChecking({ built, events, onEvent, papers = [], onPapers, o
           </button>
         </p>
       )}
-      {rounding.length > 0 && (
-        <div className="worth-checking__rounding-notes">
-          {/* Not a heading: the Ledger's third-level headings are its events. */}
-          <p className="worth-checking__subhead">
-            <strong>Within the rounding of the papers' prices</strong>
-          </p>
+      {roundings > 0 && (
+        <details className="worth-checking__fold worth-checking__rounding-notes">
+          <summary>{roundings === 1 ? "1 difference" : `${roundings} differences`} within the rounding of the papers' prices</summary>
           <p className="field__hint">
             The record matches its papers to the places they're written. Each of these differs from spillpoint's working only by the rounding of a price the
             papers state, so nothing needs doing.
           </p>
           {list(rounding)}
-        </div>
+        </details>
       )}
     </section>
   );

@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
-/** The examples, built from the locked cases by vite.config.ts. */
+/** The page's example, built from the locked cases by vite.config.ts. */
 declare module "virtual:examples" {
   export interface Example {
     id: string;
@@ -9,8 +9,10 @@ declare module "virtual:examples" {
     defaultExitValue: string;
     /** An exit input in the engine's format. Built from rounds, it names the event whose cap table it runs on (C2). */
     exit: unknown;
-    /** The company's holders and events, for an example built from its rounds. */
-    company?: { holders: unknown[]; events: unknown[] };
+    /** The company as the engine's ledger reads it (L1): its holders and events, with its company record and plan if it has them. */
+    company?: { company?: unknown; holders: unknown[]; plan?: unknown; events: unknown[] };
+    /** 12d4: every paper its events usually come from, and its certificate of incorporation, is marked as had. */
+    papersHad?: boolean;
   }
   const examples: Example[];
   export default examples;

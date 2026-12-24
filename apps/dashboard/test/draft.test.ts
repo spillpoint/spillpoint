@@ -5,7 +5,7 @@
 import { D, readExit, readInputs } from "spillpoint";
 import type { CapTable } from "spillpoint";
 import examples from "virtual:examples";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   NotShownYet,
@@ -26,6 +26,9 @@ import {
   sharesKey,
 } from "../src/draft.ts";
 import { exampleContents } from "../src/rounds.ts";
+
+// The worked-out Millrace, which these tests need: the page opens on the recorded one since 12d4.
+vi.mock("virtual:examples", () => import("./workedOut.ts"));
 
 /** Millrace's draft, built from its rounds as the page builds it. */
 const millraceDraft = () => exampleContents(examples[0]!).draft;

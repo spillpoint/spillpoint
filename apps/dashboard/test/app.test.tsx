@@ -23,7 +23,7 @@ describe("the founder view, on Millrace", () => {
     expect((screen.getByLabelText(/You are/) as HTMLSelectElement).value).toBe("ana");
     expect(headline()).toBe("At $100M you get $9.75M");
     expect(screen.getByText(/9\.8% of the proceeds, for 12\.9% of the company \(fully diluted, including the option pool\)/)).toBeTruthy();
-    // Common gets nothing until Seed's preference is paid at $39,424,995.32.
+    // Common gets nothing until Seed's preference is paid at $39,425,002.62.
     expect(await screen.findByText("You get nothing below $39.4M.")).toBeTruthy();
   });
 
@@ -40,7 +40,7 @@ describe("the founder view, on Millrace", () => {
     const box = screen.getByRole("textbox", { name: "Exit value" });
     fireEvent.change(box, { target: { value: "25M" } });
     fireEvent.keyDown(box, { key: "Enter" });
-    // Series B's 2x preference is $19,999,999.79.
+    // Series B's 2x preference is $20,000,003.02.
     expect(headline()).toBe("At $25M you get $20M");
   });
 
@@ -68,13 +68,13 @@ describe("the founder view, on Millrace", () => {
     const ana = within(table).getByText("Ana Ortiz").closest("tr")!;
     expect(ana.textContent).toContain("(you)");
     // As she would be paid (P1): each of her payments rounded down to the cent, together.
-    expect(ana.textContent).toContain("$9,750,989.66");
+    expect(ana.textContent).toContain("$9,750,988.40");
     // On a phone the two shares show as a line under the name instead of their columns.
     expect(ana.querySelector(".payouts__shares")!.textContent).toBe("9.8% of the proceeds, 12.9% of the company");
     expect(within(table).getByText("Unissued option pool")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "By class" }));
     const seriesB = within(screen.getByRole("table")).getByText("Series B Preferred").closest("tr")!;
-    expect(seriesB.textContent).toContain("$36,383,770");
+    expect(seriesB.textContent).toContain("$36,383,771");
     expect(screen.getByText(/Converting to common here: .*Seed Preferred/)).toBeTruthy();
   });
 });
@@ -92,16 +92,5 @@ describe("the footer", () => {
   it("links to the fund page beside it on the site", () => {
     render(<App />);
     expect(screen.getByRole("link", { name: "Fund waterfall" }).getAttribute("href")).toBe("./fund/");
-  });
-});
-
-describe("the simple example", () => {
-  it("switches to case 4 and starts over", async () => {
-    render(<App />);
-    fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "edge-04-participating-capped" } });
-    // At $40M Seed is held at its $9M cap; common shares $31M, and Founder A has 6 of the 8 million common.
-    expect(headline()).toBe("At $40M you get $23.3M");
-    expect(screen.getByText(/58\.1% of the proceeds, for 60\.0% of the company \(fully diluted\)\./)).toBeTruthy();
-    expect(await screen.findByText("You get nothing below $3M.")).toBeTruthy();
   });
 });

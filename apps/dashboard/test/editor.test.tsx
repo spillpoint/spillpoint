@@ -17,6 +17,9 @@ import { analysed } from "./analysis.ts";
 import { openTab, shown } from "./parts.ts";
 import { nearCaseTotal, paidOnCase } from "./payouts.ts";
 
+// The worked-out Millrace, which these tests need: the page opens on the recorded one since 12d4.
+vi.mock("virtual:examples", () => import("./workedOut.ts"));
+
 const headline = () => screen.getByRole("heading", { level: 1 }).textContent;
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const card = (heading: string) => screen.getByRole("heading", { name: heading }).closest("section")!;

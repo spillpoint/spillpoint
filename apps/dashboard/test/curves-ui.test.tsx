@@ -32,8 +32,8 @@ describe("the payoff curves", () => {
     const rows = within(legend).getAllByRole("button");
     expect(rows).toHaveLength(9);
     // Largest first: Cobalt holds Series B, paid its 2x preference and then some.
-    expect(rows[0]!.textContent).toBe("Cobalt Family Office LLC$36,383,770");
-    expect(within(legend).getByRole("button", { name: /Ana Ortiz \(you\)/ }).textContent).toContain("$9,750,990");
+    expect(rows[0]!.textContent).toBe("Cobalt Family Office LLC$36,383,772");
+    expect(within(legend).getByRole("button", { name: /Ana Ortiz \(you\)/ }).textContent).toContain("$9,750,988");
   });
 
   it("numbers all ten breakpoints along the top", async () => {
@@ -105,7 +105,7 @@ describe("the breakpoint list", () => {
     const list = await breakpointList();
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(10);
-    expect(items[0]!.textContent).toContain("$19,999,999.79");
+    expect(items[0]!.textContent).toContain("$20,000,003.02");
     expect(items[0]!.textContent).toContain("Series B Preferred's preference is paid in full here");
     // Ana holds only common: nothing reaches her until Seed's preference is paid at breakpoint 3.
     const yours = items.map((item) => within(item).queryByText("Changes your payout") !== null);
@@ -139,8 +139,8 @@ describe("the breakpoint list", () => {
   it("moves the exit value to a breakpoint you choose", async () => {
     render(<App />);
     const list = await breakpointList();
-    fireEvent.click(within(list).getByRole("button", { name: /\$136,069,894/ }));
-    expect(exitBox().value).toBe("$136,069,894.04");
+    fireEvent.click(within(list).getByRole("button", { name: /\$136,069,902/ }));
+    expect(exitBox().value).toBe("$136,069,902.55");
     expect(headline()).toMatch(/^At \$136M you get /);
     expect(within(within(list).getAllByRole("listitem")[8]!).getByText("The exit value is here")).toBeTruthy();
   });
@@ -157,16 +157,16 @@ describe("the slider's marks", () => {
     await breakpointList();
     const marks = screen.getAllByRole("button", { name: /^Breakpoint \d+, at / });
     expect(marks).toHaveLength(10);
-    expect(marks[2]!.getAttribute("aria-label")).toBe("Breakpoint 3, at $39,424,995.32");
+    expect(marks[2]!.getAttribute("aria-label")).toBe("Breakpoint 3, at $39,425,002.62");
   });
 
   it("shows a mark's exit value and reason when you focus it or point at it", async () => {
     render(<App />);
     await breakpointList();
-    const mark = screen.getByRole("button", { name: "Breakpoint 3, at $39,424,995.32" });
+    const mark = screen.getByRole("button", { name: "Breakpoint 3, at $39,425,002.62" });
     fireEvent.focus(mark);
     const tip = screen.getByRole("tooltip");
-    expect(tip.textContent).toContain("Breakpoint 3: $39,424,995.32");
+    expect(tip.textContent).toContain("Breakpoint 3: $39,425,002.62");
     expect(tip.textContent).toContain("are paid in full here");
     expect(mark.getAttribute("aria-describedby")).toBe(tip.id);
     fireEvent.blur(mark);
@@ -178,7 +178,7 @@ describe("the slider's marks", () => {
   it("closes a mark's box with Escape, without moving focus", async () => {
     render(<App />);
     await breakpointList();
-    const mark = screen.getByRole("button", { name: "Breakpoint 3, at $39,424,995.32" });
+    const mark = screen.getByRole("button", { name: "Breakpoint 3, at $39,425,002.62" });
     act(() => mark.focus());
     expect(screen.getByRole("tooltip")).toBeTruthy();
     fireEvent.keyDown(mark, { key: "Escape" });
@@ -189,8 +189,8 @@ describe("the slider's marks", () => {
   it("moves the exit value to a mark you choose", async () => {
     render(<App />);
     await breakpointList();
-    fireEvent.click(screen.getByRole("button", { name: "Breakpoint 3, at $39,424,995.32" }));
-    expect(exitBox().value).toBe("$39,424,995.32");
+    fireEvent.click(screen.getByRole("button", { name: "Breakpoint 3, at $39,425,002.62" }));
+    expect(exitBox().value).toBe("$39,425,002.62");
     // Exactly at breakpoint 3, Seed's preference has taken every dollar: common's share starts just above.
     expect(headline()).toBe("At $39.4M you get $0");
   });

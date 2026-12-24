@@ -2,10 +2,11 @@
 // The dashboard's build. Five things matter here:
 // - "spillpoint" resolves to the engine's sources, not its built dist/, so the
 //   dashboard always runs the current engine with no build step (M3 plan).
-// - The examples are read from the locked cases at build time and reduced to
-//   the input each needs, so they can't drift from the tests. Millrace comes
-//   with its holders and events, and the page builds its cap table from them
-//   with the engine (M4i); no expected.json is read or shipped.
+// - The example is read from the locked cases at build time and reduced to
+//   the input it needs, so it can't drift from the tests. Millrace comes as its
+//   ledger, its company, holders, plan and events, and the page builds its cap
+//   table from them with the engine (M4i, 12d4); no expected.json is read or
+//   shipped.
 // - No network: the built page loads nothing from anywhere else.
 // - The page's footer names the engine version and the commit it was built
 //   from (M3e review).
@@ -24,11 +25,12 @@ import type { Plugin } from "vite";
 const repo = resolve(import.meta.dirname, "../..");
 const casesDir = resolve(repo, "cases");
 
-/** The examples the picker offers (M3 plan, answer 2): Millrace, and one simple case. */
-const EXAMPLES = [
-  { id: "millrace", label: "Millrace Robotics", defaultExitValue: "100000000" },
-  { id: "edge-04-participating-capped", label: "Simple example: one series, capped participation", defaultExitValue: "40000000" },
-];
+/**
+ * The example the picker offers (12d4): Millrace, recorded from its papers, every event dated and its rounds as issued
+ * (`cases/ledger-04-millrace-recorded`), sold on the terms and over the range `cases/millrace` gives. The page marks
+ * its papers as had: a made-up company has them all, and a visitor finds nothing left to do.
+ */
+const EXAMPLES = [{ id: "millrace", label: "Millrace Robotics", ledger: "ledger-04-millrace-recorded", exit: "millrace", papersHad: true, defaultExitValue: "100000000" }];
 
 function examples(): Plugin {
   const id = "virtual:examples";
@@ -37,13 +39,15 @@ function examples(): Plugin {
     resolveId: (source) => (source === id ? `\0${id}` : null),
     load(loadId) {
       if (loadId !== `\0${id}`) return null;
+      const inputs = (name: string) => {
+        const path = resolve(casesDir, name, "inputs.json");
+        this.addWatchFile(path);
+        return JSON.parse(readFileSync(path, "utf8"));
+      };
       const out = EXAMPLES.map((e) => {
-        const inputsPath = resolve(casesDir, e.id, "inputs.json");
-        this.addWatchFile(inputsPath);
-        const inputs = JSON.parse(readFileSync(inputsPath, "utf8"));
-        // C2: Millrace's exit runs on the cap table after its Series B, which the page builds from its events.
-        const company = inputs.events ? { company: { holders: inputs.holders, events: inputs.events } } : {};
-        return { id: e.id, label: e.label, fictional: true, defaultExitValue: e.defaultExitValue, exit: inputs.exit, ...company };
+        const { company, holders, plan, events } = inputs(e.ledger);
+        // C2: the exit runs on the cap table after its Series B, which the page builds from its events.
+        return { id: e.id, label: e.label, fictional: true, defaultExitValue: e.defaultExitValue, exit: inputs(e.exit).exit, company: { company, holders, plan, events }, papersHad: e.papersHad };
       });
       return `export default ${JSON.stringify(out)};`;
     },

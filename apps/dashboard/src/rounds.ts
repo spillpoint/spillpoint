@@ -15,6 +15,7 @@ import { D, InputError, LedgerRefusal, UnsupportedTermError, buildCapTables, bui
 import type { AntiDilutionAdjustment, CapTable, CapTableAfterEvent, LedgerAsOf, LedgerTable, RoundDetails } from "spillpoint";
 
 import { NotShownYet, checkShown, draftFromExit } from "./draft.ts";
+import { COMPANY_PAPERS, allPapersHad } from "./papers.ts";
 import type { Paper } from "./papers.ts";
 import type { Draft } from "./draft.ts";
 import { conversionLines, conversionRows } from "./conversions.ts";
@@ -348,11 +349,25 @@ export function capTableJson(ct: CapTable): Json {
   };
 }
 
-/** An example's draft, and its rounds when it's built from them: Millrace's cap table comes from its events. */
-export function exampleContents(example: { exit: unknown; company?: { holders: unknown[]; events: unknown[] } }): { draft: Draft; rounds: Rounds | null } {
+/**
+ * An example's draft, and its rounds when it's built from them: Millrace's cap table comes from its events. Since 12d4
+ * it's a ledger, with its company record and plan, and its papers all marked as had (`papersHad`), as the page marks
+ * them: the locked case holds only what the engine reads.
+ */
+export function exampleContents(example: {
+  exit: unknown;
+  company?: { company?: unknown; holders: unknown[]; plan?: unknown; events: unknown[] };
+  papersHad?: boolean;
+}): { draft: Draft; rounds: Rounds | null } {
   if (!example.company) return { draft: draftFromExit(example.exit), rounds: null };
   const exit = example.exit as { cap_table_after_event: string; range: unknown } & ExitTerms;
-  const rounds = { holders: example.company.holders as Json[], events: example.company.events as Json[], after: exit.cap_table_after_event };
+  const { company, plan } = example.company;
+  const events = example.company.events as Json[];
+  const rounds: Rounds = {
+    holders: example.company.holders as Json[], events, after: exit.cap_table_after_event,
+    ...(company ? { company: company as Json } : {}), ...(plan ? { plan: plan as Json } : {}),
+    ...(example.papersHad ? { documents: allPapersHad(events), companyDocuments: COMPANY_PAPERS.map((paper) => ({ paper, have: true })) } : {}),
+  };
   // The example's events are its record, built by the engine's ledger (11j2a).
   const built = fromRecord(rounds, exit.range, exit);
   // The examples are locked cases the engine builds in its own tests.

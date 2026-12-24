@@ -29,6 +29,9 @@ import { draftFromRounds, namingEvents } from "../src/roundsDraft.ts";
 import { applyLedgerChange, readFixture } from "../../../packages/engine/test/support/ledger.ts";
 import { ledger, openTab, rounds, table } from "./parts.ts";
 
+// The worked-out Millrace, which these tests need: the page opens on the recorded one since 12d4.
+vi.mock("virtual:examples", () => import("./workedOut.ts"));
+
 type Json = Record<string, unknown>;
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
