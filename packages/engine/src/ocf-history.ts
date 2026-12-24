@@ -1330,7 +1330,7 @@ export class HistoryReader {
     const commonAuthorized = common ? this.authorized(common.id) : null;
     const company: Json = {
       legal_name: issuer.legal_name ?? null,
-      state: issuer.country_subdivision_of_formation ?? null,
+      state: stateOf(issuer),
       incorporated: issuer.formation_date ?? null,
       par_value: par,
       authorized: common && commonAuthorized != null ? [{ class: common.id, shares: commonAuthorized }] : [],
@@ -1381,6 +1381,17 @@ export class HistoryReader {
     const sources = this.events.map((e) => ({ event: e.id as string, from: this.sourcesOf.get(e.id as string)! }));
     return { ledger, toFill, notes: all.list(), sources, planStockReturned: this.planStockReturned, issuePrices: this.issuePrices };
   }
+}
+
+/**
+ * O22 (12d3): the issuer's subdivision of formation as the company's state. A US state is its code, "DE". Outside the
+ * US the country's code goes before it, as ISO 3166-2 writes a place, "BR-SC" or "CA-ON", so Santa Catarina isn't read
+ * as South Carolina. With no subdivision there's no state, and the country is an export answer.
+ */
+function stateOf(issuer: Json): unknown {
+  const { country_of_formation: country, country_subdivision_of_formation: subdivision } = issuer;
+  if (!subdivision || !country || country === "US") return subdivision ?? null;
+  return `${country}-${subdivision}`;
 }
 
 function authorizedOf(reader: HistoryReader, cls: string): { authorized_shares?: number } {

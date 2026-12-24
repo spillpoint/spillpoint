@@ -114,6 +114,18 @@ function stateCode(state: string): string | null {
   return US_STATES[s.toLowerCase()] ?? null;
 }
 
+/**
+ * O17: where the company was formed, as OCF writes it: its country's code and its subdivision's. A US state or DC by
+ * its name or its code; and (12d3) a place written as ISO 3166-2 writes it, "BR-SC" or "CA-ON", as `readOcfLedger`
+ * reads a company formed outside the US (O22). "US-DE" is DE, and "US-" before any other code is no state.
+ */
+function formedIn(state: string): { country: string; subdivision: string } | null {
+  const iso = /^([A-Z]{2})-([A-Z0-9]{1,3})$/.exec(state);
+  if (iso && iso[1] !== "US") return { country: iso[1]!, subdivision: iso[2]! };
+  const code = stateCode(iso ? iso[2]! : state);
+  return code ? { country: "US", subdivision: code } : null;
+}
+
 /** L3: each purchase's lot in a recorded round or a later closing: the one given, else `<event>:<holder>`, then `:2`, `:3` for more of the holder's with none. */
 function purchaseLots(ev: Json): string[] {
   const lines = new Map<string, number>();
@@ -1137,10 +1149,10 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
   if (ledger.incorporated) issuer.formation_date = ledger.incorporated;
   else w.blank(OCF_FILES.manifest, issuerId, "formation_date", issuer);
   const state = typeof company?.state === "string" && company.state.trim() !== "" ? company.state.trim() : null;
-  const code = state ? stateCode(state) : null;
-  if (code) {
-    issuer.country_of_formation = "US";
-    issuer.country_subdivision_of_formation = code;
+  const formed = state ? formedIn(state) : null;
+  if (formed) {
+    issuer.country_of_formation = formed.country;
+    issuer.country_subdivision_of_formation = formed.subdivision;
   } else {
     w.blank(OCF_FILES.manifest, issuerId, "country_of_formation", issuer);
     // O17 (11o2): OCF 1.2.0's issuer takes the state of formation only as its subdivision's code, and allows no other
@@ -1148,7 +1160,7 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
     if (state) {
       w.note(
         "state_not_written",
-        `The company's state of incorporation, recorded as ${state}, isn't written: OCF 1.2.0 takes a state only as its code, and the export reads a US state by its name or its code.`,
+        `The company's state of incorporation, recorded as ${state}, isn't written: OCF 1.2.0 takes a state only as its code. The export reads a US state by its name or its code, and a place outside the US by its country's code and its own, like CA-ON for Ontario, Canada.`,
         issuerId,
         "country_subdivision_of_formation",
       );

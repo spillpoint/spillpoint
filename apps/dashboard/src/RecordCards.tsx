@@ -21,6 +21,10 @@ type Json = Record<string, unknown>;
 /** The company record's fields, in the order the certificate of incorporation gives them (L1). */
 const COMPANY_FIELDS = ["legal_name", "state", "incorporated", "par_value", "authorized"] as const;
 
+/** How the state of incorporation is typed, as `writeOcf` reads it (O17): under the card's field, and under the OCF export's question for it (P18). */
+export const STATE_HINT =
+  "Delaware or DE, say. The OCF export reads a US state by its name or its code, and a place outside the US by its country's code and its own, like CA-ON for Ontario, Canada.";
+
 const grouped = (v: unknown) => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 /** The engine's words for a card's field, when the problem names it, or a blank's, named (11l3, item 2). */
@@ -146,7 +150,7 @@ export function CompanyFields({ draft, onDraft, problem, classes }: { draft: Rou
   return (
     <>
       <Field id={recordFieldId("company", "legal_name")} label="Legal name" value={text(company?.legal_name)} onChange={(v) => set("legal_name", v.trim() === "" ? "" : v)} error={errorFor(problem, recordFieldId("company", "legal_name"))} />
-      <Field id={recordFieldId("company", "state")} label="State of incorporation" value={text(company?.state)} onChange={(v) => set("state", v.trim() === "" ? "" : v)} error={errorFor(problem, recordFieldId("company", "state"))} hint="Delaware or DE, say. The OCF export reads a US state by its name or its code." />
+      <Field id={recordFieldId("company", "state")} label="State of incorporation" value={text(company?.state)} onChange={(v) => set("state", v.trim() === "" ? "" : v)} error={errorFor(problem, recordFieldId("company", "state"))} hint={STATE_HINT} />
       <Field
         id={recordFieldId("company", "incorporated")}
         type="date"

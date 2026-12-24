@@ -9,11 +9,12 @@ import { describe, expect, it } from "vitest";
 
 import { createHash } from "node:crypto";
 
-import { InputError, buildLedger, ledgerAsOf, readOcf, readOcfLedger, writeOcf } from "../src/index.ts";
+import { HistoryRefusal, ImportRefusal, InputError, buildLedger, ledgerAsOf, readOcf, readOcfLedger, writeOcf } from "../src/index.ts";
+import type { OcfFile, OcfLedgerImport } from "../src/index.ts";
 import { type CheckThree, type Refused, checkThree, differencesFrom } from "./support/history-round-trip.ts";
-import { fillLedger, fixturePackage } from "./support/history.ts";
+import { fillLedger, fixturePackage, historyFixtureNames, readHistoryCase } from "./support/history.ts";
 import { applyLedgerChange } from "./support/ledger.ts";
-import { packageFiles } from "./support/ocf.ts";
+import { packageFiles, withFixture } from "./support/ocf.ts";
 import { eventDates, everyPurchase, filledExport, millraceRecorded, quillfern, roundTripLedgers } from "./support/ocf-write.ts";
 
 type Json = Record<string, any>;
@@ -170,6 +171,45 @@ describe("writeOcf's workedOutAmounts: a purchase whose amount was worked out ha
     // Worked out by main's own writeOcf on the same 534 packages. A step that means to change what's written changes it here.
     expect(hash.digest("hex")).toBe("e6e17d5469a2945343304de4fc161d78fc906b70e2da6e84279aa8510756407c");
   });
+});
+
+// ---------- a company formed outside the US (O17, O22; 12d3) ----------
+
+describe("a state read with its country changes no locked case, each a Delaware company or one with no state", () => {
+  it("every history case's and fixture's reading, and its packages at every date, are byte for byte main's at 8e7af4f", () => {
+    const packages: OcfFile[][] = [
+      ...historyFixtureNames("history-02-millrace").map((f) => fixturePackage("history-02-millrace", f, "ocf-11-millrace")),
+      ...historyFixtureNames("history-03-read").map((f) => fixturePackage("history-03-read", f, "ocf-12-ledger")),
+      ...Object.entries(readHistoryCase("history-05-every-ocf-case", "expected.json").packages as Record<string, Json>)
+        .filter(([key]) => !key.startsWith("history-"))
+        .map(([key]) => key.split("/") as [string, string | undefined])
+        .map(([name, fixture]) => (fixture ? withFixture(name, fixture) : packageFiles(name))),
+    ];
+    const hash = createHash("sha256");
+    let [read, written] = [0, 0];
+    for (const files of packages) {
+      let r: OcfLedgerImport;
+      try {
+        r = readOcfLedger(files);
+      } catch (e) {
+        if (!(e instanceof HistoryRefusal) && !(e instanceof ImportRefusal)) throw e;
+        continue;
+      }
+      read++;
+      hash.update(JSON.stringify(r));
+      const ledger = fillLedger(r.ledger as Json, r.to_fill.map((b) => ({ ...b, value: b.field === "participation" ? "non_participating" : true })));
+      for (const date of new Set([...eventDates(ledger), r.as_of])) {
+        const out = writeOcf(ledger, date);
+        written++;
+        for (const f of out.files) hash.update(`${f.name}\n${f.text}`);
+        hash.update(JSON.stringify([out.notes, out.toFill]));
+      }
+    }
+    // Worked out by main's own code on the same packages: history-01, history-02 and its fixture, history-03's 29, and
+    // history-05's that read. The ledger cases' are the checksum above. A step that means to change them changes it here.
+    expect([read, written]).toEqual([39, 619]);
+    expect(hash.digest("hex")).toBe("f11373fa1f2b2b02c186dfe45f4fd5224ea52be0c72b783de7a8732f3eca7903");
+  }, 60_000);
 });
 
 // ---------- a Financing's id, export after export (O16; 12c2 review) ----------

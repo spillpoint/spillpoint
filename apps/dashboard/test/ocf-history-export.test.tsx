@@ -13,7 +13,7 @@ import { readOcfLedger } from "spillpoint";
 import type { OcfFile } from "spillpoint";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { applyPackageChange, fixturePackage, historyFixtureNames } from "../../../packages/engine/test/support/history.ts";
+import { applyPackageChange, fixturePackage, historyFixtureNames, quillfernFormedIn } from "../../../packages/engine/test/support/history.ts";
 import { packageFiles } from "../../../packages/engine/test/support/ocf.ts";
 import { App } from "../src/App.tsx";
 import { ocfSource } from "../src/importSources.ts";
@@ -173,6 +173,22 @@ describe("an export after the import asks only what the package didn't say", () 
       "Left before the one-year cliff.",
     ]);
     expect((out.find((f) => f.name === "Manifest.ocf.json")!.content as Json).issuer.country_of_formation).toBe("CA");
+  }, ANALYSIS_TIMEOUT);
+
+  it("keeps a Brazilian company's country with its state: BR-SC on the Company card, BR and SC in the export, neither asked (12d3)", async () => {
+    await openHistory(quillfernFormedIn({ country: "BR", subdivision: "SC" }));
+    openTab("Ledger");
+    const card = screen.getByRole("region", { name: "Company" });
+    expect(card.textContent).toContain("Incorporated in BR-SC on Jan 15, 2021");
+    fireEvent.click(within(card).getByRole("button", { name: "Edit" }));
+    expect((within(card).getByLabelText("State of incorporation") as HTMLInputElement).value).toBe("BR-SC");
+
+    openExport("2025-12-31");
+    expect(asked()).toEqual([]);
+    expect(questions().filter((q) => /country|state/.test(q.label))).toEqual([]);
+    expect(exportPanel().textContent).not.toContain("state of incorporation");
+    const { issuer } = (await downloaded()).find((f) => f.name === "Manifest.ocf.json")!.content as Json;
+    expect([issuer.country_of_formation, issuer.country_subdivision_of_formation]).toEqual(["BR", "SC"]);
   }, ANALYSIS_TIMEOUT);
 
   it("shows a cancellation's reason in the package's words, to change or clear in place, and says where answers came from", async () => {

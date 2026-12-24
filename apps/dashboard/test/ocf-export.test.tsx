@@ -77,6 +77,8 @@ const openExport = (date: string) => {
   type(document.getElementById("table-as-of")!, date);
   click("Export to OCF");
 };
+/** The hint under a field, as it's described to a screen reader too. */
+const hintOf = (el: HTMLElement) => document.getElementById(`${el.id}-hint`)!.textContent;
 const downloadButton = () => within(exportPanel()!).getByRole("button", { name: "Download the OCF package" }) as HTMLButtonElement;
 const left = () => exportPanel()!.querySelector(".ocf-export__left")?.textContent ?? null;
 /** Each question's field, by its label. */
@@ -268,6 +270,11 @@ describe("an answer with a home in the record", () => {
     const state = asked.find((q) => q.label === "The state it's incorporated in")!;
     expect([kind.group, state.group]).toEqual(["Holders", "The company"]);
     expect(within(kind.el.closest(".field") as HTMLElement).getByText("Written to the holder on the Ledger.")).toBeTruthy();
+    // 12d3 review: the state's question says how it's typed, a place outside the US too, then where it's written.
+    const stateHint = hintOf(state.el);
+    expect(stateHint).toBe(
+      "Delaware or DE, say. The OCF export reads a US state by its name or its code, and a place outside the US by its country's code and its own, like CA-ON for Ontario, Canada. Written to the Company card on the Ledger.",
+    );
     type(kind.el, "person");
     type(state.el, "Delaware");
     // Each question stays in view, showing what's now on the record.
@@ -278,6 +285,11 @@ describe("an answer with a home in the record", () => {
     expect((saved.json.holders as Json[]).find((h) => h.id === "angel_s")).toEqual({ id: "angel_s", name: "Angel S", kind: "person" });
     expect((saved.json.company as Json).state).toBe("Delaware");
     expect(saved.json).not.toHaveProperty("ocf_answers");
+    // The Company card gives the same hint, word for word.
+    openTab("Ledger");
+    const card = screen.getByRole("region", { name: "Company" });
+    fireEvent.click(within(card).getByRole("button", { name: "Edit" }));
+    expect(`${hintOf(within(card).getByLabelText("State of incorporation"))} Written to the Company card on the Ledger.`).toBe(stateHint);
   });
 });
 
@@ -422,7 +434,7 @@ describe("the notes, in the engine's words", () => {
     openExport("2024-08-01");
     const notes = [...exportPanel()!.querySelectorAll(".ocf-export__notes > li")].map((li) => li.textContent);
     expect(notes).toContain(
-      "The company's state of incorporation, recorded as Ontario, isn't written: OCF 1.2.0 takes a state only as its code, and the export reads a US state by its name or its code.",
+      "The company's state of incorporation, recorded as Ontario, isn't written: OCF 1.2.0 takes a state only as its code. The export reads a US state by its name or its code, and a place outside the US by its country's code and its own, like CA-ON for Ontario, Canada.",
     );
     expect(questions().map((q) => q.label)).toContain("The country it's incorporated in, by its two-letter code");
   });

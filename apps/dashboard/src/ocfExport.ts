@@ -265,7 +265,7 @@ export function questionsFor(out: OcfExport, homes: { record: boolean; state: st
       if (field === "legal_name") ask("company", "The company's legal name", "text", homes.record && !kept ? { company: "legal_name" } : undefined);
       else if (field === "formation_date") ask("company", "Its date of incorporation", "date", homes.record && !kept ? { company: "incorporated" } : undefined);
       else if (field === "country_of_formation") {
-        // The state is the record's; a country is asked only where the state isn't a US state, or there's no record.
+        // The state is the record's, "BR-SC" outside the US (O17); a country is asked only where the state is read as neither, or there's no record.
         if (homes.record && !homes.state && !kept) ask("company", "The state it's incorporated in", "text", { company: "state" });
         else ask("company", "The country it's incorporated in, by its two-letter code", "country");
       } else ask("company", `The company's ${field.replace(/_/g, " ")}`, "text");

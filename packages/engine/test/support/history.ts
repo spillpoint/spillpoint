@@ -108,6 +108,31 @@ export function fixturePackage(caseName: string, fixture: string, base: string):
   return applyPackageChange(packageFiles(base), readHistoryFixture(caseName, fixture).change);
 }
 
+/** A company's country of formation, and its subdivision's code where it gives one, as OCF writes them. */
+export interface FormedIn {
+  country: string;
+  subdivision?: string | undefined;
+}
+
+/** Case 12's package, Quillfern's, formed somewhere else (O22; 12d3): no locked case's company is outside the US. */
+export function quillfernFormedIn({ country, subdivision }: FormedIn): OcfFile[] {
+  const files = structuredClone(packageFiles("ocf-12-ledger"));
+  const issuer = (files.find((f) => (f.content as Json).file_type === "OCF_MANIFEST_FILE")!.content as Json).issuer as Json;
+  issuer.country_of_formation = country;
+  if (subdivision) issuer.country_subdivision_of_formation = subdivision;
+  else delete issuer.country_subdivision_of_formation;
+  return files;
+}
+
+/** Where 12d3's companies are formed, and the company's state each is read as. BR and SC was once read as South Carolina. */
+export const FORMED_IN: (FormedIn & { state: string | null })[] = [
+  { country: "BR", subdivision: "SC", state: "BR-SC" },
+  { country: "CA", subdivision: "ON", state: "CA-ON" },
+  { country: "DE", subdivision: "BE", state: "DE-BE" },
+  { country: "GB", state: null },
+  { country: "US", subdivision: "DE", state: "DE" },
+];
+
 // ---------- what a fixture's reading is (C22) ----------
 
 const key = (x: unknown) => JSON.stringify(x);
