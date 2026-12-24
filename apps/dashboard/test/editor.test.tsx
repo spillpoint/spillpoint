@@ -258,10 +258,10 @@ describe("not losing edits by accident", () => {
     expect(screen.getByText("Simple example: one series, capped participation")).toBeTruthy();
   });
 
-  it("starts from a blank cap table: one founder with all the common stock", () => {
+  it("types in a cap table from one founder with all the common stock (12f; \"A blank cap table\" until then)", () => {
     render(<App />);
     startFrom("scratch");
-    expect(within(screen.getByLabelText(/Start from/)).getByRole("option", { selected: true }).textContent).toBe("A blank cap table");
+    expect(within(screen.getByLabelText(/Start from/)).getByRole("option", { selected: true }).textContent).toBe("Type in a cap table");
     expect(screen.getByText("Your own cap table, started blank")).toBeTruthy();
     // 11l3, item 16: it opens where it's entered, on Cap table, Ledger, not on a placeholder's payouts.
     expect(shown()).toEqual(["Cap table", "Ledger"]);
@@ -272,7 +272,7 @@ describe("not losing edits by accident", () => {
 });
 
 describe("SAFEs and notes still outstanding (M5k)", () => {
-  /** Cases 12 and 13a's company, typed in from a blank cap table: two founders, an employee's options and a pool, and Investor X. */
+  /** Cases 12 and 13a's company, typed in: two founders, an employee's options and a pool, and Investor X. */
   function company() {
     render(<App />);
     startFrom("scratch");
@@ -388,7 +388,7 @@ describe("SAFEs and notes still outstanding (M5k)", () => {
 });
 
 describe("warrants and cumulative dividends (M5k2)", () => {
-  /** Two founders and a Seed series, typed in from a blank cap table, with the holders given. */
+  /** Two founders and a Seed series, typed in, with the holders given. */
   function seedCompany(holders: string[], seedPrice: string) {
     render(<App />);
     startFrom("scratch");

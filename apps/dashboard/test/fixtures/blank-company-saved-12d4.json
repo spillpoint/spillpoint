@@ -1,0 +1,46 @@
+{
+  "format": "spillpoint",
+  "version": 8,
+  "name": "My company",
+  "holders": [
+    {
+      "id": "founder",
+      "name": "Founder"
+    }
+  ],
+  "events": [
+    {
+      "id": "founding",
+      "date": null,
+      "type": "issue",
+      "security": {
+        "id": "common",
+        "name": "Common Stock",
+        "kind": "common"
+      },
+      "issues": [
+        {
+          "holder": "founder",
+          "shares": "10000000"
+        }
+      ]
+    }
+  ],
+  "modeling": {
+    "from": {
+      "after_event": "founding"
+    },
+    "holders": [],
+    "rounds": [],
+    "range": [
+      "0",
+      "100000000"
+    ]
+  },
+  "view": {
+    "part": "cap_table",
+    "tab": "ledger",
+    "exit_value": "50000000",
+    "you": "founder"
+  }
+}

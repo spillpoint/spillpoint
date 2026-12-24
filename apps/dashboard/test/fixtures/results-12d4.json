@@ -1,0 +1,61 @@
+{
+  "blank-company-saved-12d4.json": {
+    "shown": [
+      "Cap table",
+      "Ledger"
+    ],
+    "headline": "At $50M you get $50M",
+    "breakpoints": [],
+    "payouts": {}
+  },
+  "blank-company-built-12d4.json": {
+    "shown": [
+      "Modeling",
+      "Payouts"
+    ],
+    "headline": "At $50M you get $34.6M",
+    "breakpoints": [
+      "5999998.36",
+      "14099998.36",
+      "22499998.27"
+    ],
+    "payouts": {
+      "5999998.36": {
+        "holders": {
+          "founder": "0.00",
+          "seed_fund": "999999.90",
+          "series_a_fund": "4999998.46"
+        },
+        "classes": {
+          "common": "0.00",
+          "series_a_safes": "999999.90",
+          "series_a": "4999998.46"
+        }
+      },
+      "14099998.36": {
+        "holders": {
+          "founder": "8100000.00",
+          "seed_fund": "999999.90",
+          "series_a_fund": "4999998.46"
+        },
+        "classes": {
+          "common": "8100000.00",
+          "series_a_safes": "999999.90",
+          "series_a": "4999998.46"
+        }
+      },
+      "22499998.27": {
+        "holders": {
+          "founder": "15576923.08",
+          "seed_fund": "1923076.73",
+          "series_a_fund": "4999998.46"
+        },
+        "classes": {
+          "common": "15576923.08",
+          "series_a_safes": "1923076.73",
+          "series_a": "4999998.46"
+        }
+      }
+    }
+  }
+}

@@ -374,7 +374,7 @@ function Review({ draft, review, problem }: { draft: RoundsDraft; review: React.
             The cap table as of {dateText(asOf)}
             {after ? `, after event ${at}, ${eventTitle(draft, after.json)}` : ": no event is dated on or before it"}
           </h4>
-          <AsOfTables view={asOfView(table)} level={5} />
+          <AsOfTables view={asOfView(table, buildRounds(draft))} level={5} />
         </section>
       )}
       {review}

@@ -1,0 +1,103 @@
+{
+  "format": "spillpoint",
+  "version": 8,
+  "name": "My company",
+  "holders": [
+    {
+      "id": "founder",
+      "name": "Ana (founder)"
+    },
+    {
+      "id": "seed_fund",
+      "name": "Seed Fund"
+    },
+    {
+      "id": "series_a_fund",
+      "name": "Series A Fund"
+    }
+  ],
+  "events": [
+    {
+      "id": "founding",
+      "date": null,
+      "type": "issue",
+      "security": {
+        "id": "common",
+        "name": "Common Stock",
+        "kind": "common"
+      },
+      "issues": [
+        {
+          "holder": "founder",
+          "shares": "9000000"
+        }
+      ]
+    },
+    {
+      "id": "option_pool",
+      "date": null,
+      "type": "create_pool",
+      "percent": "10"
+    },
+    {
+      "id": "safes",
+      "date": null,
+      "type": "safes",
+      "safes": [
+        {
+          "id": "safes_1",
+          "holder": "seed_fund",
+          "purchase_amount": "1000000",
+          "post_money_cap": "10000000",
+          "discount": null
+        }
+      ]
+    }
+  ],
+  "modeling": {
+    "from": {
+      "after_event": "safes"
+    },
+    "holders": [],
+    "rounds": [
+      {
+        "id": "series_a",
+        "date": null,
+        "type": "priced_round",
+        "series": {
+          "id": "series_a",
+          "name": "Series A Preferred",
+          "kind": "preferred",
+          "preference_multiple": "1",
+          "participation": "non_participating",
+          "cap_multiple": null,
+          "anti_dilution": "broad_based"
+        },
+        "pre_money": "20000000",
+        "investments": [
+          {
+            "holder": "series_a_fund",
+            "amount": "5000000"
+          }
+        ],
+        "pool_target_unissued_percent_post": "10",
+        "seniority": [
+          [
+            "series_a"
+          ]
+        ],
+        "convert_notes": true
+      }
+    ],
+    "range": [
+      "0",
+      "100000000"
+    ]
+  },
+  "view": {
+    "part": "modeling",
+    "tab": "payouts",
+    "exit_value": "50000000",
+    "you": "founder"
+  }
+}

@@ -708,17 +708,6 @@ export function outstandingAtSale(d: RoundsDraft): Convertible[] {
   return convertibles(d).filter((c) => at(c.event) <= sale && at(c.convertedBy) > sale);
 }
 
-/** A company with one holder and one issue of common stock, to build from (M4k). */
-export function blankRounds(): Rounds {
-  return {
-    holders: [{ id: "founder", name: "Founder" }],
-    events: [
-      { id: "founding", date: null, type: "issue", security: { id: "common", name: "Common Stock", kind: "common" }, issues: [{ holder: "founder", shares: "10000000" }] },
-    ],
-    after: "founding",
-  };
-}
-
 /** What an event is called before the engine has built it: the Rounds tab's titles, from the event as typed. */
 export function draftTitle(json: Json): string {
   const items = (key: string) => ((json[key] as unknown[] | undefined) ?? []).length;

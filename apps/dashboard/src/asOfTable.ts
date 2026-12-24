@@ -5,15 +5,18 @@
 // the fully diluted shares is counted as R2 counts fully diluted, and as the page has since M3: preferred as
 // converted, and a warrant for a series at that series' ratio (R29). SAFEs and notes aren't shares yet: they're left
 // out of both and listed below, with their amounts and terms. By class: each class of stock's authorized shares,
-// from the charter (L16), and what's counted against them, as `over_authorized` counts it.
+// from the charter (L16), and what's counted against them, as `over_authorized` counts it. Since 12f, what's reserved
+// for common is listed by what could become it: each series if it converts, options, warrants and the pool.
 //
 // The Table on the Cap table part shows it, and step 8 of the guided setup shows the same (11k2), so the two can
 // never disagree. Its CSV is a local file, made on this computer.
 
-import { D } from "spillpoint";
-import type { CapTable, LedgerAsOf, LedgerWarning, Note, Safe, Security } from "spillpoint";
+import { D, buildLedger } from "spillpoint";
+import type { CapTable, LedgerAsOf, LedgerWarning, Note, PreferredSeries, Safe, Security } from "spillpoint";
 
-import { halfUp } from "./format.ts";
+import { halfUp, possessive, sharePrice } from "./format.ts";
+import { ledgerInput } from "./rounds.ts";
+import type { Rounds } from "./rounds.ts";
 
 type Decimal = D;
 const ZERO = new D(0);
@@ -45,6 +48,22 @@ export interface AsOfClass {
   available: Decimal | null;
 }
 
+/** One thing that could become common (12f), in shares of common, rounded up to a whole share as the total is. */
+export interface ReservedPart {
+  /** "Seed Preferred, if it converts", "Options granted". */
+  label: string;
+  shares: Decimal;
+  /** At what rate, and why, where the series doesn't convert one for one. */
+  rate: string | null;
+}
+
+/** What's reserved for common (12f): `total` is By class's own Reserved, and `sum` what the parts, each rounded up, add up to. */
+export interface ReservedForCommon {
+  total: Decimal;
+  parts: ReservedPart[];
+  sum: Decimal;
+}
+
 export interface AsOfConvertible {
   kind: "safe" | "note";
   id: string;
@@ -70,6 +89,8 @@ export interface AsOfView {
   total: { stock: Decimal[]; options: Decimal; warrants: Decimal };
   convertibles: AsOfConvertible[];
   classes: AsOfClass[];
+  /** What common's Reserved is made of (12f); null when nothing is, or no common is issued. */
+  reserved: ReservedForCommon | null;
   /** What depends on the date: a grant past its expiry, a note past its maturity (L17, L18). */
   warnings: LedgerWarning[];
 }
@@ -115,8 +136,99 @@ export function noteTerms(n: Note): string {
   );
 }
 
-/** The cap table as of a date, as the Table shows it, from `ledgerAsOf`'s result. */
-export function asOfView(dated: LedgerAsOf): AsOfView {
+/**
+ * What's reserved is a whole number of shares: a conversion never issues a fraction (the charter pays cash in its
+ * place). Rounded up, after rounding to 20 places, so a count whole in exact arithmetic isn't taken a share up by
+ * 40-digit arithmetic (P2).
+ */
+const whole = (n: Decimal) => halfUp(n, 20).ceil();
+
+/**
+ * The series whose conversion price fell in the company's rounds (12f): each was issued with its conversion price its
+ * issue price, and only rounds have changed it since. That's an earlier series' anti-dilution (L13, R7 to R12). A series
+ * that came with another conversion price, on an imported cap table say, isn't one: the record doesn't say why it
+ * differs, and a split before the import would do it too.
+ */
+function fellInRounds(dated: LedgerAsOf, record: Pick<Rounds, "company" | "holders" | "plan" | "events"> | null): ReadonlySet<string> {
+  const lower = dated.capTable.securities.filter((s): s is PreferredSeries => s.kind === "preferred" && s.conversionPrice.lt(s.originalIssuePrice));
+  if (!record || lower.length === 0) return new Set();
+  const tables = buildLedger(ledgerInput(record), "inputs");
+  const through = tables.slice(0, tables.findIndex((t) => t.event === dated.event) + 1);
+  const inRounds = (id: string) => {
+    let was: Decimal | null = null;
+    return through.every((t, i) => {
+      const now = t.capTable.securities.find((s) => s.id === id);
+      if (now?.kind !== "preferred") return true;
+      const type = record.events[i]!.type;
+      const ok = was === null ? now.conversionPrice.eq(now.originalIssuePrice) : now.conversionPrice.eq(was) || type === "recorded_round" || type === "priced_round";
+      was = now.conversionPrice;
+      return ok;
+    });
+  };
+  return new Set(lower.map((s) => s.id).filter(inRounds));
+}
+
+/** A conversion rate as a founder reads it, to four places, "1.1374", or to as many as show it isn't one for one. */
+function rateText(ratio: Decimal): string {
+  for (let places = 4; places < 20; places++) {
+    const shown = halfUp(ratio, places);
+    if (!shown.eq(1) && !shown.isZero()) return grouped(shown);
+  }
+  return grouped(halfUp(ratio, 20));
+}
+
+/**
+ * Why a series' shares aren't reserved one for one: the rate, its issue price ÷ its conversion price, and the two prices.
+ * Null where it converts one for one, or its conversion price is its issue price to the places a price is read (L14)
+ * and reserves the same.
+ */
+function rateWords(s: PreferredSeries, shares: Decimal, fell: boolean, words: { lead: string; whose: string }): string | null {
+  if (s.conversionRatio.eq(1)) return null;
+  const alike = halfUp(s.originalIssuePrice, 6).eq(halfUp(s.conversionPrice, 6));
+  if (alike && whole(shares.times(s.conversionRatio)).eq(shares)) return null;
+  const inFull = (p: Decimal) => "$" + p.toFixed(Math.max(2, p.decimalPlaces()));
+  const show = (p: Decimal) => (alike ? inFull(halfUp(p, 20)) : sharePrice(p));
+  const [issue, conversion] = [show(s.originalIssuePrice), show(s.conversionPrice)];
+  const at = `${words.lead} at ${rateText(s.conversionRatio)} common each`;
+  return fell ? `${at}, since ${words.whose} conversion price fell from ${issue} to ${conversion}.` : `${at}: ${words.whose} issue price is ${issue} and its conversion price ${conversion}.`;
+}
+
+/** What's reserved for common, by what could become it (12f), in the table's order: each series, options, warrants, the pool. */
+function reservedForCommon(ct: CapTable, total: Decimal, fell: ReadonlySet<string>): ReservedForCommon | null {
+  if (total.isZero()) return null;
+  const held = (test: (s: Security) => boolean) => {
+    const ids = new Set(ct.securities.filter(test).map((s) => s.id));
+    return sum(ct.positions.filter((p) => ids.has(p.security)).map((p) => p.shares));
+  };
+  const series = ct.securities.filter((s): s is PreferredSeries => s.kind === "preferred");
+  const plural = (n: Decimal) => (n.eq(1) ? "1 share" : `${grouped(n)} shares`);
+  const parts: ReservedPart[] = [];
+  const add = (label: string, exact: Decimal, rate: string | null = null) => {
+    if (exact.gt(0)) parts.push({ label, shares: whole(exact), rate });
+  };
+  for (const s of series) {
+    const n = held((x) => x.id === s.id);
+    add(`${s.name}, if it converts`, n.times(s.conversionRatio), rateWords(s, n, fell.has(s.id), { lead: `Its ${plural(n)} ${n.eq(1) ? "converts" : "convert"}`, whose: "its" }));
+  }
+  add("Options granted", held((x) => x.kind === "option"));
+  add("Warrants for common", held((x) => x.kind === "warrant" && !series.some((s) => s.id === x.underlying)));
+  // R29: a warrant for a series is common once it's exercised and the series converts, at the series' rate.
+  for (const s of series) {
+    const n = held((x) => x.kind === "warrant" && x.underlying === s.id);
+    add(
+      `Warrants for ${s.name}, if exercised and converted`, n.times(s.conversionRatio),
+      rateWords(s, n, fell.has(s.id), { lead: `They're for ${plural(n)}, which ${n.eq(1) ? "converts" : "convert"}`, whose: possessive(s.name) }),
+    );
+  }
+  add("The unissued option pool", ct.unissuedPool);
+  return { total, parts, sum: sum(parts.map((p) => p.shares)) };
+}
+
+/**
+ * The cap table as of a date, as the Table shows it, from `ledgerAsOf`'s result, with the record it's from, which says
+ * whether a series' conversion price fell in a round (12f). Without it, the two prices are given and not why they differ.
+ */
+export function asOfView(dated: LedgerAsOf, record: Pick<Rounds, "company" | "holders" | "plan" | "events"> | null = null): AsOfView {
   const ct = dated.capTable;
   const kindOf = (id: string) => ct.securities.find((s) => s.id === id)?.kind;
   const stock = ct.securities.filter(isStock).map((s) => ({ id: s.id, name: s.name }));
@@ -139,21 +251,20 @@ export function asOfView(dated: LedgerAsOf): AsOfView {
   }));
   const byKind = (kind: Security["kind"]) => sum(ct.positions.filter((p) => kindOf(p.security) === kind).map((p) => p.shares));
   const authorized = new Map(dated.authorized.map((a) => [a.security, a.shares]));
-  // L16: what's counted against a class's authorized shares, as `over_authorized` counts it. From the 11l1 review, item 3:
-  // a conversion never issues a fraction of a share (the charter pays cash in its place), and shares are reserved whole,
-  // so what's reserved is rounded up to a whole share, after rounding to 20 places, so a count whole in exact
-  // arithmetic isn't taken a share up by 40-digit arithmetic (P2). Authorized and outstanding are whole, so what's
-  // available is too, and below zero exactly when `over_authorized` is given.
+  // L16: what's counted against a class's authorized shares, as `over_authorized` counts it, rounded up to a whole share
+  // (from the 11l1 review, item 3). Authorized and outstanding are whole, so what's available is too, and below zero
+  // exactly when `over_authorized` is given.
   const classes = ct.securities.filter(isStock).map((s) => {
     const outstanding = sum(ct.positions.filter((p) => p.security === s.id).map((p) => p.shares));
     const exact =
       s.kind === "common"
         ? converted(null, (id) => id !== s.id).plus(ct.unissuedPool)
         : sum(ct.positions.filter((p) => { const w = ct.securities.find((x) => x.id === p.security); return w?.kind === "warrant" && w.underlying === s.id; }).map((p) => p.shares));
-    const reserved = halfUp(exact, 20).ceil();
+    const reserved = whole(exact);
     const a = authorized.get(s.id) ?? null;
     return { id: s.id, name: s.name, authorized: a, outstanding, reserved, available: a ? a.minus(outstanding).minus(reserved) : null };
   });
+  const common = classes.find((c) => kindOf(c.id) === "common");
   const nameOf = (id: string) => ct.holders.find((h) => h.id === id)?.name ?? id;
   const convertibles: AsOfConvertible[] = [
     ...(ct.unconvertedSafes ?? []).map((f) => ({ kind: "safe" as const, id: f.id, holder: f.holder, name: nameOf(f.holder), amount: f.purchaseAmount, terms: safeTerms(f) })),
@@ -170,6 +281,7 @@ export function asOfView(dated: LedgerAsOf): AsOfView {
     total: { stock: stock.map((s) => sum(ct.positions.filter((p) => p.security === s.id).map((p) => p.shares))), options: byKind("option").plus(ct.unissuedPool), warrants: byKind("warrant") },
     convertibles,
     classes,
+    reserved: common ? reservedForCommon(ct, common.reserved, fellInRounds(dated, record)) : null,
     warnings: dated.warnings,
   };
 }

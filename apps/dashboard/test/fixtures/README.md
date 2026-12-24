@@ -64,3 +64,16 @@ page had until 12d4". Each is an example saved as it opens. Fictional names only
   entered directly.
 - `results-12d3.json`: what that page showed and paid on each: its headline, its breakpoints, and every holder's and
   class's payout at each, to the cent.
+
+# Files saved by the page at 12d4
+
+Saved with the page as main had it at `82aaa47` (12d4, #188), the last with "A blank company, built from its rounds" in
+"Start from", which 12f took out, by a scratch test, deleted once run, for `test/example.test.tsx`'s "a file saved from
+the blank company the page had until 12f". Fictional names only.
+
+- `blank-company-saved-12d4.json`: that start, saved as it opens: "My company", its one event Founder's 10,000,000
+  common, undated.
+- `blank-company-built-12d4.json`: the engine README's rounds example built on it, as `test/acceptance.test.tsx` builds
+  it: a 10% option pool and a $1,000,000 SAFE capped at $10,000,000 on the record, and a trial Series A of $5,000,000 at a
+  $20,000,000 pre-money that converts it. Saved on Payouts.
+- `results-12d4.json`: what that page showed and paid on each, as `results-12d3.json` gives it.

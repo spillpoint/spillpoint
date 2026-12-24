@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { EXPORT_LINE_SHORT, PAPERS_LINE_SHORT } from "../src/firstVisit.ts";
 import { analysed } from "./analysis.ts";
+import { startCompany } from "./companyFromPapers.ts";
 import { ledger, openTab, payouts, rounds, shown, table } from "./parts.ts";
 
 // The worked-out Millrace, which these tests need: the page opens on the recorded one since 12d4.
@@ -395,7 +396,7 @@ describe("words", () => {
     const lot = within(lastEvent()).getByLabelText("Lot (grant number)");
     expect(document.getElementById(`${lot.id}-hint`)!.textContent).toBe("If the papers give none, leave it blank: spillpoint names it after this event and the holder.");
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch-rounds" } });
+    startCompany();
     expect(shown()).toEqual(["Cap table", "Ledger"]);
     expect(ledger().querySelector(".editor__built strong")!.textContent).toBe("The record is the company's one event, below, and the cap table after it.");
   });
