@@ -93,7 +93,18 @@ const pickText = (selector, index, text) => `(() => {
   Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, option.value);
   select.dispatchEvent(new Event("change", { bubbles: true }));
 })()`;
-/** Case 10b, typed in from a blank cap table: a carve-out alongside the preferences, which makes payouts curve (X17). */
+/** A company with one founder's 10,000,000 common, entered from its papers with the setup closed. */
+const START_COMPANY = [
+  click("Start from your company's papers"),
+  click("Close the setup"),
+  click("Add a holder"),
+  fill("section[aria-labelledby=rounds-holders-heading] input", 0, "Founder"),
+  pick("#rounds-add-type", 0, "issue"),
+  click("Add it at the end"),
+  pickText("[id$='-issues-0-holder']", 0, "Founder"),
+  fill("[id$='-issues-0-shares']", 0, "10,000,000"),
+];
+/** Case 10b, typed in: a carve-out alongside the preferences, which makes payouts curve (X17). */
 const BUILD_10B = [
   choose("Start from", "scratch"),
   click("Cap table"),
@@ -356,7 +367,7 @@ const SHOTS = {
   "m4k-add": {
     width: 1100,
     height: 900,
-    steps: [choose("Start from", "scratch-rounds"), click("Rounds"), pick("#rounds-add-type", 0, "priced_round"), click("Add it at the end")],
+    steps: [...START_COMPANY, click("Rounds"), click("Add a round")],
     clip: [ROUND(2), ".rounds__add"],
     quality: 50,
   },
@@ -390,12 +401,12 @@ const SHOTS = {
     width: 1100,
     height: 900,
     steps: [
-      choose("Start from", "scratch-rounds"),
+      ...START_COMPANY,
       click("Rounds"),
+      click("Add a round"),
       pick("#rounds-add-type", 0, "notes"),
       click("Add it at the end"),
-      pick("#rounds-add-type", 0, "priced_round"),
-      click("Add it at the end"),
+      `document.querySelector('[aria-label="Move A convertible note earlier"]').click()`,
       // Both forms closed, so the shot is the two cards' messages.
       `[...document.querySelectorAll(".rounds__edit")].filter((b) => b.textContent === "Done").forEach((b) => b.click())`,
     ],
@@ -451,7 +462,7 @@ const SHOTS = {
   "03i-blanks": {
     width: 1100,
     height: 900,
-    steps: [choose("Start from", "scratch-rounds"), click("Rounds"), pick("#rounds-add-type", 0, "priced_round"), click("Add it at the end")],
+    steps: [...START_COMPANY, click("Rounds"), click("Add a round")],
     clip: [`${ROUND(2)} .rounds__heading`, `${ROUND(2)} .rounds__problem`, "[id$='-investments-0-amount-error']"],
     quality: 50,
   },
@@ -582,8 +593,9 @@ async function shoot(send, name, shot) {
   const evaluate = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.value;
   const settled = async () => {
     for (let i = 0; i < 100; i++) {
-      // An OCF import's report stands in for the payouts until it's used (04f), and a notice until a round makes a cap table to pay out (05b3b).
-      if (await evaluate(`document.readyState === "complete" && !!document.querySelector("h1, .import, #panel-payouts > .notice") && !document.body.innerText.includes("Working out")`)) return;
+      // An OCF import's report stands in for the payouts until it's used (04f), a notice until a round makes a cap table to pay out (05b3b),
+      // and "Nothing to pay out yet" until a record from its papers has stock (11k1).
+      if (await evaluate(`document.readyState === "complete" && !!document.querySelector("h1, .import, #panel-payouts > .notice, .nothing-yet") && !document.body.innerText.includes("Working out")`)) return;
       await sleep(100);
     }
     throw new Error(`${name}: the page didn't finish computing`);

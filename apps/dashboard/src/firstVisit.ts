@@ -1,7 +1,7 @@
 // What a first visit needs said on the page (10l), so nobody has to explain it. A founder trying the page on a call took
-// "Start from" as the first step, picked "A blank cap table" before opening her export, and found nothing saying which
-// file to bring or that it stays on her computer. Here are the words that settle both, held word for word by
-// test/first-visit.test.tsx.
+// "Start from" as the first step, picked "A blank cap table" ("Type in a cap table" since 12f) before opening her
+// export, and found nothing saying which file to bring or that it stays on her computer. Here are the words that settle
+// both, held word for word by test/first-visit.test.tsx.
 //
 // Carta is named by its report alone (CLAUDE.md, rule 11): nothing of its menus or its site.
 

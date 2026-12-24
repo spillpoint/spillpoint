@@ -1,6 +1,8 @@
-// M4k's acceptance test (M4j review): starting from "A blank company, built
-// from its rounds", build the engine README's rounds example by hand in the
-// editor, clicked through as a founder would, and get the README's numbers:
+// M4k's acceptance test (M4j review): from a company with one founder's common
+// stock and nothing else (test/companyFromPapers.ts; until 12f the picker's own
+// "A blank company, built from its rounds"), build the engine README's rounds
+// example by hand in the editor, clicked through as a founder would, and get
+// the README's numbers:
 // the SAFE converting at $0.90 into 1,111,111 shares, the round at $1.730769,
 // the same three breakpoints with the same reasons, and the same payouts at
 // $20M and $60M to the cent. The README's own test (packages/engine/test/
@@ -8,7 +10,7 @@
 // example.
 //
 // M5k's (M5i review): a founder, a convertible note and a priced round, from
-// a blank company, with the payouts after each, never choosing which event
+// the same company, with the payouts after each, never choosing which event
 // they use: they follow the last one.
 //
 // Since 11j1a the company's events are its record, which adds no round
@@ -24,6 +26,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { analysed } from "./analysis.ts";
 import { shortDollars } from "../src/format.ts";
+import { startCompany } from "./companyFromPapers.ts";
 import { ledger, openTab } from "./parts.ts";
 import { exitOf } from "./payouts.ts";
 
@@ -65,9 +68,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-it("builds the README's rounds example by hand, from a blank company, and gets the README's numbers", async () => {
+it("builds the README's rounds example by hand, from one founder's stock, and gets the README's numbers", async () => {
   render(<App />);
-  fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch-rounds" } });
+  startCompany();
   openTab("Ledger");
 
   // The holders: the founder, the seed fund and the Series A fund.
@@ -170,15 +173,15 @@ function engineAt50M(after: "notes" | "series_a"): Map<string, string> {
   return new Map(company.holders.map((h) => [h.name, shortDollars(totals.get(h.id) ?? new D(0))]));
 }
 
-it("builds a founder, a note and a round from a blank company, with payouts after each, never choosing which event they use", async () => {
+it("builds a founder, a note and a round, with payouts after each, never choosing which event they use", async () => {
   render(<App />);
-  fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch-rounds" } });
+  startCompany();
   openTab("Ledger");
   // The record's event Modeling starts after, as its card says: the last unless someone picks another.
   const after = () => within(ledger()).getByText("Modeling starts after this event.").closest("li")!.querySelector("h3")!.textContent;
   const headline = () => screen.getByRole("heading", { level: 1 }).textContent;
 
-  // The founder, with the blank company's 10,000,000 common, a noteholder and an investor.
+  // The founder, with their 10,000,000 common, a noteholder and an investor.
   type(holders().getByRole("textbox", { name: "Holder name" }), "Ana (founder)");
   click("Add a holder");
   type(holders().getAllByRole("textbox", { name: "Holder name" })[1]!, "Nadia");

@@ -442,6 +442,10 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .as-of__convertibles ul, .as-of__warnings { margin: 0; padding-left: 20px; }
 .as-of__warnings { margin-top: 12px; }
 .as-of__holders th[scope="col"].num { white-space: normal; }
+/* 12f: what common's Reserved is made of, closed until opened, under the table. */
+.as-of__reserved { margin-top: 12px; max-width: 70ch; }
+.as-of__reserved ul { margin: 8px 0; padding-left: 20px; }
+.as-of__reserved li + li { margin-top: 4px; }
 /* Holders (11l2): a grant's repricing and what lapsed at its expiry, each on a line under its strike or date. */
 .holders__repriced, .holders__expired { display: block; }
 .rounds__event--later { opacity: 0.72; }

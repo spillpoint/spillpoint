@@ -13,7 +13,7 @@ import type React from "react";
 import { Field } from "./fields.tsx";
 import { dateText, dollars, halfUp, percent, possessive, withoutCodes } from "./format.ts";
 import { hasAnything } from "./asOfTable.ts";
-import type { AsOfView } from "./asOfTable.ts";
+import type { AsOfView, ReservedForCommon } from "./asOfTable.ts";
 
 type Decimal = D;
 
@@ -100,6 +100,34 @@ const grouped = (n: Decimal, places = 0) => {
 /** Shares as a founder reads them; a count as converted can have a fraction, shown to two places. */
 const shares = (n: Decimal) => grouped(n, 2);
 const blankIfZero = (n: Decimal) => (n.isZero() ? "" : shares(n));
+
+/**
+ * What common's Reserved is made of (12f), closed until opened, on a line of its own under the table so the table never
+ * moves. The total is the table's own. Each part is rounded up to a whole share, as the total is once, so where fractions
+ * make the parts come to more, it says so and changes neither.
+ */
+function ReservedList({ reserved }: { reserved: ReservedForCommon }) {
+  return (
+    <details className="worth-checking__fold as-of__reserved">
+      <summary>
+        What's reserved for common: {shares(reserved.total)} {reserved.total.eq(1) ? "share" : "shares"}
+      </summary>
+      <ul>
+        {reserved.parts.map((p, i) => (
+          <li key={i}>
+            {p.label}: {shares(p.shares)}
+            {p.rate && `. ${p.rate}`}
+          </li>
+        ))}
+      </ul>
+      {!reserved.sum.eq(reserved.total) && (
+        <p className="field__hint">
+          Each line is rounded up to a whole share, so together they come to {shares(reserved.sum)}. The total is rounded up once, so it's {shares(reserved.total)}.
+        </p>
+      )}
+    </details>
+  );
+}
 
 /**
  * The cap table as of a date: holders by class, options, warrants and the pool, with each one's share of the
@@ -241,10 +269,10 @@ export function AsOfTables({ view, level }: { view: AsOfView; level: 3 | 5 }) {
               </tbody>
             </table>
           </div>
+          {view.reserved && <ReservedList reserved={view.reserved} />}
           <p className="footnote">
-            Authorized: what the certificate of incorporation authorizes, as recorded. Reserved, for common: every option, warrant and preferred share as
-            converted, and the unissued option pool, since each could become common, rounded up to a whole share, since a conversion never issues a
-            fraction. For a series: the warrants for it. Available: what's left{view.classes.some((c) => c.available?.isNegative()) ? ", below zero where more is counted against a class than its charter authorizes" : ""}.
+            Authorized: what the certificate of incorporation authorizes, as recorded. Reserved, for common: what could become common, rounded up to a
+            whole share. For a series: the warrants for it. Available: what's left{view.classes.some((c) => c.available?.isNegative()) ? ", below zero where more is counted against a class than its charter authorizes" : ""}.
             {view.classes.some((c) => !c.authorized) &&
               " Where no authorized shares are recorded there's nothing to count against: common's go on the Ledger's Company card, a series' with its round."}
           </p>

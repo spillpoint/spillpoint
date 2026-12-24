@@ -1,14 +1,16 @@
 // The page's example (12d4), clicked through in a simulated browser.
 //
 // - **What it is:** Millrace recorded from its papers, `cases/ledger-04-millrace-recorded`'s inputs as they are, sold on
-//   the terms and over the range `cases/millrace` gives, its papers marked as had by the page. The one example, with two
-//   blank starts.
+//   the terms and over the range `cases/millrace` gives, its papers marked as had by the page. The one example, with one
+//   other choice since 12f, "Type in a cap table".
 // - **A fresh visit:** the headline, on Modeling, Payouts, as Ana Ortiz. Its Ledger has no "Worth checking" note, no
 //   paper unmarked, nothing missing and no problem.
 // - **The two lists that start closed,** for every company: the papers not marked as had, and the differences within the
 //   rounding of a stated price, each with its count on the line that opens it. Here on Quillfern and on Millrace's own
 //   export, opened with their histories. Notes stay open.
-// - **Files saved from the examples the page had until 12d4** (fixtures/README.md) open as before, paying what they paid.
+// - **Files saved from the examples the page had until 12d4,** and from the "blank company, built from its rounds" it had
+//   until 12f (fixtures/README.md), open as before, paying what they paid. "Start from your company's papers" gives the
+//   same company once its founder's stock is entered.
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -21,6 +23,7 @@ import { packageFiles } from "../../../packages/engine/test/support/ocf.ts";
 import { App } from "../src/App.tsx";
 import { buildExit } from "../src/draft.ts";
 import { exampleContents } from "../src/rounds.ts";
+import { startCompany } from "./companyFromPapers.ts";
 import { ledger, openTab, rounds, shown, table } from "./parts.ts";
 import { exitOf, payoutsAtBreakpoints } from "./payouts.ts";
 
@@ -82,10 +85,10 @@ describe("a fresh visit", () => {
     expect(screen.queryAllByRole("alert")).toEqual([]);
   });
 
-  it("offers one example and the two blank starts", () => {
+  it("offers one example and typing in a cap table, and nothing else (12f)", () => {
     render(<App />);
     expect([...(screen.getByLabelText(/Start from/) as HTMLSelectElement).options].map((o) => o.textContent)).toEqual([
-      "Millrace Robotics (fictional)", "A blank cap table", "A blank company, built from its rounds",
+      "Millrace Robotics (fictional)", "Type in a cap table",
     ]);
   });
 
@@ -273,5 +276,33 @@ describe("a file saved from an example the page had until 12d4", () => {
     expect(headline()).toBe("At $40M you get $23.3M");
     expect(screen.getByText(/58\.1% of the proceeds, for 60\.0% of the company \(fully diluted\)\./)).toBeTruthy();
     expect(await screen.findByText("You get nothing below $3M.")).toBeTruthy();
+  });
+});
+
+describe("a file saved from the blank company the page had until 12f", () => {
+  type Kept = ReturnType<typeof payoutsAtBreakpoints> & { shown: [string, string]; headline: string };
+  const results = JSON.parse(fixture("results-12d4.json")) as Record<string, Kept>;
+
+  it.each(["blank-company-saved-12d4.json", "blank-company-built-12d4.json"])("%s opens where it was saved, pays what it paid, and saves back byte for byte", async (name) => {
+    render(<App />);
+    const text = fixture(name);
+    await openFile(name, text);
+    const { shown: where, headline: was, ...paid } = results[name]!;
+    expect(shown()).toEqual(where);
+    expect(screen.queryAllByRole("alert")).toEqual([]);
+    // It's a file's now, and the start it came from isn't offered beside it.
+    expect([...(screen.getByLabelText(/Start from/) as HTMLSelectElement).options].map((o) => o.textContent)).toEqual([
+      "Millrace Robotics (fictional)", "Type in a cap table", "My company (from a file)",
+    ]);
+    expect(payoutsAtBreakpoints(exitOf(text))).toEqual(paid);
+    expect(await save()).toBe(text);
+    openTab("Payouts");
+    expect(headline()).toBe(was);
+  });
+
+  it("is the same company the papers' start gives once its founder's stock is entered, but for the event's id", async () => {
+    render(<App />);
+    startCompany();
+    expect((await save()).replaceAll('"issue",\n      "date"', '"founding",\n      "date"').replace('"after_event": "issue"', '"after_event": "founding"')).toBe(fixture("blank-company-saved-12d4.json"));
   });
 });

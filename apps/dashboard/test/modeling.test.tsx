@@ -371,13 +371,12 @@ describe("a trial round on Quillfern's imported cap table", () => {
 });
 
 describe("where each kind of file opens (notes/plan-2.0.md, section 3)", () => {
-  it("opens the examples on Modeling, Payouts, as before, and a blank start on Cap table, Ledger, where it's entered (11l3, item 16)", () => {
+  it("opens the examples on Modeling, Payouts, as before, and a cap table typed in on Cap table, Ledger, where it's entered (11l3, item 16)", () => {
     render(<App />);
     expect(shown()).toEqual(["Modeling", "Payouts"]);
     for (const [start, part, tab] of [
       ["edge-04-participating-capped", "Modeling", "Payouts"],
       ["scratch", "Cap table", "Ledger"],
-      ["scratch-rounds", "Cap table", "Ledger"],
     ] as const) {
       fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: start } });
       expect([start, ...shown()]).toEqual([start, part, tab]);

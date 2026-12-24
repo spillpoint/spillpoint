@@ -18,6 +18,7 @@ import examples from "virtual:examples";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App.tsx";
+import { startCompany } from "./companyFromPapers.ts";
 import { openTab, rounds, shown } from "./parts.ts";
 import { ANALYSIS_TIMEOUT } from "./analysis.ts";
 import { shortDollars } from "../src/format.ts";
@@ -279,11 +280,11 @@ describe("adding, moving and removing events (M4k)", () => {
   }
   const titles = () => within(panel()).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
 
-  it("starts a blank company with one event, which can't be removed", () => {
+  it("has a company with one event, its founder's stock, which can't be removed", () => {
     render(<App />);
-    fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch-rounds" } });
-    expect(screen.getByText(/^Your own company, built from its 1 event$/)).toBeTruthy();
-    // 11l3, item 16: a blank start opens where it's entered, Cap table, Ledger.
+    startCompany();
+    expect(document.querySelector(".example-label")!.textContent).toBe(" Your company, from its papers, built from its 1 event, with your changes Not saved");
+    // 11l3, item 16: it opens where it's entered, Cap table, Ledger.
     expect(shown()).toEqual(["Cap table", "Ledger"]);
     expect(titles()).toEqual(["1. Common Stock issued"]);
     openTab("Payouts");
@@ -295,7 +296,7 @@ describe("adding, moving and removing events (M4k)", () => {
 
   it("adds each type at the end, open at its first field, and names what's blank plainly", async () => {
     render(<App />);
-    fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch-rounds" } });
+    startCompany();
     openTab("Ledger");
     addEvent("An option pool");
     const pool = card(/Option pool created/);
@@ -325,7 +326,7 @@ describe("adding, moving and removing events (M4k)", () => {
 
   it("marks every blank field a new event needs at once, and only those (M4 review's polish)", async () => {
     render(<App />);
-    fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch-rounds" } });
+    startCompany();
     openTab("Rounds");
     click("Add a round");
     const round = card(/Series A Preferred, a priced round/);
@@ -423,7 +424,7 @@ describe("SAFEs and notes in the rounds (M5k)", () => {
 
   // 11j1a: the round is a trial round, and the note is tried before it, among the trial rounds.
   const roundAfterNote = () => {
-    fireEvent.change(screen.getByLabelText(/Start from/), { target: { value: "scratch-rounds" } });
+    startCompany();
     openTab("Rounds");
     click("Add a round");
     addEvent("Convertible notes");

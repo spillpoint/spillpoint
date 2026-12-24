@@ -4,10 +4,10 @@
 // second; and the rounds that built the cap table, if it was built from them,
 // on the third (M4i), where a round modeled on a cap table entered directly or
 // imported says what its SAFEs and notes convert into (11c2). It starts from
-// an example, a blank table or a saved
+// an example, a table typed in or a saved
 // file (M3 plan, answers 2 and 4), or from a cap table export (M6, 06g), its
-// own way in at the top since 10l; it saves to a file, and nothing is kept
-// anywhere else.
+// own way in at the top since 10l, or from the company's papers (11k1); it
+// saves to a file, and nothing is kept anywhere else.
 //
 // The record and Modeling are held apart (11j1a; notes/plan-2.0.md, "Changed
 // before 11j"). The record is what happened: the company's events, or a cap
@@ -78,20 +78,20 @@ import { dollarsAndCents, listed, parseDollars, shortDollars, withoutCodes } fro
 import { saleLimitText } from "./saleLimits.ts";
 import { dateText, eventViews, exampleContents, fromRecord, fromRounds, hasStock, lastOnOrBefore, ledgerInput, recordAsOf, recordTables, refusalKey, stockIssuedIn } from "./rounds.ts";
 import type { FromRecord, FromRounds, RecordTables, Rounds, TableAfter } from "./rounds.ts";
-import { addEvent, blankRounds, blanksText, buildRounds, draftFromRounds, draftTitle, eventFieldId, eventTitle, locate, namingEvents, onlyBlanks, otherBlanks, removeEvent, startingRounds, titlesOf, warningFieldId, withStart } from "./roundsDraft.ts";
+import { addEvent, blanksText, buildRounds, draftFromRounds, draftTitle, eventFieldId, eventTitle, locate, namingEvents, onlyBlanks, otherBlanks, removeEvent, startingRounds, titlesOf, warningFieldId, withStart } from "./roundsDraft.ts";
 import { finishList } from "./blankNames.ts";
 import { recordFromTrial } from "./recordTrial.ts";
 import type { EventType, Origin, RoundsDraft, RoundsProblem } from "./roundsDraft.ts";
 
+/** "Type in a cap table": one founder with all the common stock, to type over. "A blank cap table" until 12f. */
 const SCRATCH = "scratch";
-const SCRATCH_ROUNDS = "scratch-rounds";
 const FILE = "file";
 /** A cap table imported from an Open Cap Format export (M6). */
 const IMPORTED = "imported";
 /** "Start from your company's papers" (11k1): a record with nothing in it yet, and the guided setup open on the Ledger. */
 const PAPERS = "papers";
 
-/** Where a cap table starts: an example from cases/, a blank table, or a file. */
+/** Where a cap table starts: an example from cases/, a table typed in, the company's papers, or a file. */
 interface Start {
   id: string;
   label: string;
@@ -124,15 +124,8 @@ function startFrom(id: string): Start {
     const rounds: Rounds = { holders: [], events: [], after: "" };
     return { id, label: "Your company, from its papers", fictional: false, draft, name: "My company", defaultExitValue: "50000000", rounds, where: LEDGER, setup: true };
   }
-  if (id === SCRATCH_ROUNDS) {
-    // One founder with all the common stock, as one event to build on (M4k).
-    const rounds = blankRounds();
-    const built = fromRecord(rounds, ["0", "100000000"]);
-    if (!built.ok) throw built.error;
-    // 11l3, item 16: a blank start opens where it's entered, the Ledger, not on a placeholder's payouts.
-    return { id, label: "Your own company", fictional: false, draft: built.draft, name: "My company", defaultExitValue: "50000000", rounds, where: LEDGER };
-  }
   if (!example) {
+    // 11l3, item 16: it opens where it's entered, the Ledger, not on a placeholder's payouts.
     return { id: SCRATCH, label: "Your own cap table, started blank", fictional: false, draft: scratchDraft(), name: "My cap table", defaultExitValue: "50000000", rounds: null, where: LEDGER };
   }
   return {
@@ -722,7 +715,7 @@ export function App() {
         </div>
         <div className="masthead__controls">
           {/* Two ways to start, side by side as equals (10l): your own cap table, from an export, or one of the page's own,
-              an example or a blank one. "or" stands between them, so neither reads as a step before the other. */}
+              an example or one typed in. "or" stands between them, so neither reads as a step before the other. */}
           <div className="start" role="group" aria-label="Start">
             <div className="start__export">
               <button type="button" className="file-button file-button--primary" onClick={openImport} aria-describedby="start-export-line">
@@ -765,8 +758,7 @@ export function App() {
                     {e.fictional ? " (fictional)" : ""}
                   </option>
                 ))}
-                <option value={SCRATCH}>A blank cap table</option>
-                <option value={SCRATCH_ROUNDS}>A blank company, built from its rounds</option>
+                <option value={SCRATCH}>Type in a cap table</option>
                 {session.start.id === PAPERS && <option value={PAPERS}>Your company, from its papers</option>}
                 {session.start.id === FILE && <option value={FILE}>{session.start.name} (from a file)</option>}
                 {session.start.id === IMPORTED && <option value={IMPORTED}>{session.start.name} (imported)</option>}
@@ -1279,7 +1271,7 @@ function Workspace(props: WorkspaceProps) {
     }
   }, [asOfRounds, tableAsOf]);
   const asOfTable = dated && !("message" in dated) ? dated : null;
-  const tableView = useMemo(() => (asOfTable ? asOfView(asOfTable) : null), [asOfTable]);
+  const tableView = useMemo(() => (asOfTable ? asOfView(asOfTable, asOfRounds) : null), [asOfTable, asOfRounds]);
   // The event it runs to, as the Ledger numbers and names it; the Ledger greys every event after it.
   const asOfAt = asOfTable && record ? (asOfTable.event ? record.rounds.events.findIndex((e) => String(e.json.id) === asOfTable.event) : -1) : null;
   const runsTo = asOfAt !== null && asOfAt >= 0 && record ? `after event ${asOfAt + 1}, ${eventTitle(record.rounds, record.rounds.events[asOfAt]!.json)}` : null;
@@ -1430,7 +1422,7 @@ function Workspace(props: WorkspaceProps) {
             : `, built from its ${record.rounds.events.length === 1 ? "1 event" : `${record.rounds.events.length} events`}`
           : ""}
         {tried > 0 ? `, with ${tried === 1 ? "1 trial round" : `${tried} trial rounds`}` : ""}
-        {edited && start.id !== SCRATCH && start.id !== SCRATCH_ROUNDS ? ", with your changes" : ""}
+        {edited && start.id !== SCRATCH ? ", with your changes" : ""}
         {/* 11l3, item 22: a space before the tag, so the line reads "with your changes Not saved", never run together. */}
         {unsaved && (
           <>
