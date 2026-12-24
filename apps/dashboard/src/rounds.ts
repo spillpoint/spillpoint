@@ -15,10 +15,11 @@ import { D, InputError, LedgerRefusal, UnsupportedTermError, buildCapTables, bui
 import type { AntiDilutionAdjustment, CapTable, CapTableAfterEvent, LedgerAsOf, LedgerTable, RoundDetails } from "spillpoint";
 
 import { NotShownYet, checkShown, draftFromExit } from "./draft.ts";
+import { COMPANY_PAPERS, allPapersHad } from "./papers.ts";
 import type { Paper } from "./papers.ts";
 import type { Draft } from "./draft.ts";
 import { conversionLines, conversionRows } from "./conversions.ts";
-import { dateText, dollars, dollarsAndCents, halfUp, percent, possessive, sharePrice, strikeText, withoutCodes } from "./format.ts";
+import { dateText, dollars, dollarsAndCents, exitValueText, halfUp, percent, possessive, sharePrice, strikeText, withoutCodes } from "./format.ts";
 import { safesOwnCompanyText } from "./saleLimits.ts";
 import { WORKED_OUT_AMOUNT, purchaseLots } from "./workedOutAmounts.ts";
 
@@ -348,11 +349,25 @@ export function capTableJson(ct: CapTable): Json {
   };
 }
 
-/** An example's draft, and its rounds when it's built from them: Millrace's cap table comes from its events. */
-export function exampleContents(example: { exit: unknown; company?: { holders: unknown[]; events: unknown[] } }): { draft: Draft; rounds: Rounds | null } {
+/**
+ * An example's draft, and its rounds when it's built from them: Millrace's cap table comes from its events. Since 12d4
+ * it's a ledger, with its company record and plan, and its papers all marked as had (`papersHad`), as the page marks
+ * them: the locked case holds only what the engine reads.
+ */
+export function exampleContents(example: {
+  exit: unknown;
+  company?: { company?: unknown; holders: unknown[]; plan?: unknown; events: unknown[] };
+  papersHad?: boolean;
+}): { draft: Draft; rounds: Rounds | null } {
   if (!example.company) return { draft: draftFromExit(example.exit), rounds: null };
   const exit = example.exit as { cap_table_after_event: string; range: unknown } & ExitTerms;
-  const rounds = { holders: example.company.holders as Json[], events: example.company.events as Json[], after: exit.cap_table_after_event };
+  const { company, plan } = example.company;
+  const events = example.company.events as Json[];
+  const rounds: Rounds = {
+    holders: example.company.holders as Json[], events, after: exit.cap_table_after_event,
+    ...(company ? { company: company as Json } : {}), ...(plan ? { plan: plan as Json } : {}),
+    ...(example.papersHad ? { documents: allPapersHad(events), companyDocuments: COMPANY_PAPERS.map((paper) => ({ paper, have: true })) } : {}),
+  };
   // The example's events are its record, built by the engine's ledger (11j2a).
   const built = fromRecord(rounds, exit.range, exit);
   // The examples are locked cases the engine builds in its own tests.
@@ -453,10 +468,18 @@ export function eventViews(rounds: Rounds, tables: TableAfter[]): EventView[] {
     };
     const total = ct.positions.reduce((sum, p) => sum.plus(asConverted(p.security, p.shares)), ct.unissuedPool);
     const share = (n: Decimal) => (total.isZero() ? ZERO : n.div(total));
-    const described = describe(ev, t, holder, security, i > 0 ? tables[i - 1]! : null, starting, papersLots);
-    const lines = [...described.lines, ...workedOutLines(ev, rounds.workedOutAmounts?.[t.event], holder)];
+    const previous = i > 0 ? tables[i - 1]! : null;
+    const described = describe(ev, t, holder, security, previous, starting, papersLots);
+    // 12d4: a round as recorded, or a later closing of one, says what happened in place of each lot's change.
+    const recorded = "movements" in t ? recordedRoundOf(rounds.events, tables, i) : null;
+    const lines = recorded ? recordedLines(ev, t as LedgerTable, recorded, previous, holder, security, rounds.workedOutAmounts?.[t.event] ?? []) : described.lines;
     // 11k2: the record's first plan's reserve is the plan's adoption (L4).
-    const title = ev.type === "plan_increase" && rounds.events.findIndex((e) => e.type === "plan_increase") === i ? "Plan adopted" : described.title;
+    const title =
+      ev.type === "plan_increase" && rounds.events.findIndex((e) => e.type === "plan_increase") === i
+        ? "Plan adopted"
+        : ev.type === "later_closing" && recorded // It names its round, not its series (L12).
+          ? `${security(recorded.series)}, a later closing`
+          : described.title;
     const stakes = new Map<string, Decimal>();
     for (const p of ct.positions) stakes.set(p.holder, (stakes.get(p.holder) ?? ZERO).plus(share(asConverted(p.security, p.shares))));
     return {
@@ -596,7 +619,7 @@ function ledgerTitle(ev: Json, security: Name): string {
     case "recorded_round":
       return `${security(series)}, recorded as issued`;
     case "later_closing":
-      return `${security(series)}, a later closing`;
+      return "A later closing";
     default:
       return String(ev.type);
   }
@@ -606,6 +629,7 @@ function ledgerTitle(ev: Json, security: Name): string {
  * What a ledger's own event moved (L22), one line each: a lot's change in its class and what it holds after, a SAFE's
  * or note's amount, and the pool's change. The ledger's words for each kind come with its event's own form (11j2b).
  * 11n2, item 4: a lot is named only where the papers name it, a certificate number; a SAFE or note by its holder.
+ * A round as recorded and a later closing have words of their own since 12d4 (`recordedLines`).
  */
 function movementLines(t: LedgerTable, holder: Name, security: Name, papersLots: ReadonlySet<string>): string[] {
   const signed = (n: Decimal, text: (abs: Decimal) => string) => `${n.isNegative() ? "less" : "plus"} ${text(n.abs())}`;
@@ -618,13 +642,59 @@ function movementLines(t: LedgerTable, holder: Name, security: Name, papersLots:
   return lines.length > 0 ? lines : ["Nothing held changed."];
 }
 
-/** 12d1 (P20): each purchase whose amount an import worked out, with the amount, and that the export gave none. */
-function workedOutLines(ev: Json, lots: readonly string[] | undefined, holder: Name): Line[] {
-  if (!lots) return [];
-  const all = purchaseLots(ev);
-  return ((ev.purchases as Json[] | undefined) ?? []).flatMap((p, i): Line[] =>
-    lots.includes(all[i]!) ? [{ text: `${possessive(holder(p.holder))} purchase of ${count(new D(String(p.shares)))} shares: ${dollarsAndCents(new D(String(p.amount)))}.`, details: [WORKED_OUT_AMOUNT] }] : [],
-  );
+/** The recorded round an event is, or is a later closing of (L12): its series, and the price its purchase agreement states. Null for any other. */
+function recordedRoundOf(events: Json[], tables: TableAfter[], i: number): { series: string; price: Decimal } | null {
+  const ev = events[i]!;
+  const at = ev.type === "recorded_round" ? i : ev.type === "later_closing" ? events.findIndex((e) => e.type === "recorded_round" && e.id === ev.round) : -1;
+  if (at < 0) return null;
+  const series = String((events[at]!.series as Json).id);
+  // The series' issue price in its round's own table (L13): a later split changes it from there on.
+  const issued = tables[at]!.capTable.securities.find((s) => s.id === series);
+  return issued?.kind === "preferred" ? { series, price: issued.originalIssuePrice } : null;
+}
+
+/**
+ * What a round as recorded did (L13), or a later closing of one (L12), said as a round worked out from its terms says it
+ * (12d4): what it raised and at what price, each purchase, each SAFE and note it converts and what into, the shares the
+ * plan's new total adds to the pool, and each earlier series' conversion price it changes. All of it is what the event
+ * records. A purchase whose amount an import worked out says so under it (12d1, P20). A lot's number shows only where
+ * one investor buys more than once in the event, to tell the purchases apart, and only a number the papers gave.
+ */
+function recordedLines(ev: Json, t: LedgerTable, round: { series: string; price: Decimal }, previous: TableAfter | null, holder: Name, security: Name, workedOut: readonly string[]): Line[] {
+  const purchases = ev.purchases as Json[];
+  const lots = purchaseLots(ev);
+  // To the cent, as money moves, so the total is what the purchases shown add up to: an import's worked-out amounts run on past it.
+  const amounts = purchases.map((p) => halfUp(new D(String(p.amount)), 2));
+  const raised = amounts.reduce((sum, a) => sum.plus(a), ZERO);
+  const lines: Line[] = [purchases.length > 0 ? `${exitValueText(raised)} raised at ${price(round.price)} a share.` : `Priced at ${price(round.price)} a share, with no new money.`];
+  // L22: a purchase opens its lot; a conversion closes its SAFE or note, then opens its lot.
+  let bought = 0;
+  let converting: "SAFE" | "note" | null = null;
+  for (const m of t.movements) {
+    if (m.kind !== "lot") {
+      converting = m.kind === "safe" ? "SAFE" : "note";
+      continue;
+    }
+    if (converting) {
+      lines.push(`${possessive(holder(m.holder))} ${converting} converts into ${count(m.shares)} shares of ${security(m.security)}.`);
+      converting = null;
+      continue;
+    }
+    const i = bought++;
+    const given = purchases[i]!.lot;
+    const again = purchases.filter((p) => p.holder === purchases[i]!.holder).length > 1;
+    const text = `${holder(m.holder)} invests ${exitValueText(amounts[i]!)} for ${count(m.shares)} shares of ${security(m.security)}${again && typeof given === "string" && given.trim() ? `, lot ${given.trim()}` : ""}.`;
+    lines.push(workedOut.includes(lots[i]!) ? { text, details: [WORKED_OUT_AMOUNT] } : text);
+  }
+  if (!t.poolChange.isZero()) lines.push(`The pool is topped up by ${count(t.poolChange)} shares, to ${count(t.capTable.unissuedPool)} unissued.`);
+  for (const s of t.capTable.securities) {
+    const was = previous?.capTable.securities.find((x) => x.id === s.id);
+    if (s.kind !== "preferred" || was?.kind !== "preferred") continue;
+    // L14: a price recorded within the rounding of the one before is no change, and reads the same.
+    const [from, to] = [price(was.conversionPrice), price(s.conversionPrice)];
+    if (from !== to) lines.push(`${possessive(s.name)} conversion price goes from ${from} to ${to}.`);
+  }
+  return lines;
 }
 
 /**

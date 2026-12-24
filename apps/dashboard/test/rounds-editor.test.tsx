@@ -22,6 +22,9 @@ import { openTab, rounds, shown } from "./parts.ts";
 import { ANALYSIS_TIMEOUT } from "./analysis.ts";
 import { shortDollars } from "../src/format.ts";
 
+// The worked-out Millrace, which these tests need: the page opens on the recorded one since 12d4.
+vi.mock("virtual:examples", () => import("./workedOut.ts"));
+
 const headline = () => screen.getByRole("heading", { level: 1 }).textContent;
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));

@@ -1,0 +1,112 @@
+{
+  "format": "spillpoint",
+  "version": 8,
+  "name": "Simple example: one series, capped participation (fictional)",
+  "holders": [
+    {
+      "id": "founder_a",
+      "name": "Founder A"
+    },
+    {
+      "id": "founder_b",
+      "name": "Founder B"
+    },
+    {
+      "id": "investor_x",
+      "name": "Investor X"
+    },
+    {
+      "id": "investor_y",
+      "name": "Investor Y"
+    }
+  ],
+  "events": [
+    {
+      "id": "start",
+      "date": null,
+      "type": "start",
+      "cap_table": {
+        "holders": [
+          {
+            "id": "founder_a",
+            "name": "Founder A"
+          },
+          {
+            "id": "founder_b",
+            "name": "Founder B"
+          },
+          {
+            "id": "investor_x",
+            "name": "Investor X"
+          },
+          {
+            "id": "investor_y",
+            "name": "Investor Y"
+          }
+        ],
+        "securities": [
+          {
+            "id": "common",
+            "name": "Common Stock",
+            "kind": "common"
+          },
+          {
+            "id": "seed",
+            "name": "Seed Preferred",
+            "kind": "preferred",
+            "original_issue_price": "1.5",
+            "preference_multiple": "1",
+            "participation": "participating_capped",
+            "cap_multiple": "3",
+            "anti_dilution": "none"
+          }
+        ],
+        "seniority": [
+          [
+            "seed"
+          ]
+        ],
+        "conversion_groups": [],
+        "positions": [
+          {
+            "holder": "founder_a",
+            "security": "common",
+            "shares": "6000000"
+          },
+          {
+            "holder": "founder_b",
+            "security": "common",
+            "shares": "2000000"
+          },
+          {
+            "holder": "investor_x",
+            "security": "seed",
+            "shares": "1500000"
+          },
+          {
+            "holder": "investor_y",
+            "security": "seed",
+            "shares": "500000"
+          }
+        ]
+      }
+    }
+  ],
+  "modeling": {
+    "from": {
+      "after_event": "start"
+    },
+    "holders": [],
+    "rounds": [],
+    "range": [
+      "0",
+      "60000000"
+    ]
+  },
+  "view": {
+    "part": "modeling",
+    "tab": "payouts",
+    "exit_value": "40000000",
+    "you": "founder_a"
+  }
+}

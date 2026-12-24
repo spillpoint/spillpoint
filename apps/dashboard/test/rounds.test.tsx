@@ -20,6 +20,9 @@ import { eventViews, exampleContents, fromRounds } from "../src/rounds.ts";
 import { ledger, openTab, rounds } from "./parts.ts";
 import { lockedMillraceExit, payoutsAtBreakpoints } from "./payouts.ts";
 
+// The worked-out Millrace, which these tests need: the page opens on the recorded one since 12d4.
+vi.mock("virtual:examples", () => import("./workedOut.ts"));
+
 const headline = () => screen.getByRole("heading", { level: 1 }).textContent;
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 /** The event card headed by this title. */

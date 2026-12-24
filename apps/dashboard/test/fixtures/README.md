@@ -51,3 +51,16 @@ Each is version 8 with no part in its view, which 11j1a didn't write. Fictional 
   table the record's one event, dated Dec 31, 2025 with its issue order.
 - `results-11j1a.json`: what the 11j1a page paid on each file: its breakpoints, and every holder's and class's payout
   at each, to the cent.
+
+# Files saved by the page at 12d3
+
+Saved with the page as main had it at `e7811bc` (12d3, #187), the last with the examples it replaced in 12d4, in a
+scratch worktree by a scratch test, deleted once run, for `test/example.test.tsx`'s "a file saved from an example the
+page had until 12d4". Each is an example saved as it opens. Fictional names only.
+
+- `millrace-saved-12d3.json`: Millrace, built from its rounds worked out from their terms (`cases/millrace`), with no
+  company record, no plan and no paper marked as had.
+- `simple-example-saved-12d3.json`: the "Simple example", case 4 (`cases/edge-04-participating-capped`), a cap table
+  entered directly.
+- `results-12d3.json`: what that page showed and paid on each: its headline, its breakpoints, and every holder's and
+  class's payout at each, to the cent.

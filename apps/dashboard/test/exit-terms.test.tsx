@@ -15,6 +15,9 @@ import { App } from "../src/App.tsx";
 import { shortDollars } from "../src/format.ts";
 import { openTab, shown } from "./parts.ts";
 
+// The worked-out Millrace, which these tests need: the page opens on the recorded one since 12d4.
+vi.mock("virtual:examples", () => import("./workedOut.ts"));
+
 const casesDir = resolve(import.meta.dirname, "../../../cases");
 const caseExit = (name: string) => JSON.parse(readFileSync(resolve(casesDir, name, "inputs.json"), "utf8")).exit;
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });

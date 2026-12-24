@@ -31,6 +31,9 @@ import { usualPapers } from "../src/papers.ts";
 import { draftFromRounds, eventsNaming, withStart } from "../src/roundsDraft.ts";
 import { ledger, openTab } from "./parts.ts";
 
+// The worked-out Millrace, which these tests need: the page opens on the recorded one since 12d4.
+vi.mock("virtual:examples", () => import("./workedOut.ts"));
+
 type Json = Record<string, unknown>;
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));

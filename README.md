@@ -16,9 +16,9 @@ Open-source exit waterfall engine and dashboard. Given a cap table and an exit v
   6. priced rounds, as recorded from their closing papers
   7. everything since
   8. a review: the cap table as of a date, and what's worth checking
-- **The Ledger** holds every event from the papers, each placed by its date: stock issued, the plan and its increases, grants, exercises, cancellations, repricings, repurchases, transfers, a split, SAFEs and notes and what became of them, and priced rounds. Each event says what it moved, lot by lot, and the cap table after the last is beside them.
+- **The Ledger** holds every event from the papers, each placed by its date: stock issued, the plan and its increases, grants, exercises, cancellations, repricings, repurchases, transfers, a split, SAFEs and notes and what became of them, and priced rounds. Each event says what it did, and the cap table after the last is beside them.
   - **A round recorded from its closing papers** is checked against its terms: beside each count, spillpoint's own working at the round's price, never filled in.
-  - **"Worth checking"** lists what may need a second look: a grant beyond the plan, a class over its authorized shares, a count that differs from the working, the papers an event usually comes from that aren't marked as had. These check what's entered. They aren't legal advice.
+  - **"Worth checking"** lists what may need a second look: a grant beyond the plan, a class over its authorized shares, a count that differs from the working, and, in a list you open, the papers an event usually comes from that aren't marked as had. These check what's entered. They aren't legal advice.
 - **The Table** is the cap table as of any date, each class with its authorized shares. Download it as a CSV, or "Model from this date" to start Modeling there.
 - **Holders** gives each holder's history: every event that moved what they hold, their grants, and their SAFEs and notes and what each converted into. Download it as a CSV.
 - **"Export to OCF"** on the Table writes the record as of its date as an Open Cap Format package, a .zip other cap table tools read. It asks in plain words for what OCF needs that the record doesn't hold, and lists what OCF has no field for.
@@ -32,7 +32,7 @@ Open-source exit waterfall engine and dashboard. Given a cap table and an exit v
 
 **Other ways to start:**
 - **Open an export from your cap table software:** in Open Cap Format, as a .zip or its files, or an OCX workbook (.xlsx). The page shows what it read, and asks about anything the format doesn't say, such as the order the preferred is paid in, before the cap table is used. "Copy a summary to share" copies what the page found as counts and codes, never a name, an amount or a date, so you can ask for help with an export without sharing your cap table.
-- **The fictional example,** Millrace Robotics, opens from its ten events. Or start from a blank company, or a blank cap table entered directly: holders, common, options and warrants at each strike, preferred series with their terms, and SAFEs and notes.
+- **The fictional example,** Millrace Robotics, is a company recorded from its papers, ten events from its founders' stock to its Series B. Or start from a blank company, or a blank cap table entered directly: holders, common, options and warrants at each strike, preferred series with their terms, and SAFEs and notes.
 - **Save** to a file on your computer, and open it again where you left off.
 
 Your cap table stays in your browser. GitHub Pages serves the page, and sees the visit as it would for any site. After that, the page makes no network requests and tells the browser to block any it might try. Nothing is kept anywhere unless you save a file.

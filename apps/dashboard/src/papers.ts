@@ -92,6 +92,12 @@ export function missingPapers(d: RoundsDraft): { key: string; id: string; papers
     .filter((e) => e.papers.length > 0);
 }
 
+/** Every paper each event usually comes from, marked as had, by event id: the page's example (12d4). */
+export function allPapersHad(events: Json[]): Record<string, Paper[]> {
+  const adoption = events.findIndex((e) => e.type === "plan_increase");
+  return Object.fromEntries(events.map((e, i) => [String(e.id), usualPapers(e, i === adoption).map((paper) => ({ paper, have: true }))]));
+}
+
 /** One paper marked: whether it's had, or its note, changed. A blank note is no note. */
 export function markPaper(event: EventDraft, paper: string, change: { have?: boolean; note?: string }): Paper[] {
   const list = event.papers ?? [];

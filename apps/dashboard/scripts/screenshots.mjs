@@ -288,7 +288,6 @@ const SIX_B_ROUND = [
 const SHOTS = {
   "m3a-overview": { width: 1100, height: 900, steps: [] },
   "m3a-by-class": { width: 1100, height: 900, steps: [click("By class")] },
-  "m3a-simple-example": { width: 1100, height: 900, steps: [choose("Start from", "edge-04-participating-capped")] },
   "m3a-phone": { width: 390, height: 844, mobile: true, steps: [] },
   // A shot with `clip` keeps just those parts of the page.
   "m3b-curves": { width: 1100, height: 900, steps: [], clip: [CURVES] },

@@ -35,6 +35,7 @@ import type { LedgerWarning } from "spillpoint";
 import type { TableAfter } from "./rounds.ts";
 
 import { EventForm, RoundsHolders } from "./RoundsEditor.tsx";
+import { RoundingNotes } from "./WorthChecking.tsx";
 import { halfUp, percent, possessive, withoutCodes } from "./format.ts";
 import { dateText } from "./rounds.ts";
 import type { EventView } from "./rounds.ts";
@@ -313,6 +314,8 @@ export function RoundsView(props: Props) {
           const title = start && onRecord ? "The record's cap table" : eventTitle(rounds, event.json);
           const open = editing.has(event.key);
           const formId = `round-form-${event.key}`;
+          const notes = warnings?.get(id) ?? [];
+          const roundings = notes.filter((w) => w.withinRounding).map((w) => namingEvents(rounds, withoutCodes(w.text)));
           const date = typeof event.json.date === "string" && event.json.date ? dateText(event.json.date) : null;
           return (
             <li key={event.key} className={`card rounds__event${later && i >= later.from ? " rounds__event--later" : ""}`}>
@@ -353,19 +356,14 @@ export function RoundsView(props: Props) {
                   them is checked until it's fixed.
                 </p>
               )}
-              {(warnings?.get(id) ?? []).map((w, k) =>
-                // 11n2, item 1: a difference within the rounding of a stated price is information, not a problem.
-                w.withinRounding ? (
-                  <p key={k} className="rounds__warning rounds__info">
-                    <span className="tag tag--quiet">Within the price's rounding</span> {namingEvents(rounds, withoutCodes(w.text))} The record matches its papers to
-                    the places they're written: nothing needs doing.
-                  </p>
-                ) : (
+              {/* 11n2, item 1: a difference within the rounding of a stated price is information, not a problem: under what the event did, below (12d4). */}
+              {notes
+                .filter((w) => !w.withinRounding)
+                .map((w, k) => (
                   <p key={k} className="rounds__warning">
                     <span className="tag">Worth checking</span> {namingEvents(rounds, withoutCodes(w.text))}
                   </p>
-                ),
-              )}
+                ))}
               {problem && (problem.event === event.key || problem.blanks?.some((b) => b.event === event.key)) && (
                 <ProblemLine
                   problem={problem}
@@ -531,7 +529,7 @@ export function RoundsView(props: Props) {
               )}
               {id === rounds.after && <p className="tag rounds__used">{part === "record" ? "Modeling starts after this event." : "The payouts use the cap table after this event."}</p>}
               {view ? (
-                <Built view={view} previous={previous ? views.get(idOf(previous)) : undefined} you={start ? null : you} atSale={atSaleLines(event)} />
+                <Built view={view} previous={previous ? views.get(idOf(previous)) : undefined} you={start ? null : you} atSale={atSaleLines(event)} roundings={roundings} />
               ) : (
                 <>
                   <p className="rounds__unbuilt">{waitingOn(event)}</p>
@@ -674,10 +672,11 @@ function AtSale({ lines }: { lines: string[] }) {
 }
 
 /**
- * What an event did, as last built: the "For you" line, the sentences, what's still outstanding at the sale, and the
- * cap table after it. A starting table has no before, so no "For you" line (`you` null).
+ * What an event did, as last built: the "For you" line, the sentences, what's still outstanding at the sale, its
+ * differences within a stated price's rounding, closed until opened (12d4), and the cap table after it. A starting
+ * table has no before, so no "For you" line (`you` null).
  */
-function Built({ view: e, previous, you, atSale }: { view: EventView; previous: EventView | undefined; you: string | null; atSale: string[] }) {
+function Built({ view: e, previous, you, atSale, roundings }: { view: EventView; previous: EventView | undefined; you: string | null; atSale: string[]; roundings: string[] }) {
   return (
     <>
       {you !== null && forYou(previous?.stakes.get(you) ?? ZERO, e.stakes.get(you) ?? ZERO)}
@@ -702,6 +701,15 @@ function Built({ view: e, previous, you, atSale }: { view: EventView; previous: 
         )}
       </ul>
       <AtSale lines={atSale} />
+      {roundings.length > 0 && (
+        <RoundingNotes count={roundings.length}>
+          <ul className="rounds__details">
+            {roundings.map((text, k) => (
+              <li key={k}>{text}</li>
+            ))}
+          </ul>
+        </RoundingNotes>
+      )}
       <details className="rounds__table">
         <summary>The cap table after it</summary>
         <CapTableAfter view={e} />

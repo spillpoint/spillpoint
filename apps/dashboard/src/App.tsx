@@ -1439,12 +1439,6 @@ function Workspace(props: WorkspaceProps) {
           </>
         )}
       </p>
-      {/* 11l3, item 15: a made-up company's record has notes and unmarked papers on purpose, to show what the checks look for. */}
-      {start.fictional && record && record.rounds.events.length > 0 && (
-        <p className="example-label__note">
-          A made-up company: its "Worth checking" notes and unmarked papers are there to show what the checks look for.
-        </p>
-      )}
       {/* The page's two parts (11j1b; notes/plan-2.0.md, section 3): the record, and Modeling on it, never in it. */}
       <TabList className="parts" label="Part" items={PARTS} current={where.part} onPick={toPart} tabId={(p) => `part-${p}`} panelId={(p) => `part-panel-${p}`} />
 
