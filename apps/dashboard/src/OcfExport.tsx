@@ -17,7 +17,7 @@ import { Field, SelectField } from "./fields.tsx";
 import { dateText, pageDates } from "./format.ts";
 import { CHOICES, HINTS, blankKey, leftToAnswer, questionsFor, typedOf, valueOf, writeRecord } from "./ocfExport.ts";
 import type { OcfAnswer, Question, WorkedOutAmounts } from "./ocfExport.ts";
-import { companyWith, holderKindWith } from "./RecordCards.tsx";
+import { STATE_HINT, companyWith, holderKindWith } from "./RecordCards.tsx";
 import { holderKeyById, setEvent, titlesOf } from "./roundsDraft.ts";
 import type { RoundsDraft } from "./roundsDraft.ts";
 
@@ -196,7 +196,7 @@ export function OcfExportPanel({ ledger, asOf, workedOutAmounts, answers, onAnsw
           value={value}
           onChange={(v) => record.onDraft(companyWith(record.draft, home.company, v))}
           error={null}
-          hint="Written to the Company card on the Ledger."
+          hint={`${home.company === "state" ? `${STATE_HINT} ` : ""}Written to the Company card on the Ledger.`}
         />
       );
     }

@@ -1160,7 +1160,7 @@ export function writeOcf(value: unknown, asOf: string, options: WriteOcfOptions 
     if (state) {
       w.note(
         "state_not_written",
-        `The company's state of incorporation, recorded as ${state}, isn't written: OCF 1.2.0 takes a state only as its code, and the export reads a US state by its name or its code.`,
+        `The company's state of incorporation, recorded as ${state}, isn't written: OCF 1.2.0 takes a state only as its code. The export reads a US state by its name or its code, and a place outside the US by its country's code and its own, like CA-ON for Ontario, Canada.`,
         issuerId,
         "country_subdivision_of_formation",
       );

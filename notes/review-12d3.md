@@ -5,7 +5,19 @@ Branch `12d3-state-outside-us`, from main at `8e7af4f` (#186 merged, no PR open)
 - **No table, payout or check changes:** nothing reads the company's state but the OCF export.
 - **No change to `reference/`, `.github/workflows/` or `.claude/`.**
 
-## What changed
+## Second commit: the form named in two more places
+
+Your answer to the open question: yes, both.
+- **The export's question "The state it's incorporated in"** now has the Company card's hint, then where the answer goes, as before: "Delaware or DE, say. The OCF export reads a US state by its name or its code, and a place outside the US by its country's code and its own, like CA-ON for Ontario, Canada. Written to the Company card on the Ledger." The hint is one text in the code, `STATE_HINT` in `RecordCards.tsx`, and both fields show it.
+- **`state_not_written`'s words** now name both forms: "The company's state of incorporation, recorded as Ontario, isn't written: OCF 1.2.0 takes a state only as its code. The export reads a US state by its name or its code, and a place outside the US by its country's code and its own, like CA-ON for Ontario, Canada." Its code, subject and field are the same, and so is when it's given.
+- **Written down:** O17 has the note's two forms and P18 the question's hint. The README already named the form for the note. O17's and O22's 12d3 parts are marked agreed.
+- **Tests:** the question's hint word for word, and the same as the card's; the note word for word, in the engine and on the page. No file the export writes changes.
+
+**To see both:** on the page as it opens, with Millrace, go to Cap table, Table and "Export to OCF". The question is under "The company". Type "Ontario" and the note joins the list above, and the country is asked. Type "CA-ON" and both go. I looked at the question and the note at 375 px: no sideways scroll and no console error. "CA-ON" can wrap at its hyphen there.
+
+**Checked again on this commit:** everything CI runs passes, with the same counts as below and nothing timing out.
+
+## What changed in the first commit
 
 **1. `readOcfLedger` keeps the country with the state.** An issuer in Brazil's SC is read with the state "BR-SC", as ISO 3166-2 writes it. A US issuer's is still its code, "DE". One with no subdivision still has no state, and its country is an export answer.
 
@@ -42,7 +54,7 @@ At 1280 px and 375 px unless it says otherwise. No sideways scroll at 375, and n
 - **The guided setup's step 1:** the same field and hint, at 375.
 - **The export:** its questions and notes, at 375. Neither names the state for this company.
 - **The import's review:** it doesn't name the state or the country.
-- **The export's note for a state it can't read:** checked in the code and by today's tests, not by eye. Its words are unchanged.
+- **The export's note for a state it can't read:** not looked at by eye in the first commit; its new words were, in the second.
 
 ## Tests
 
@@ -58,8 +70,8 @@ Everything CI runs passes here: 4,975 tests in the engine, 2,115 in the fund, 1,
 
 ## Assumptions
 
-- **New (12d3), as your 12d2 review asked:** O17's form and O22's reading.
-- **Two details of mine in them:**
+- **Agreed (your 12d3 review):** O17's form and O22's reading.
+- **Two details of mine in them, agreed too:**
   - **O17:** the form is read by its shape alone. spillpoint has no list of countries, so "XX-99" is written as XX and 99.
   - **O22:** a package with a subdivision and no country, which OCF requires, keeps the code as written, as today.
 
@@ -67,6 +79,6 @@ Everything CI runs passes here: 4,975 tests in the engine, 2,115 in the fund, 1,
 
 **A file saved before this** from such an export keeps the state it was read with, "SC" say, and still exports as US, SC. Open the export again, or type "BR-SC" on the Company card.
 
-## Open question
+## Open questions
 
-**Should two more places name the form?** When the record has no state, the export asks "The state it's incorporated in" with no hint. And the note for a state it can't read, "Ontario", says only that the export reads a US state by its name or code. I left both, since you asked for the card's hint and for other text to stay as it is. I'd add the form to both; it's a line each.
+None. The first commit's, whether two more places should name the form, is answered in the second.
