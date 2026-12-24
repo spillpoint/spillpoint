@@ -3,7 +3,7 @@
 // are in packages/engine/test/ledger.test.ts and reference/tests/test_conversion_price_band.py.
 //
 // 1. A difference within the rounding of a stated price: in a list of its own in "Worth checking", closed since 12d4, in
-//    no count of what's worth checking, and information on its event's card.
+//    no count of what's worth checking, and on its event's card in one of its own, after what the event did.
 // 2. "From the term sheet, for the check" open by itself on a round recorded from its papers whose terms give a
 //    pre-money or a pool target, and the implied pre-money saying it leaves out the pool's top-up while that's blank.
 // 4. No lot spillpoint names, and no SAFE's or note's id, on a card; the engine's words naming one by id name it as the
@@ -101,14 +101,14 @@ describe("item 1: a difference within the rounding of a stated price", () => {
     expect(rest.textContent).toContain("The unissued pool after this round is recorded as 692,033 shares.");
   });
 
-  it("is information on its event's card, not a problem", () => {
+  it("is information on its event's card, not a problem: after what it did, closed, with its count (12d4)", () => {
     render(<App />);
     const seed = recordSeed();
-    const info = [...seed().querySelectorAll(".rounds__info")];
-    expect(info.map((p) => p.textContent)).toEqual(ROUNDING.map((t) => `Within the price's rounding ${t} The record matches its papers to the places they're written: nothing needs doing.`));
-    for (const p of info) expect(p.querySelector(".tag")!.className).toBe("tag tag--quiet");
-    // The one that isn't rounding is still worth checking.
-    expect([...seed().querySelectorAll(".rounds__warning:not(.rounds__info)")].map((p) => p.querySelector(".tag")!.textContent)).toEqual(["Worth checking"]);
+    const info = seed().querySelector<HTMLDetailsElement>("details.worth-checking__rounding-notes")!;
+    expect([info.open, info.querySelector("summary")!.textContent]).toEqual([false, "3 differences within the rounding of the papers' prices"]);
+    expect([...info.querySelectorAll("li")].map((li) => li.textContent)).toEqual(ROUNDING);
+    // The one that isn't rounding is still worth checking, in the open.
+    expect([...seed().querySelectorAll(".rounds__warning")].map((p) => p.querySelector(".tag")!.textContent)).toEqual(["Worth checking"]);
   });
 
   it("is in no count of what's worth checking: with only those, there's nothing to check", () => {
@@ -146,20 +146,19 @@ describe("item 2: the term sheet's fields, on a round recorded from its papers",
 });
 
 describe("item 4: ids on the cards", () => {
-  it("names a lot only where the papers name it, and a SAFE by its holder", () => {
+  it("names no lot on a round as recorded, where one investor buys once, and a SAFE by its holder", () => {
     render(<App />);
     const seed = recordSeed();
     const lines = () => [...seed().querySelectorAll(".rounds__lines li")].map((li) => li.textContent);
     expect(lines()).toEqual([
-      "Harbor Lane Ventures Fund I: plus 5,393,568 Seed Preferred, 5,393,568 after.",
-      "Priya Shah's SAFE: less $300,000, $0 after.",
-      "Priya Shah: plus 779,362 Seed Preferred (from SAFEs), 779,362 after.",
-      "Marcus Lee's SAFE: less $150,000, $0 after.",
-      "Marcus Lee: plus 389,681 Seed Preferred (from SAFEs), 389,681 after.",
+      "$2,500,000 raised at $0.463515 a share.",
+      "Harbor Lane Ventures Fund I invests $2,500,000 for 5,393,568 shares of Seed Preferred.",
+      "Priya Shah's SAFE converts into 779,362 shares of Seed Preferred (from SAFEs).",
+      "Marcus Lee's SAFE converts into 389,681 shares of Seed Preferred (from SAFEs).",
     ]);
-    // A certificate number the papers give is shown.
+    // A certificate number the papers give isn't shown either: there's no second purchase of theirs to tell it from (12d4).
     type(within(seed()).getAllByLabelText("Lot (certificate number)")[0]!, "PS-1");
-    expect(lines()[0]).toBe("Harbor Lane Ventures Fund I, lot PS-1: plus 5,393,568 Seed Preferred, 5,393,568 after.");
+    expect(lines()[1]).toBe("Harbor Lane Ventures Fund I invests $2,500,000 for 5,393,568 shares of Seed Preferred.");
   });
 
   it("names a SAFE or note the engine's words name by its id as the page does", () => {

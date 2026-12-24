@@ -385,7 +385,9 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .worth-checking__fold { margin-top: 16px; }
 .worth-checking__fold > summary { cursor: pointer; color: var(--accent); font-weight: 500; width: fit-content; }
 .worth-checking__fold > .field__hint { margin: 8px 0; }
-.worth-checking__rounding-notes .worth-checking__list { color: var(--muted); }
+.worth-checking__rounding-notes .worth-checking__list, .worth-checking__rounding-notes .rounds__details { color: var(--muted); }
+.rounds__event .worth-checking__fold { margin-top: 12px; }
+.worth-checking__rounding-notes .rounds__details li + li { margin-top: 6px; }
 /* 11n2, item 6: an event's link opens its form; a long name wraps from the left. */
 .worth-checking__event { text-align: left; }
 /* 11l3 review, item 1: notes from before a held change, said so at the top. */
@@ -463,7 +465,6 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--er
 .papers__note { flex: 1 1 12em; min-width: 0; max-width: 100%; }
 .rounds__warning { margin: 8px 0 0; }
 .rounds__warning .tag { margin-right: 6px; }
-.rounds__info { color: var(--muted); }
 .rounds__refused { margin: 8px 0 0; padding: 8px 12px; border-left: 4px solid var(--muted); background: var(--surface); }
 .rounds__start-trials { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: start; }
 .rounds__start-trials > * { max-width: 100%; }

@@ -217,7 +217,7 @@ describe("Millrace's export, opened with its history: the purchase amounts nobod
     click("Use this cap table");
     await screen.findByText(/^Imported Millrace Robotics, Inc\. .* with its history\./);
     expect(titles()).toHaveLength(15);
-    expect(marks(seriesA())).toEqual(["Ridgeline Capital Fund III's purchase of 4,336,363 shares: $8,999,998.24.", "Harbor Lane Ventures Fund I's purchase of 1,445,454 shares: $2,999,998.72."]);
+    expect(marks(seriesA())).toEqual(["Ridgeline Capital Fund III invests $8,999,998.24 for 4,336,363 shares of Series A Preferred.", "Harbor Lane Ventures Fund I invests $2,999,998.72 for 1,445,454 shares of Series A Preferred."]);
 
     const first = await save();
     expect(first.json.events.find((e: Json) => e.id === "series_b").series.participation).toBe("participating");
@@ -244,14 +244,14 @@ describe("Millrace's export, opened with its history: the purchase amounts nobod
     type(shares(), had);
     expect(marks(seriesA())).toHaveLength(2);
     type(amount(seriesA(), 0), "9,000,000");
-    expect(marks(seriesA())).toEqual(["Harbor Lane Ventures Fund I's purchase of 1,445,454 shares: $2,999,998.72."]);
+    expect(marks(seriesA())).toEqual(["Harbor Lane Ventures Fund I invests $2,999,998.72 for 1,445,454 shares of Series A Preferred."]);
     const lot = (e: Json) => e.purchases[1].lot;
     const retyped = await save();
     expect(retyped.json.worked_out_amounts.series_a).toEqual([lot(retyped.json.events.find((e: Json) => e.id === "series_a"))]);
 
     // The first purchase removed: the second's mark goes with it, to where it now is.
     fireEvent.click(within(seriesA()).getByRole("button", { name: /^Remove purchase 1/i }));
-    expect(marks(seriesA())).toEqual(["Harbor Lane Ventures Fund I's purchase of 1,445,454 shares: $2,999,998.72."]);
+    expect(marks(seriesA())).toEqual(["Harbor Lane Ventures Fund I invests $2,999,998.72 for 1,445,454 shares of Series A Preferred."]);
     type(amount(seriesA(), 0), "3,000,000");
     expect(marks(seriesA())).toEqual([]);
     expect(Object.keys((await save()).json.worked_out_amounts)).toEqual(["seed", "series_b"]);

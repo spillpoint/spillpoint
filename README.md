@@ -16,7 +16,7 @@ Open-source exit waterfall engine and dashboard. Given a cap table and an exit v
   6. priced rounds, as recorded from their closing papers
   7. everything since
   8. a review: the cap table as of a date, and what's worth checking
-- **The Ledger** holds every event from the papers, each placed by its date: stock issued, the plan and its increases, grants, exercises, cancellations, repricings, repurchases, transfers, a split, SAFEs and notes and what became of them, and priced rounds. Each event says what it moved, lot by lot, and the cap table after the last is beside them.
+- **The Ledger** holds every event from the papers, each placed by its date: stock issued, the plan and its increases, grants, exercises, cancellations, repricings, repurchases, transfers, a split, SAFEs and notes and what became of them, and priced rounds. Each event says what it did, and the cap table after the last is beside them.
   - **A round recorded from its closing papers** is checked against its terms: beside each count, spillpoint's own working at the round's price, never filled in.
   - **"Worth checking"** lists what may need a second look: a grant beyond the plan, a class over its authorized shares, a count that differs from the working, and, in a list you open, the papers an event usually comes from that aren't marked as had. These check what's entered. They aren't legal advice.
 - **The Table** is the cap table as of any date, each class with its authorized shares. Download it as a CSV, or "Model from this date" to start Modeling there.

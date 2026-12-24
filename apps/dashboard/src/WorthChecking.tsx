@@ -14,6 +14,7 @@
 // Since 12d4 those two lists, the papers and the differences within a price's rounding, start closed, each with its
 // count on the line that opens it, so the notes a founder should read aren't lost among them. The notes stay open.
 
+import type { ReactNode } from "react";
 import type { LedgerTable, LedgerWarning } from "spillpoint";
 
 import { withoutCodes } from "./format.ts";
@@ -48,6 +49,23 @@ interface Props {
 
 /** The engine's words for an event's warning, without its assumption codes, as the page gives the engine's words. */
 export const warningText = (text: string) => withoutCodes(text);
+
+/**
+ * The differences within a stated price's rounding (L14), closed until opened, with their count on the line that opens
+ * them and once, for them all, that nothing needs doing (12d4): the record's here, and an event's own on its card.
+ */
+export function RoundingNotes({ count, children }: { count: number; children: ReactNode }) {
+  return (
+    <details className="worth-checking__fold worth-checking__rounding-notes">
+      <summary>{count === 1 ? "1 difference" : `${count} differences`} within the rounding of the papers' prices</summary>
+      <p className="field__hint">
+        The record matches its papers to the places they're written. Each of these differs from spillpoint's working only by the rounding of a price the
+        papers state, so nothing needs doing.
+      </p>
+      {children}
+    </details>
+  );
+}
 
 export function WorthChecking({ built, events, onEvent, papers = [], onPapers, onCompany = null, companyPapers = [], onCompanyPapers, nameOf, naming = (t) => t, held = null }: Props) {
   const name = (id: string) => {
@@ -146,16 +164,7 @@ export function WorthChecking({ built, events, onEvent, papers = [], onPapers, o
           </button>
         </p>
       )}
-      {roundings > 0 && (
-        <details className="worth-checking__fold worth-checking__rounding-notes">
-          <summary>{roundings === 1 ? "1 difference" : `${roundings} differences`} within the rounding of the papers' prices</summary>
-          <p className="field__hint">
-            The record matches its papers to the places they're written. Each of these differs from spillpoint's working only by the rounding of a price the
-            papers state, so nothing needs doing.
-          </p>
-          {list(rounding)}
-        </details>
-      )}
+      {roundings > 0 && <RoundingNotes count={roundings}>{list(rounding)}</RoundingNotes>}
     </section>
   );
 }

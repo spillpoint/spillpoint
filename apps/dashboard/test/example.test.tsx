@@ -109,7 +109,7 @@ describe("a fresh visit", () => {
     ]);
     // No note, and none tagged on an event; the company's record is entered.
     expect(worth().querySelector(":scope > .worth-checking__list")).toBeNull();
-    expect(ledger().querySelectorAll(".rounds__warning:not(.rounds__info)")).toHaveLength(0);
+    expect(ledger().querySelectorAll(".rounds__warning")).toHaveLength(0);
     expect(worth().querySelector(".worth-checking__company")).toBeNull();
     expect(within(ledger()).getByRole("region", { name: "Company" }).textContent).toContain("Incorporated in Delaware on Feb 1, 2021");
     expect(within(ledger()).queryAllByRole("alert")).toEqual([]);
