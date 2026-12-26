@@ -1163,7 +1163,7 @@ An Open Cap Format package `readOcf` won't read, its `format` `"ocf"`, with each
 - `note_rate_periods` *(unsupported)*: a note with more than one interest rate, or a rate for a set period.
 - `ocf_version` *(unsupported)*: an OCF version other than 1.0 to 1.2; the subject is the version.
 - `pool_overdrawn` *(malformed)*: a plan whose grants and deliveries come to more than it reserves.
-- `quantities_dont_reconcile` *(malformed)*: a transaction whose quantities don't add up for the security it acts on.
+- `quantities_dont_reconcile` *(malformed)*: a transaction whose quantities don't add up for the security it acts on, or *(1.2.0)* a transfer whose results don't add up to what it moves, are for another class, are named twice, or aren't named.
 - `return_to_pool_conflict` *(unsupported)*: a return to a pool whose plan's own rule already decides what returns.
 - `safe_exit_multiple` *(unsupported)*: a SAFE with an exit multiple other than 1, written as a number or, as OCF 1.2.0 types it, a ratio.
 - `several_conversion_rights` *(unsupported)*: a class with more than one conversion right.

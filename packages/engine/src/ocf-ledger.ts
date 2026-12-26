@@ -38,7 +38,7 @@ export class ShareLedger {
     this.notes = notes;
     this.derivativesOn = derivativesOn;
     this.issuedUnderPlan = issuedUnderPlan;
-    this.book = new Book<string>(issuances, (iss) => shares(iss, "quantity", iss.id as string), (s, iss) => iss.stock_class_id === s.terms);
+    this.book = new Book<string>("stock", issuances, (iss) => shares(iss, "quantity", iss.id as string), (s, iss) => iss.stock_class_id === s.terms);
   }
 
   readonly steps: Record<string, (tx: Json) => void> = {
@@ -61,13 +61,7 @@ export class ShareLedger {
       const s = this.book.outstanding(tx, text(tx, "security_id", id));
       const q = shares(tx, "quantity", id);
       this.book.take(tx, s, q);
-      const results = ids(tx, "resulting_security_ids", id).map((r) => this.book.issued(tx, r));
-      const total = results.reduce((t, r) => t.plus(shares(r, "quantity", r.id as string)), ZERO);
-      // OCF requires the list, with at least one in it: an empty one doesn't say where the shares went.
-      reconciles(tx, results.length > 0, `it transfers ${shown(q)} of ${s.id}, but names no security they went to`);
-      const named = `its result${results.length === 1 ? "" : "s"}, ${results.map((r) => r.security_id as string).join(" and ")},`;
-      reconciles(tx, total.eq(q), `it transfers ${shown(q)} of ${s.id}, but ${named} ${results.length === 1 ? "holds" : "hold"} ${shown(total)}`);
-      const other = results.find((r) => r.stock_class_id !== s.terms);
+      const other = this.book.transferred(tx, s, "").find((r) => r.stock_class_id !== s.terms);
       reconciles(tx, other == null, `it transfers ${shown(q)} of ${s.id}, in ${s.terms}, but its result, ${other?.security_id as string}, is in ${idWords(other?.stock_class_id, "a stock class")}`);
     },
     TX_STOCK_CONVERSION: (tx) => this.takeFrom(tx, "quantity_converted"),

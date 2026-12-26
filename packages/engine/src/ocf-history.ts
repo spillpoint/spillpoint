@@ -269,8 +269,8 @@ export class HistoryReader {
 
   /**
    * O27 (12g): the securities a transaction gives as its results and its balance, each one its kind of issuance creates,
-   * and none twice. OCF requires the list of results, and a transfer's to name at least one; the list of an exercise or a
-   * conversion may be empty, which the ledger refuses where it's read, in words.
+   * and none twice. OCF requires the list of results. An exercise's or a conversion's may be empty, which the ledger
+   * refuses where it's read, in words; a transfer's may not, and `readOcf` has refused it already (O5).
    */
   private checkNamed(tx: Json): void {
     const id = tx.id as string;
@@ -289,9 +289,6 @@ export class HistoryReader {
     const kind = RESULTS[type];
     if (kind != null) {
       const results = ids(tx, "resulting_security_ids", id);
-      if (results.length === 0 && type.endsWith("_TRANSFER")) {
-        throw malformed("bad_value", id, `${id}: it transfers ${shown(this.quantity(tx))} of ${tx.security_id as string}, but names no security they went to`);
-      }
       for (const r of results) check(r, kind);
       const twice = results.find((r, i) => results.indexOf(r) !== i);
       if (twice != null) throw malformed("bad_value", id, `${id} names ${twice} twice among the securities it became`);

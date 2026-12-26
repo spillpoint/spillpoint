@@ -2,9 +2,34 @@
 
 Branch `12g-history-refuses-in-words`, from main at `86d5c69` (#189 merged, no PR open). A step before 12e, whose work so far waits on its own branch, `12e-release-1.2.0`, with no PR. **The page's part goes live at spillpoint.io when it merges.**
 - **The lock is on.** Nothing under `cases/` changes. No cases label.
+- **Two commits' worth of changes:** the first is what you reviewed, the second is what your review asked for, in the next section.
 - **No change to `reference/`, `packages/fund`, `apps/fund`, `.github/workflows/` or `.claude/`.**
 
-## What changed
+## After your review
+
+**`readOcf` checks an option's and a warrant's transfer as it checks stock's** (O5, all five kinds now):
+
+| The transfer's list of results | Refused as | Words, for a warrant |
+|---|---|---|
+| Doesn't add up | `quantities_dont_reconcile` | "tx-x2: it transfers 100,000 warrants of from, but its result, to, holds 99,000" |
+| Empty | `quantities_dont_reconcile` | "tx-x2: it transfers 100,000 warrants of from, but names no security they went to" |
+| Missing | `missing_field` | "tx-x2 has no resulting_security_ids, which OCF requires" |
+| Names one the package doesn't have, or another kind | `unknown_security` | "tx-x2 names cs-a1, which no warrant issuance in the package creates" |
+
+Options say "options", and RSUs say "RSUs".
+
+**A result at another exercise price** still reads in `readOcf`, as you said. The history refuses both, so the page opens the cap table with the reason above it:
+- **An option's** is refused as `option_transfer`. The ledger holds no transfer of options (L9), so the price makes no difference.
+- **A warrant's** is refused as `last_table_differs`. The ledger's transfer keeps the warrant's price, so its last table has the old price where `readOcf`'s has the new one. The words are only "its securities differ". They don't say it's the price.
+
+**Three things you didn't ask for,** the first two New (12g) in O5:
+- **A transfer that names a result twice is refused,** `quantities_dont_reconcile`, in all five kinds. Stock's check had this gap too: 300,000 shares with one result of 150,000, named twice, added up, and half the shares were lost. OCF's schema asks for each result once, so no valid package is refused for it.
+- **A warrant's result has to be for the same class,** as stock's has to be in the same class. Otherwise a warrant for common could become one for Seed.
+- **The unknown-security message names the kind** for any result or balance, stock's, SAFEs' and notes' too: "no stock issuance" where it said "no issuance", since the package may have another kind by that id.
+
+**The rest of 12g's New lines are marked agreed:** O15, O22, O23, O25, O27 and P20.
+
+## What changed in the first commit
 
 **1. On a package `readOcf` reads, `readOcfLedger` gives a ledger or a refusal, never another error** (O27). It's a `HistoryRefusal`, or an `ImportRefusal` where the package leaves out or gets wrong something the ledger needs and its cap table doesn't. No new terms.
 
@@ -19,9 +44,9 @@ Branch `12g-history-refuses-in-words`, from main at `86d5c69` (#189 merged, no P
 - "tx-13, on Aug 1, 2022, converts Angel S's SAFE, but names no security it became, and spillpoint's ledger converts a SAFE or note whole into one lot (L13)."
 - "exercises … options, but names no stock they became", and a warrant's the same.
 - A second plan with an empty approval date is dated by the next thing that says, or the package's date, so "undefined NaN" is gone.
-- `readOcf`'s own messages that quoted an empty value now say it's empty. Its terms and what it refuses are unchanged.
+- `readOcf`'s own messages that quoted an empty value now say it's empty. The first commit changed nothing it refuses.
 
-**4. O5 covers the three transfer refusals,** and that OCF requires the list, with at least one in it. It also had a sentence that isn't true, which I corrected: see the first open question.
+**4. O5 covers the three transfer refusals,** and that OCF requires the list, with at least one in it. It also had a sentence that wasn't true, that a warrant's transfer was already checked. Now it is.
 
 ## Each field: refused, asked or read as not given
 
@@ -53,7 +78,7 @@ Branch `12g-history-refuses-in-words`, from main at `86d5c69` (#189 merged, no P
 | `new_shares_authorized`, and that adjustment's date and class | `missing_field`, `bad_value` or `unknown_stock_class` |
 | The list of securities a transaction became, left out | `missing_field` |
 | A result or balance the package doesn't have, or of another kind | `unknown_security` |
-| A result named twice; a transfer of options or a warrant that names none | `bad_value` |
+| A result named twice, by anything but a transfer | `bad_value` |
 | One security id on two kinds of security | `duplicate_security` |
 | A SAFE or note with a class's id | `duplicate_id` |
 | A purchase at $0 a share with no `cost_basis` | `missing_field`, since nothing says what was paid |
@@ -85,39 +110,44 @@ The last three, the duplicate ids, the prices below zero and the $0 purchase are
 4. `4-safe-that-became-nothing.zip`: opens as a cap table, with tx-13's sentence above.
 5. `5-series-a-with-no-conversion-right.zip`: opens with its history, 22 events, and asks Series A's conversion price. Type 0.90 and Use stops, saying why. Click "Its issue price, $1.00" and it opens, with Quillfern's usual two warnings.
 6. `6-seed-from-safes-with-no-price.zip`: opens with its history, 15 events, and asks the Seed from SAFEs' issue price.
+7. `7-options-transfer-1000-short.zip` (new): not opened. "tx-r1: it transfers 50,000 options of opt-d1, but its result, opt-v0, holds 49,000."
+8. `8-warrant-transferred-at-another-price.zip` (new): opens as a cap table, "its history gives a different cap table from its starting table: its securities differ."
 
-I opened all six, number 5's question at 1280 px and 375 px. No console error.
+I opened all eight, number 5's question at 1280 px and 375 px. No console error.
 
 ## Tests
 
-Everything CI runs passes here: 5,031 tests in the engine (56 new), 2,115 in the fund, 1,225 on the page (8 new) and 838 on the fund page, and the reference's 283, with every locked case regenerating as it is.
+Everything CI runs passes here: 5,053 tests in the engine (78 new), 2,115 in the fund, 1,225 on the page (8 new) and 838 on the fund page, and the reference's 283, with every locked case regenerating as it is.
 
 The new sweep test timed out once, at the usual 5 seconds with the machine busy. It now has 60, as the round trip's test does. Nothing else timed out.
 
 **New:**
-- **`packages/engine/test/history-refuses.test.ts`:** each of the three transfer refusals for stock, a SAFE and a note; every field in the tables above, with its term and words; and your sweep, each field of each kind of object once in case 12's, case 11's and Larkspur's packages, 847 changes in about 5 seconds.
-- **`scripts/history-sweep.ts`:** the whole sweep, run locally, in parts if you like (`1/8`). On all 32 packages it tried 41,226 changes: `readOcf` refused 27,445, 11,753 gave a ledger, and 2,028 were refused by the history (1,328 as a `HistoryRefusal`, 700 as an `ImportRefusal`). None ended any other way, and no message had ", ,", "undefined" or "NaN" in it.
+- **`packages/engine/test/history-refuses.test.ts`:** each transfer refusal for stock, options, a warrant, a SAFE and a note; two results that add up; a warrant's result for another class; another exercise price, and what the history does with it; every field in the tables above, with its term and words; and your sweep, each field of each kind of object once in case 12's, case 11's and Larkspur's packages, 847 changes in about 5 seconds.
+- **`scripts/history-sweep.ts`:** the whole sweep, run locally, in parts if you like (`1/8`). On all 32 packages it tried 41,226 changes: `readOcf` refused 27,457, 11,753 gave a ledger, and 2,016 were refused by the history (1,328 as a `HistoryRefusal`, 688 as an `ImportRefusal`). None ended any other way, and no message had ", ,", "undefined" or "NaN" in it.
 - **`ocf-history.test.tsx`:** the page's line and summary for five of these, a real crash still saying it's spillpoint's, and the two questions.
+
+**The sweep, last commit against this one:**
+- **`readOcf` now refuses 12 of the 41,226 changes that it read before,** and reads nothing it refused before. All 12 are Larkspur's two transfers, tx-31 of options and tx-51 of a warrant, six each: the list emptied, its one id removed, the list missing, its id blank or unknown, and the result itself issued under another id.
+- **A wider run,** 233,672 changes with wrong types, zeros, negatives and other objects' ids: 175 newly refused, all on a transfer of options or a warrant, and none newly read.
 
 **Against main:**
 - **Every locked case is unchanged,** and every case package gives the same table, report, history and refusal, words included. I compared both engines' whole results on every exit, round, OCF, OCX, ledger and history case, and on `writeOcf`'s 534 packages.
-- **On the sweep's 41,226 changes,** `readOcf` ends the same way as main's every time. Main's `readOcfLedger` threw another error on 717 of them. 325 of those now give a ledger and 392 a refusal.
+- **On the sweep's 41,226 changes,** `readOcf` ends the same way as main's on all but those 12. Main's `readOcfLedger` threw another error on 717 of them. 325 of those now give a ledger and 392 a refusal.
 
-**Wider, once, not in the repo:** 226,507 changes, with values of the wrong type, zeros, negatives, huge numbers and other objects' ids. Nothing ended in another error. I ran 76,233 of them on main's engine too, which is how I know what stopped reading.
+**Wider, once, on the first commit, not in the repo:** 226,507 changes, with values of the wrong type, zeros, negatives, huge numbers and other objects' ids. Nothing ended in another error. I ran 76,233 of them on main's engine too, which is how I know what stopped reading.
 
 ## Assumptions added
 
-All New (12g) but what you asked for:
-- **O5:** the three transfer refusals and their words.
-- **O22:** which field is refused, asked or read as not given, and how the checks set the two new blanks aside.
-- **O23, O25:** a conversion or exercise with no result, a warrant for a series not yet issued, a series of its own sold later, and purchases at $0.
-- **O27:** the rule, its terms, and which refusal comes first: the securities transactions name, the plan, the company, then the rest by date.
-- **O15, P20:** the summary's lines, the two questions, and the conversion price held to the issue price.
+**New (12g), for you to agree:** the two in O5, a transfer that names a result twice and a warrant's result for another class. O5's check of options and warrants is marked as asked for in your review.
+
+**Agreed** (Jordan, 12g review): everything else 12g added, in O5, O15, O22, O23, O25, O27 and P20.
 
 ## Open questions
 
-1. **Should `readOcf` check a warrant's and an option's transfer as it does stock's?** O5 said a warrant's transfer that doesn't add up was already refused. It isn't: `readOcf` reads 100,000 transferred with a result of 99,000 as 99,000, and with no result as none, and an option's the same. The history refuses both, so the page gives a reason, but the cap table it falls back to is short by those shares and nothing says so. I corrected O5 and changed nothing, since `readOcf` refusing more is your call. I'd say yes, and before 12e, since 1.2.0 already changes what `readOcf` refuses. All 117 such transfers in the locked packages add up, so no case would change.
-2. **Is refusing a warrant's exercise with no result right?** OCF allows an empty list there. The other way is main's: read it as the whole warrant cancelled, which would hide an export that lost its stock.
+Both of these read in `readOcf` today and change the share count or the pool without a word. Neither is in a locked package. I changed nothing.
+
+1. **Should a reissuance's results and a consolidation's sources be refused when one is named twice?** They have the gap transfers had. On case 12's package, Fund U's 300,000 Seed reissued as one certificate of 150,000, named twice, reads as 150,000. Consolidated into one certificate of 600,000, with that one source named twice, it reads as 600,000. The history refuses both. I'd say yes, before 12e: it's the same check in the same file.
+2. **Should an option's transfer have to stay in its plan?** 50,000 options whose result is under no plan read, and the pool grows by 50,000, from 1,950,000 to 2,000,000. A balance already has to stay in its plan. I'd say yes, with the first.
 
 ## Next
 

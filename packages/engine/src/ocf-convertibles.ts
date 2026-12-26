@@ -9,7 +9,7 @@ import type { Decimal } from "decimal.js";
 import { D } from "./decimal.ts";
 import { Book, reconciles } from "./ocf-book.ts";
 import type { Notes } from "./ocf-notes.ts";
-import { type Json, asWritten, date, ids, isObject, malformed, money, numericText, required, shown, text, unsupported, wrongValue } from "./ocf-read.ts";
+import { type Json, asWritten, date, isObject, malformed, money, numericText, required, shown, text, unsupported, wrongValue } from "./ocf-read.ts";
 import type { OcfTerm } from "./stable-names.ts";
 import { possessive } from "./words.ts";
 
@@ -56,7 +56,7 @@ export class Convertibles {
     this.stakeholders = stakeholders;
     this.notes = notes;
     const dollars = (n: Decimal) => `$${asWritten(n)}`;
-    this.book = new Book<ConvertibleTerms>(issuances, (iss) => amount(iss, "investment_amount"), (s, iss) => iss.convertible_type === s.terms.kind, dollars);
+    this.book = new Book<ConvertibleTerms>("SAFE or note", issuances, (iss) => amount(iss, "investment_amount"), (s, iss) => iss.convertible_type === s.terms.kind, dollars);
   }
 
   readonly steps: Record<string, (tx: Json) => void> = {
@@ -79,13 +79,10 @@ export class Convertibles {
     // O5 (12c1): a SAFE or note moves to its results, so they add up to the amount transferred.
     TX_CONVERTIBLE_TRANSFER: (tx) => {
       this.taken(tx);
-      const id = tx.id as string;
       const moved = amount(tx, "amount");
-      const results = ids(tx, "resulting_security_ids", id).map((r) => this.book.issued(tx, r));
-      const total = results.reduce((t, r) => t.plus(amount(r, "investment_amount")), new D(0));
       const what = `it transfers $${shown(moved)} of ${tx.security_id as string}`;
-      // OCF requires the list, with at least one in it: an empty one doesn't say where the amount went.
-      reconciles(tx, results.length > 0, `${what}, but names no security it went to`);
+      const results = this.book.results(tx, what, "it");
+      const total = results.reduce((t, r) => t.plus(amount(r, "investment_amount")), new D(0));
       const named = `its result${results.length === 1 ? "" : "s"}, ${results.map((r) => r.security_id as string).join(" and ")},`;
       reconciles(tx, total.eq(moved), `${what}, but ${named} ${results.length === 1 ? "is" : "are"} $${shown(total)}`);
     },

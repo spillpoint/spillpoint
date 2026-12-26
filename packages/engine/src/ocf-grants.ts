@@ -78,7 +78,7 @@ export class Grants {
         for (const r of tx.resulting_security_ids) this.delivered.add(String(r));
       }
     }
-    this.book = new Book<GrantTerms>(issuances, (iss) => shares(iss, "quantity", iss.id as string), (s, iss) => (iss.stock_plan_id ?? null) === s.terms.plan);
+    this.book = new Book<GrantTerms>("option", issuances, (iss) => shares(iss, "quantity", iss.id as string), (s, iss) => (iss.stock_plan_id ?? null) === s.terms.plan);
   }
 
   readonly steps: Record<string, (tx: Json) => void> = {
@@ -106,7 +106,11 @@ export class Grants {
       const { s, q } = this.taken(tx);
       if (s.terms.plan) this.plans.get(s.terms.plan)!.cancelled = this.plans.get(s.terms.plan)!.cancelled.plus(q);
     }),
-    ...both("TRANSFER", (tx) => this.taken(tx)),
+    // O5 (12g): as stock's, a transfer's results add up to what it moves. Another exercise price is a price, not a count.
+    ...both("TRANSFER", (tx) => {
+      const { s } = this.taken(tx);
+      this.book.transferred(tx, s, s.terms.rsu ? " RSUs" : " options");
+    }),
     ...both("RETRACTION", (tx) => this.book.void(this.book.outstanding(tx, text(tx, "security_id", tx.id as string)))),
     // A repricing changes the exercise price from its date.
     TX_EQUITY_COMPENSATION_REPRICING: (tx) => {

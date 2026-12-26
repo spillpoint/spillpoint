@@ -3,8 +3,8 @@
 //
 // - **The sweep:** each field of each kind of object in case 12's, case 11's and Larkspur's packages, once, left out,
 //   emptied, or naming nothing the package has. `scripts/history-sweep.ts` tries every object's, locally.
-// - **A transfer that doesn't say where its shares went,** of stock, a SAFE and a note: with an empty list, no list, and
-//   a security the package doesn't have.
+// - **A transfer's results add up to what it moves,** of stock, options, a warrant, a SAFE and a note: short, with an empty
+//   list, no list, a security the package doesn't have or of another kind, and one named twice.
 // - **What the history needs, field by field:** refused in words, left out, or left blank to be asked.
 // - **A list with nothing in it, in words.**
 
@@ -67,7 +67,7 @@ describe("one field at a time, left out, emptied, or naming nothing (12g)", () =
   }, 60_000);
 });
 
-// ---------- O5: a transfer that doesn't say where its shares went ----------
+// ---------- O5: a transfer's results ----------
 
 /** A SAFE or note, as a package issues one. */
 const issued = (id: string, sec: string, date: string, holder: string, type: "SAFE" | "NOTE"): Json => ({
@@ -97,32 +97,169 @@ const transferred = (type: "SAFE" | "NOTE"): Json[] => [
   add("tx-x2", issued("tx-x3", "to", "2025-07-01", "fund_u", type)),
 ];
 
-describe("a transfer that doesn't say where its shares went (O5)", () => {
-  const transfers: [string, Json[], string, string][] = [
-    ["stock", [], "tx-33", "tx-33: it transfers 300,000 of ps-t1, but names no security they went to"],
-    ["a SAFE", transferred("SAFE"), "tx-x2", "tx-x2: it transfers $100,000 of from, but names no security it went to"],
-    ["a note", transferred("NOTE"), "tx-x2", "tx-x2: it transfers $100,000 of from, but names no security it went to"],
+/** A warrant for common, as a package issues one. */
+const warrant = (id: string, sec: string, date: string, holder: string, shares: string): Json => ({
+  object_type: "TX_WARRANT_ISSUANCE", id, date, security_id: sec, custom_id: sec.toUpperCase(), stakeholder_id: holder, quantity: shares,
+  exercise_price: { amount: "1.00", currency: "USD" }, purchase_price: { amount: "0", currency: "USD" }, security_law_exemptions: [],
+  exercise_triggers: [
+    {
+      type: "ELECTIVE_AT_WILL", trigger_id: "at-will",
+      conversion_right: { type: "WARRANT_CONVERSION_RIGHT", converts_to_stock_class_id: "common", conversion_mechanism: { type: "FIXED_AMOUNT_CONVERSION", converts_to_quantity: shares } },
+    },
+  ],
+});
+
+/** Trust V's warrant for 100,000 common, transferred whole to Fund U. */
+const WARRANT_TRANSFERRED = applyPackageChange(QUILLFERN, [
+  add("tx-34", warrant("tx-x1", "from", "2025-06-01", "trust_v", "100000")),
+  add("tx-x1", { object_type: "TX_WARRANT_TRANSFER", id: "tx-x2", date: "2025-07-01", security_id: "from", quantity: "100000", resulting_security_ids: ["to"] }),
+  add("tx-x2", warrant("tx-x3", "to", "2025-07-01", "fund_u", "100000")),
+]);
+/** A result's own shares, cut: a warrant's quantity is its conversion's too (O7). */
+const holding = (tx: string, shares: string): Json[] => [
+  set(`${tx}.quantity`, shares),
+  set(`${tx}.exercise_triggers.0.conversion_right.conversion_mechanism.converts_to_quantity`, shares),
+];
+/** case 12's package with 50,000 of Employee D's options transferred to Trust V. */
+const OPTIONS_TRANSFERRED = fixturePackage("history-04-refused", "option-transfer.json", "ocf-12-ledger");
+
+describe("a transfer's results add up to what it moves (O5)", () => {
+  interface Transfer {
+    base: OcfFile[];
+    /** The transfer, its result, and the kind of issuance its result should be. */
+    tx: string;
+    result: string;
+    kind: string;
+    /** What it moves, as a refusal says it, and how its words end where it names none. */
+    moves: string;
+    none: string;
+    /** Its result with less than it moved, and how the refusal says that. */
+    short: Json[];
+    holds: string;
+    /** Its result with half of it, which its list could name twice to seem whole. */
+    half: Json[];
+  }
+  const convertible = (type: "SAFE" | "NOTE"): Transfer => ({
+    base: applyPackageChange(QUILLFERN, transferred(type)), tx: "tx-x2", result: "to", kind: "SAFE or note", moves: "$100,000 of from", none: "it went to",
+    short: [set("tx-x3.investment_amount.amount", "90000")], holds: "is $90,000",
+    half: [set("tx-x3.investment_amount.amount", "50000")],
+  });
+  const transfers: [string, Transfer][] = [
+    [
+      "stock",
+      {
+        base: QUILLFERN, tx: "tx-33", result: "ps-u1", kind: "stock", moves: "300,000 of ps-t1", none: "they went to",
+        short: [set("tx-34.quantity", "299000")], holds: "holds 299,000", half: [set("tx-34.quantity", "150000")],
+      },
+    ],
+    [
+      "options",
+      {
+        base: OPTIONS_TRANSFERRED, tx: "tx-r1", result: "opt-v0", kind: "option", moves: "50,000 options of opt-d1", none: "they went to",
+        short: [set("tx-r2.quantity", "49000")], holds: "holds 49,000", half: [set("tx-r2.quantity", "25000")],
+      },
+    ],
+    [
+      "a warrant",
+      {
+        base: WARRANT_TRANSFERRED, tx: "tx-x2", result: "to", kind: "warrant", moves: "100,000 warrants of from", none: "they went to",
+        short: holding("tx-x3", "99000"), holds: "holds 99,000", half: holding("tx-x3", "50000"),
+      },
+    ],
+    ["a SAFE", convertible("SAFE")],
+    ["a note", convertible("NOTE")],
   ];
 
-  describe.each(transfers)("of %s", (_, change, tx, words) => {
-    const both = (step: Json, expected: Json) => {
-      const files = applyPackageChange(QUILLFERN, [...change, step]);
+  describe.each(transfers)("of %s", (_, t) => {
+    /** Refused by readOcf, so by readOcfLedger too, on the transfer, in the same words. */
+    const refused = (steps: Json[], term: string, message: string) => {
+      const files = applyPackageChange(t.base, steps);
+      const expected = { refusal: "malformed", term, on: t.tx, message };
       expect(refusal(() => readOcf(files))).toEqual(expected);
       expect(refusal(() => readOcfLedger(files))).toEqual(expected);
     };
+    const results = (...named: string[]) => set(`${t.tx}.resulting_security_ids`, named);
 
     it("is read as the package has it", () => {
-      expect(() => readOcf(applyPackageChange(QUILLFERN, change))).not.toThrow();
+      expect(() => readOcf(t.base)).not.toThrow();
+    });
+    it("is refused with a result that holds less", () => {
+      refused(t.short, "quantities_dont_reconcile", `${t.tx}: it transfers ${t.moves}, but its result, ${t.result}, ${t.holds}`);
     });
     it("is refused with an empty list", () => {
-      both(set(`${tx}.resulting_security_ids`, []), { refusal: "malformed", term: "quantities_dont_reconcile", on: tx, message: words });
+      refused([results()], "quantities_dont_reconcile", `${t.tx}: it transfers ${t.moves}, but names no security ${t.none}`);
     });
     it("is refused with no list", () => {
-      both(remove(`${tx}.resulting_security_ids`), { refusal: "malformed", term: "missing_field", on: tx, message: `${tx} has no resulting_security_ids, which OCF requires` });
+      refused([remove(`${t.tx}.resulting_security_ids`)], "missing_field", `${t.tx} has no resulting_security_ids, which OCF requires`);
     });
-    it("is refused naming a security the package doesn't have", () => {
-      both(set(`${tx}.resulting_security_ids`, ["nowhere"]), { refusal: "malformed", term: "unknown_security", on: tx, message: `${tx} names nowhere, which no issuance in the package creates` });
+    it("is refused naming a security the package doesn't have, or one of another kind", () => {
+      const other = t.kind === "stock" ? "opt-d1" : "cs-a1";
+      for (const sec of ["nowhere", other]) refused([results(sec)], "unknown_security", `${t.tx} names ${sec}, which no ${t.kind} issuance in the package creates`);
     });
+    it("is refused naming a result twice, whole or with half", () => {
+      const words = `${t.tx}: it transfers ${t.moves}, but names ${t.result} twice among the securities ${t.none}`;
+      refused([results(t.result, t.result)], "quantities_dont_reconcile", words);
+      refused([...t.half, results(t.result, t.result)], "quantities_dont_reconcile", words);
+    });
+  });
+
+  it("refuses a warrant's result that's for another class, as stock's in another class is", () => {
+    const files = applyPackageChange(WARRANT_TRANSFERRED, [set("tx-x3.exercise_triggers.0.conversion_right.converts_to_stock_class_id", "seed")]);
+    expect(refusal(() => readOcf(files))).toEqual({
+      refusal: "malformed", term: "quantities_dont_reconcile", on: "tx-x2", message: "tx-x2: it transfers 100,000 warrants of from, for common, but its result, to, is for seed",
+    });
+    // One for a class the package doesn't have is refused on its own issuance, as any warrant for one is (O7).
+    for (const cls of ["nowhere", ""]) {
+      const unknown = applyPackageChange(WARRANT_TRANSFERRED, [set("tx-x3.exercise_triggers.0.conversion_right.converts_to_stock_class_id", cls)]);
+      expect(refusal(() => readOcf(unknown))).toMatchObject({ term: "unknown_stock_class", on: "tx-x3" });
+    }
+  });
+
+  it("adds up two results, and a transfer's balance is still what's left", () => {
+    const two = [
+      set("tx-r1.resulting_security_ids", ["opt-v0", "opt-u0"]), set("tx-r2.quantity", "30000"),
+      add("tx-r2", { ...((OPTIONS_TRANSFERRED.flatMap((f) => (f.content as Json).items ?? []) as Json[]).find((o) => o.id === "tx-r2")!), id: "tx-r9", security_id: "opt-u0", custom_id: "OPT-U0", stakeholder_id: "fund_u", quantity: "20000" }),
+    ];
+    const at = (files: OcfFile[]) => (readOcf(files).cap_table.positions as Json[]).filter((p) => p.holder === "trust_v" || p.holder === "fund_u").filter((p) => String(p.security).startsWith("options"));
+    expect(at(applyPackageChange(OPTIONS_TRANSFERRED, two)).map((p) => [p.holder, p.shares])).toEqual(expect.arrayContaining([["trust_v", 30000], ["fund_u", 20000]]));
+    expect(refusal(() => readOcf(applyPackageChange(OPTIONS_TRANSFERRED, [...two, set("tx-r9.quantity", "19000")])))).toMatchObject({
+      term: "quantities_dont_reconcile", message: "tx-r1: it transfers 50,000 options of opt-d1, but its results, opt-v0 and opt-u0, hold 49,000",
+    });
+  });
+
+  it("says RSUs where they're what moved", () => {
+    const grants = (OPTIONS_TRANSFERRED.flatMap((f) => (f.content as Json).items ?? []) as Json[]).filter((o) => /^opt-(d1|d1b|v0)/.test(String(o.security_id)) && o.object_type === "TX_EQUITY_COMPENSATION_ISSUANCE");
+    expect(grants).toHaveLength(3);
+    const files = applyPackageChange(OPTIONS_TRANSFERRED, [...grants.flatMap((g) => [set(`${g.id}.compensation_type`, "RSU"), remove(`${g.id}.exercise_price`)]), set("tx-r1.resulting_security_ids", [])]);
+    expect(refusal(() => readOcf(files)).message).toBe("tx-r1: it transfers 50,000 RSUs of opt-d1, but names no security they went to");
+  });
+
+  // Another exercise price is a price, not a count, so the shares still add up. The ledger's transfer keeps its lot's.
+  it("reads a result at another exercise price, whose history is refused", () => {
+    const price = { amount: "0.50", currency: "USD" };
+    const options = applyPackageChange(OPTIONS_TRANSFERRED, [set("tx-r2.exercise_price", price)]);
+    expect(readOcf(options).cap_table.positions).toContainEqual({ holder: "trust_v", security: "options_0.5", shares: 50000 });
+    expect(refusal(() => readOcfLedger(options))).toMatchObject({ refusal: "history", term: "option_transfer", on: "tx-r1" });
+
+    const warrants = applyPackageChange(WARRANT_TRANSFERRED, [set("tx-x3.exercise_price", price)]);
+    expect(readOcf(warrants).cap_table.positions).toContainEqual({ holder: "fund_u", security: "warrants_common_0.5", shares: 100000 });
+    expect(refusal(() => readOcfLedger(warrants))).toMatchObject({ refusal: "history", term: "last_table_differs" });
+    expect(() => readOcfLedger(WARRANT_TRANSFERRED)).not.toThrow();
+  });
+
+  it("can't add up a warrant that gives no number of shares, but its list is still needed (O7)", () => {
+    // A warrant for 5% of the company: spillpoint reads none, and refuses one only if it's still outstanding.
+    const percent = (id: string): Json[] => [
+      remove(`${id}.quantity`),
+      set(`${id}.exercise_triggers.0.conversion_right.conversion_mechanism`, { type: "FIXED_PERCENT_OF_CAPITALIZATION_CONVERSION", converts_to_percent: "0.05" }),
+    ];
+    const cancelled = [add("tx-x3", { object_type: "TX_WARRANT_RETRACTION", id: "tx-x4", date: "2025-08-01", security_id: "to", reason_text: "Never signed." })];
+    const base = [...percent("tx-x1"), ...percent("tx-x3"), set("tx-x2.balance_security_id", "rest"), add("tx-x3", { ...warrant("tx-x5", "rest", "2025-07-01", "trust_v", "1") }), ...cancelled];
+    expect(() => readOcf(applyPackageChange(WARRANT_TRANSFERRED, base))).not.toThrow();
+    expect(refusal(() => readOcf(applyPackageChange(WARRANT_TRANSFERRED, [...base, set("tx-x2.resulting_security_ids", [])])))).toMatchObject({
+      term: "quantities_dont_reconcile", message: "tx-x2: it transfers 100,000 warrants of from, but names no security they went to",
+    });
+    expect(refusal(() => readOcf(applyPackageChange(WARRANT_TRANSFERRED, base.filter((c) => c !== cancelled[0]))))).toMatchObject({ refusal: "unsupported", term: "warrant_mechanism" });
   });
 });
 
@@ -174,13 +311,6 @@ describe("the securities a transaction names (O27, 12g)", () => {
     expect(historyRefusal([set("tx-13.resulting_security_ids", ["opt-d1"])])).toMatchObject({ term: "unknown_security", on: "tx-13" });
     expect(historyRefusal([set("tx-17.resulting_security_ids", ["cs-e1", "cs-e1"])])).toEqual({
       refusal: "malformed", term: "bad_value", on: "tx-17", message: "tx-17 names cs-e1 twice among the securities it became",
-    });
-  });
-
-  it("says a transfer of options names none, which readOcf reads", () => {
-    const base = fixturePackage("history-04-refused", "option-transfer.json", "ocf-12-ledger");
-    expect(historyRefusal([set("tx-r1.resulting_security_ids", [])], base)).toEqual({
-      refusal: "malformed", term: "bad_value", on: "tx-r1", message: "tx-r1: it transfers 50,000 of opt-d1, but names no security they went to",
     });
   });
 });

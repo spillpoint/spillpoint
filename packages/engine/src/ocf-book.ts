@@ -9,7 +9,7 @@
 import type { Decimal } from "decimal.js";
 
 import { ZERO } from "./decimal.ts";
-import { type Json, idWords, malformed, shown, text } from "./ocf-read.ts";
+import { type Json, idWords, ids, malformed, shares, shown, text } from "./ocf-read.ts";
 import { possessive } from "./words.ts";
 
 export interface Held<T> {
@@ -33,14 +33,18 @@ export class Book<T> {
   /** Whether a balance is the same kind of security, so it can hold what's left of another. */
   private readonly sameKind: (original: Held<T>, issuance: Json) => boolean;
   private readonly unit: (n: Decimal) => string;
+  /** The kind of security it holds, for a refusal's words: "stock", "option". */
+  private readonly kind: string;
 
   /** Takes every issuance first, so a balance or a result named before its own issuance can be checked. */
   constructor(
+    kind: string,
     issuances: readonly Json[],
     quantityOf: (issuance: Json) => Decimal,
     sameKind: (original: Held<T>, issuance: Json) => boolean,
     unit: (n: Decimal) => string = (n) => shown(n),
   ) {
+    this.kind = kind;
     this.quantityOf = quantityOf;
     this.sameKind = sameKind;
     this.unit = unit;
@@ -68,11 +72,41 @@ export class Book<T> {
     return s;
   }
 
-  /** The issuance a transaction names as a balance or a result. */
+  /**
+   * The issuance a transaction names as a balance or a result: one of its own kind, which the words name, since the
+   * package may hold a security of another kind by that id.
+   */
   issued(tx: Json, secId: string): Json {
     const iss = this.issuances.get(secId);
-    if (!iss) throw malformed("unknown_security", tx.id as string, `${tx.id} names ${idWords(secId, "a security")}, which no issuance in the package creates`);
+    if (!iss) throw malformed("unknown_security", tx.id as string, `${tx.id} names ${idWords(secId, "a security")}, which no ${this.kind} issuance in the package creates`);
     return iss;
+  }
+
+  /**
+   * O5: the securities a transfer became. OCF requires the list, with at least one in it and each named once: an empty
+   * one doesn't say where the shares went, and naming one twice let half the shares pass for all of them.
+   */
+  results(tx: Json, what: string, went: "it" | "they"): Json[] {
+    const named = ids(tx, "resulting_security_ids", tx.id as string);
+    reconciles(tx, named.length > 0, `${what}, but names no security ${went} went to`);
+    const twice = named.find((r, i) => named.indexOf(r) !== i);
+    reconciles(tx, twice == null, `${what}, but names ${twice} twice among the securities ${went} went to`);
+    return named.map((r) => this.issued(tx, r));
+  }
+
+  /**
+   * O5: a transfer of stock, options or warrants moves the shares it says to its results, so they add up to them. `noun`
+   * names what moved, for its words. A result that gives no quantity (a warrant spillpoint can't read, O7) can't be added up.
+   */
+  transferred(tx: Json, s: Held<T>, noun: string, counted: (issuance: Json) => boolean = () => true): Json[] {
+    const q = shares(tx, "quantity", tx.id as string);
+    const what = `it transfers ${this.unit(q)}${noun} of ${s.id}`;
+    const results = this.results(tx, what, "they");
+    if (!results.every(counted)) return results;
+    const total = results.reduce((t, r) => t.plus(this.quantityOf(r)), ZERO);
+    const one = results.length === 1;
+    reconciles(tx, total.eq(q), `${what}, but its result${one ? "" : "s"}, ${results.map((r) => r.security_id as string).join(" and ")}, ${one ? "holds" : "hold"} ${this.unit(total)}`);
+    return results;
   }
 
   /** O5: takes part of a security, closing it when a balance security holds the rest. */
