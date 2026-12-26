@@ -63,7 +63,8 @@ describe("one field at a time, left out, emptied, or naming nothing (12g)", () =
     }
     expect(wrong).toEqual([]);
     expect(tried).toBeGreaterThan(0);
-  });
+    // Hundreds of packages, each read twice: a few seconds, and more on a busy machine, as the round trip's.
+  }, 60_000);
 });
 
 // ---------- O5: a transfer that doesn't say where its shares went ----------
