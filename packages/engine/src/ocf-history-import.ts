@@ -16,7 +16,7 @@ import { readStartingTable } from "./input.ts";
 import { buildLedger, ledgerAsOf } from "./ledger.ts";
 import type { CapTable } from "./model.ts";
 import { HistoryReader, type OcfLedgerSource, type Package, dateWords, historyRefusal, packageOf } from "./ocf-history.ts";
-import type { Json } from "./ocf-read.ts";
+import { type Json, given, isObject } from "./ocf-read.ts";
 import { OCF_FILES, type OcfFill, writeOcf } from "./ocf-write.ts";
 import { type OcfFile, readOcf } from "./ocf.ts";
 
@@ -50,10 +50,12 @@ export function readOcfLedger(files: readonly OcfFile[]): OcfLedgerImport {
     reading = reader.read();
   } catch (e) {
     // O27: the first thing by date the history can't hold. An event read before it that buildLedger refuses comes first.
-    if (e instanceof Error && e.name === "HistoryRefusal") buildOrRefuse(withPlaceholders(reader.ledgerSoFar()), reader, pkg);
+    if (reader.events.length > 0 && e instanceof Error && (e.name === "HistoryRefusal" || e.name === "ImportRefusal")) {
+      buildOrRefuse(withPlaceholders(reader.ledgerSoFar(), reader.issuePrices), reader, pkg);
+    }
     throw e;
   }
-  const filled = withPlaceholders(reading.ledger);
+  const filled = withPlaceholders(reading.ledger, reading.issuePrices);
   buildOrRefuse(filled, reader, pkg);
 
   // O28: the ledger's table as of the package's date is readOcf's, but for what the notes name.
@@ -108,15 +110,21 @@ function buildOrRefuse(ledger: Json, reader: HistoryReader, pkg: Package): void 
 /**
  * O22: no blank changes a count, so the checks build the ledger with each blank set aside at a value that reads: a
  * missing preference as 1x, participation as the cap gives it, a SAFE's cap of unknown timing as post-money, a note's
- * base with the pool and its repayment at 1x, and the plan's question as not returning. The same values fill
+ * base with the pool and its repayment at 1x, the plan's question as not returning, a series of its own's price at what
+ * its class converts at, else its round's price, and a conversion price as the series' own (12g). The same values fill
  * `readOcf`'s blanks for the comparison, so no difference comes from them.
  */
-export function withPlaceholders(ledger: Json): Json {
+export function withPlaceholders(ledger: Json, issuePrices: Map<string, string>): Json {
   const out = structuredClone(ledger);
   const plan = out.plan as Json | undefined;
   if (plan && plan.returns_to_pool == null) plan.returns_to_pool = false;
   for (const ev of out.events as Json[]) {
-    if (ev.type === "recorded_round") fillSeries(ev.series as Json);
+    if (ev.type === "recorded_round") {
+      fillSeries(ev.series as Json);
+      for (const c of ev.conversions as Json[]) {
+        if (isObject(c.series) && c.series.original_issue_price == null) c.series.original_issue_price = issuePrices.get(c.series.id as string);
+      }
+    }
     if (ev.type === "safes") ev.safes = (ev.safes as Json[]).map(safeWithCap);
     if (ev.type === "notes") for (const n of ev.notes as Json[]) fillNote(n);
   }
@@ -124,7 +132,8 @@ export function withPlaceholders(ledger: Json): Json {
 }
 
 function fillSeries(s: Json): void {
-  if (s.preference_multiple == null) s.preference_multiple = "1";
+  // A cap counts the preference (E7), so with a cap below 1x the preference is set aside at the cap.
+  if (s.preference_multiple == null) s.preference_multiple = s.cap_multiple != null && new D(s.cap_multiple as string).lt(1) ? s.cap_multiple : "1";
   if (s.participation == null) s.participation = s.cap_multiple != null ? "participating_capped" : "non_participating";
 }
 function fillNote(n: Json): void {
@@ -144,7 +153,7 @@ function safeWithCap(f: Json): Json {
  * Whether the ledger's table as of the package's date differs from `readOcf`'s, and how. Compared as C16 compares an
  * import: holders, classes and positions in no order, tiers in order, the pool, SAFEs and notes, and the issue order as
  * R25 reads it. But for what the notes name: plan stock back in a plan that returns it, a class with nothing
- * outstanding, and a series' issue price read from its purchases.
+ * outstanding, and a series' issue price read from its purchases, or set aside where it's asked.
  */
 function lastTableDiffers(filled: Json, imported: ReturnType<typeof readOcf>, returned: Decimal, issuePrices: Map<string, string>): string | null {
   const ours = ledgerAsOf(filled, imported.as_of);
@@ -152,6 +161,7 @@ function lastTableDiffers(filled: Json, imported: ReturnType<typeof readOcf>, re
   for (const s of table.securities as Json[]) {
     if (s.kind !== "preferred") continue;
     if (s.original_issue_price == null && issuePrices.has(s.id as string)) s.original_issue_price = issuePrices.get(s.id as string);
+    if (s.conversion_price == null) s.conversion_price = s.original_issue_price;
     fillSeries(s);
   }
   if (Array.isArray(table.unconverted_safes)) table.unconverted_safes = (table.unconverted_safes as Json[]).map(safeWithCap);
@@ -267,5 +277,6 @@ function valueAt(o: Json | undefined, path: string): unknown {
     for (const i of m[2]!.matchAll(/\[(\d+)\]/g)) at = Array.isArray(at) ? at[Number(i[1])] : undefined;
     if (at == null) return undefined;
   }
-  return at;
+  // 12g: a field the package leaves empty says nothing, so an export asks for it.
+  return given(at) ? at : undefined;
 }

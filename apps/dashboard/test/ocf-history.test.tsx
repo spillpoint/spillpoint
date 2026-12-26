@@ -7,6 +7,9 @@
 //   didn't give marked: on the card and in the form, through a save, and gone once an amount is retyped or its purchase
 //   removed. With its papers' amounts in the export, no mark.
 // - **Larkspur (case 1's):** its history can't be held, so it opens as a cap table, with why at the top.
+// - **A field the history needs and the cap table doesn't** (12g): it opens as a cap table the same way, in the
+//   engine's words, its code in the summary; and a price OCF lets a class leave out is asked, and held to what a round
+//   on the Ledger can hold.
 // - **The other choice** gives the import as it was until 12d1, exactly.
 // - **Payouts** from the history's last table, the package's own, for case 12, case 11 and a grant that expires between
 //   the last transaction and the package's date.
@@ -429,6 +432,57 @@ describe("what a history asks before it's used", () => {
     expect(kept.series.participation).toBe("participating");
   });
 
+  // 12g: OCF lets a class leave its price and its conversion price out. A round's price is its purchases', so only a series
+  // of its own's is asked; and a round on the Ledger issues a series converting at its issue price (L13).
+  const OWN = fixturePackage("history-03-read", "series-of-its-own.json", "ocf-12-ledger");
+  const PRICE = "Seed Preferred (from SAFEs)'s original issue price, a share";
+  const CONVERSION = "Seed Preferred (from SAFEs)'s conversion price, a share";
+
+  it("asks a series of its own's price, keeps the answer in its round, and stops one its class doesn't convert at", async () => {
+    render(<App />);
+    const panel = await upload(applyPackageChange(OWN, [{ op: "remove", path: "seed_safes.price_per_share" }]));
+    click("Use this cap table");
+    expect(screen.getByRole("alert").textContent).toBe("Answer each question above first: every one changes who gets what.");
+    type(within(panel).getByLabelText(PRICE), "1.20");
+    click("Use this cap table");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Seed Preferred (from SAFEs) converts at $0.96 a share, not at its issue price, $1.20. A round on the Ledger issues a series converting at its issue price, and only a later round " +
+        'changes that, so its history can\'t hold it. Choose "Open it as a cap table as of Dec 31, 2025", above, to use it.',
+    );
+    click("Copy a summary to share");
+    const shared = within(panel).getByRole("group", { name: "The summary to share" }).querySelector("pre")!.textContent!.trim();
+    expect(shared).toMatch(/\nUse: stopped, conversion_price_not_issue_price, with its history\nAnswers: original_issue_price=number$/);
+    type(within(panel).getByLabelText(PRICE), "$0.96");
+    click("Use this cap table");
+    await screen.findByText(/^Imported .* with its history\./);
+    const round = (await save()).json.events.find((e: Json) => e.id === "seed");
+    expect(round.conversions[0].series.original_issue_price).toBe("0.96");
+  });
+
+  it("asks a conversion price its class doesn't give, one click giving its issue price, and stops any other, which the cap table takes", async () => {
+    render(<App />);
+    const panel = await upload(applyPackageChange(OWN, [{ op: "remove", path: "seed_safes.conversion_rights" }]));
+    type(within(panel).getByLabelText(CONVERSION), "0.80");
+    click("Use this cap table");
+    expect(screen.getByRole("alert").textContent).toMatch(/^Seed Preferred \(from SAFEs\) would convert at \$0\.80 a share, not at its issue price, \$0\.96\. A round on the Ledger issues/);
+    click("Its issue price, $0.96");
+    expect((within(panel).getByLabelText(CONVERSION) as HTMLInputElement).value).toBe("0.96");
+    // The other choice asks it too, takes any answer, and keeps the one given.
+    asCapTable();
+    expect((within(panel).getByLabelText(CONVERSION) as HTMLInputElement).value).toBe("0.96");
+    type(within(panel).getByLabelText(CONVERSION), "0.80");
+    click("Use this cap table");
+    await screen.findByText(/^Imported Quillfern Labs, Inc\. from 5 files\. It isn't saved yet/);
+    const { json } = await save();
+    expect(json.events[0].cap_table.securities.find((x: Json) => x.id === "seed_safes").conversion_price).toBe("0.8");
+  });
+
+  it("opens with its history once its conversion price is its issue price, with nothing of it in the round", async () => {
+    await openHistory(applyPackageChange(OWN, [{ op: "remove", path: "seed_safes.conversion_rights" }]), () => click("Its issue price, $0.96"));
+    const round = (await save()).json.events.find((e: Json) => e.id === "seed");
+    expect(round.conversions[0].series).toEqual({ id: "seed_safes", name: "Seed Preferred (from SAFEs)", original_issue_price: "0.96", authorized_shares: expect.anything() });
+  });
+
   it("asks for the sale's date with a note outstanding, and keeps it as Modeling's", async () => {
     await openHistory(fixturePackage("history-03-read", "note.json", "ocf-12-ledger"), (panel) => type(within(panel).getByLabelText("When is the sale?"), "2026-06-30"));
     const { json } = await save();
@@ -458,6 +512,38 @@ describe("a history that can't be opened, beside a cap table that can", () => {
       "Opened as a cap table as of Dec 31, 2025. Its history couldn't be read: something went wrong in spillpoint, not in the export. The summary to share, below, says what, for a bug report.",
     );
     expect(source.share().at(-1)).toBe("History: not read, unexpected TypeError");
+  });
+
+  // 12g: what the ledger needs of the package and its cap table doesn't is the export's gap, not spillpoint's.
+  const gaps: [string, Json[], string, string][] = [
+    ["a repurchase with no price", [{ op: "remove", path: "tx-23.price" }], "tx-23 has no price, which OCF requires.", "missing_field (TX_STOCK_REPURCHASE)"],
+    ["a plan with no name", [{ op: "remove", path: "plan.plan_name" }], "plan has no plan_name, which OCF requires.", "missing_field (STOCK_PLAN)"],
+    [
+      "a SAFE's conversion into a security it doesn't have", [{ op: "set", path: "tx-13.resulting_security_ids", value: ["nowhere"] }],
+      "tx-13 names nowhere, which no stock issuance in the package creates.", "unknown_security (TX_CONVERTIBLE_CONVERSION)",
+    ],
+    ["a formation date that isn't one", [{ op: "set", path: "issuer-quillfern.formation_date", value: "2021" }], 'issuer-quillfern\'s formation_date, "2021", isn\'t a date written YYYY-MM-DD.', "bad_value (ISSUER)"],
+    [
+      "a SAFE's conversion into nothing, a HistoryRefusal", [{ op: "set", path: "tx-13.resulting_security_ids", value: [] }],
+      "tx-13, on Aug 1, 2022, converts Angel S's SAFE, but names no security it became, and spillpoint's ledger converts a SAFE or note whole into one lot.",
+      "conversion_in_part (TX_CONVERTIBLE_CONVERSION)",
+    ],
+  ];
+  it.each(gaps)("opens as a cap table, saying why in words, for %s", async (_, change, words, code) => {
+    const files = applyPackageChange(QUILLFERN, change);
+    const source = ocfSource(await read(files), "1.1.0");
+    expect(source.historyRefused).toBe(`Opened as a cap table as of Dec 31, 2025. Its history can't be read as events: ${words}`);
+    // The summary: its term and the kind of object, with no id, name, date or amount (O15).
+    expect(source.share().at(-1)).toBe(`History: refused, ${code}`);
+    expect(source.share().join("\n")).not.toMatch(/tx-\d|nowhere|Angel|issuer-quillfern|2021/);
+
+    render(<App />);
+    const panel = await upload(files);
+    expect(panel.querySelector(".import__history")!.textContent).toBe(source.historyRefused);
+    expect(within(panel).queryByRole("radio", { name: /history/ })).toBeNull();
+    click("Use this cap table");
+    await screen.findByText(/^Imported Quillfern Labs, Inc\. from 5 files\. It isn't saved yet/);
+    expect(shown()).toEqual(["Modeling", "Payouts"]);
   });
 
   it("offers none, and says nothing of it, for an export with no transactions", async () => {

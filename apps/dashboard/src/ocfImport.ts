@@ -46,10 +46,11 @@ export type Failure =
 
 /**
  * The package's history (12d1, P20): read as a ledger; or refused, with the engine's words for what the ledger can't
- * hold; or, a safety net no case reaches, stopped by an error of spillpoint's own, by its name, so a package whose
- * cap table reads still opens, and says so.
+ * hold, or for what the ledger needs of the package and its cap table doesn't (12g, O27); or, a safety net no case
+ * reaches, stopped by an error of spillpoint's own, by its name, so a package whose cap table reads still opens, and
+ * says so.
  */
-export type History = { ok: true; result: OcfLedgerImport } | { ok: false; refusal: HistoryRefusal } | { ok: false; unexpected: string };
+export type History = { ok: true; result: OcfLedgerImport } | { ok: false; refusal: HistoryRefusal | ImportRefusal } | { ok: false; unexpected: string };
 
 export type Imported = ({ ok: true; result: CapTableImport; history: History } & Read) | { ok: false; message: string; failure: Failure; read: Read | null };
 
@@ -120,7 +121,7 @@ function readHistory(files: readonly OcfFile[]): History {
   try {
     return { ok: true, result: readOcfLedger(files) };
   } catch (e) {
-    if (e instanceof HistoryRefusal) return { ok: false, refusal: e };
+    if (e instanceof HistoryRefusal || e instanceof ImportRefusal) return { ok: false, refusal: e };
     return { ok: false, unexpected: e instanceof Error ? e.name : "unknown" };
   }
 }
@@ -196,9 +197,10 @@ export function price(amount: D): string {
   return `$${halfUp(amount, places).toFixed(places)}`;
 }
 
+/** An amount on an object; null where it gives none, or an empty one (12g). */
 export const amountOf = (o: Json | undefined, field: string): D | null => {
   const m = o?.[field] as Json | undefined;
-  return m && typeof m.amount === "string" ? new D(m.amount) : null;
+  return m && typeof m.amount === "string" && m.amount !== "" ? new D(m.amount) : null;
 };
 
 /** What a note's line says besides the note: the package's date in words, a series' terms, and what's still outstanding on that date. */

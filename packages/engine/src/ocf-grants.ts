@@ -7,10 +7,10 @@
 import type { Decimal } from "decimal.js";
 
 import { ZERO, strikeInName } from "./decimal.ts";
-import { Book } from "./ocf-book.ts";
+import { Book, reconciles } from "./ocf-book.ts";
 import type { OcfClass } from "./ocf-classes.ts";
 import type { Notes } from "./ocf-notes.ts";
-import { type Json, date, malformed, money, numeric, shares, shown, text, unsupported } from "./ocf-read.ts";
+import { type Json, date, idWords, malformed, money, numeric, shares, shown, text, unsupported } from "./ocf-read.ts";
 import { possessive } from "./words.ts";
 
 interface GrantTerms {
@@ -70,7 +70,7 @@ export class Grants {
       const behavior = p.default_cancellation_behavior == null ? null : text(p, "default_cancellation_behavior", id);
       if (behavior != null && !BEHAVIORS.includes(behavior)) throw malformed("bad_value", id, `${possessive(id)} cancellation behavior, ${behavior}, isn't one OCF has`);
       const classIds = [...(Array.isArray(p.stock_class_ids) ? p.stock_class_ids : []), ...(p.stock_class_id == null ? [] : [p.stock_class_id])];
-      for (const c of classIds) this.commonOnly(p, String(c));
+      for (const c of classIds) this.commonOnly(p, c);
       this.plans.set(id, { id, reserved: whole(p, "initial_shares_reserved"), behavior, delivered: ZERO, cancelled: ZERO, returned: ZERO });
     }
     for (const tx of transactions) {
@@ -78,7 +78,7 @@ export class Grants {
         for (const r of tx.resulting_security_ids) this.delivered.add(String(r));
       }
     }
-    this.book = new Book<GrantTerms>(issuances, (iss) => shares(iss, "quantity", iss.id as string), (s, iss) => (iss.stock_plan_id ?? null) === s.terms.plan);
+    this.book = new Book<GrantTerms>("option", issuances, (iss) => shares(iss, "quantity", iss.id as string), (s, iss) => (iss.stock_plan_id ?? null) === s.terms.plan);
   }
 
   readonly steps: Record<string, (tx: Json) => void> = {
@@ -92,7 +92,7 @@ export class Grants {
       const kind = (tx.compensation_type ?? tx.plan_security_type) as unknown;
       if (kind === "CSAR" || kind === "SSAR") throw unsupported("stock_appreciation_right", id, `${id} is a stock appreciation right, which spillpoint doesn't model`);
       const rsu = kind === "RSU";
-      if (!rsu && !OPTION_TYPES.includes(kind as string)) throw unsupported("compensation_type", id, `${id} is a grant of kind ${String(kind)}; spillpoint reads options and RSUs`);
+      if (!rsu && !OPTION_TYPES.includes(kind as string)) throw unsupported("compensation_type", id, `${id} ${kind == null || kind === "" ? "doesn't say what kind of grant it is" : `is a grant of kind ${idWords(kind, "a grant")}`}; spillpoint reads options and RSUs`);
       // An RSU is read as an option at a $0 strike: it delivers a share for nothing.
       if (rsu) this.notes.add("rsu_as_option", tx.security_id as string);
       const strike = rsu ? ZERO : money(tx, "exercise_price", id).amount;
@@ -106,7 +106,17 @@ export class Grants {
       const { s, q } = this.taken(tx);
       if (s.terms.plan) this.plans.get(s.terms.plan)!.cancelled = this.plans.get(s.terms.plan)!.cancelled.plus(q);
     }),
-    ...both("TRANSFER", (tx) => this.taken(tx)),
+    // O5 (12g): as stock's, a transfer's results add up to what it moves. Another exercise price is a price, not a count.
+    // They stay in the plan, as a balance does: OCF allows options outside a plan, but nothing in a transfer takes them
+    // out of one, and the plan's pool would grow by them. A plan the package doesn't have is refused where it's issued.
+    ...both("TRANSFER", (tx) => {
+      const { s, q } = this.taken(tx);
+      const noun = s.terms.rsu ? "RSUs" : "options";
+      const under = (plan: string | null) => (plan == null ? "under no plan" : `under ${plan}`);
+      const results = this.book.transferred(tx, s, ` ${noun}`).map((r) => ({ id: r.security_id as string, plan: (r.stock_plan_id ?? null) as string | null }));
+      const other = results.find((r) => r.plan !== s.terms.plan && (r.plan == null || this.plans.has(r.plan)));
+      if (other) reconciles(tx, false, `it transfers ${shown(q)} ${noun} of ${s.id}, ${under(s.terms.plan)}, but its result, ${other.id}, is ${under(other.plan)}`);
+    }),
     ...both("RETRACTION", (tx) => this.book.void(this.book.outstanding(tx, text(tx, "security_id", tx.id as string)))),
     // A repricing changes the exercise price from its date.
     TX_EQUITY_COMPENSATION_REPRICING: (tx) => {
@@ -209,9 +219,9 @@ export class Grants {
   }
 
   /** Grants are options over common; one over a preferred class would need terms spillpoint doesn't model. */
-  private commonOnly(o: Json, classId: string): void {
-    const cls = this.classes.get(classId);
-    if (!cls) throw malformed("unknown_stock_class", o.id as string, `${o.id} names ${classId}, which isn't a stock class in the package`);
+  private commonOnly(o: Json, classId: unknown): void {
+    const cls = this.classes.get(classId as string);
+    if (!cls) throw malformed("unknown_stock_class", o.id as string, `${o.id} names ${idWords(classId, "a stock class")}, which isn't a stock class in the package`);
     if (!cls.common) throw unsupported("grant_of_preferred", o.id as string, `${o.id} grants options over ${cls.name}, a preferred class; spillpoint's options are over common`);
   }
 }
