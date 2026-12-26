@@ -121,6 +121,13 @@ export function ImportReview({ source, onUse, onCancel }: Props) {
       setProblem("Answer each question above first: every one changes who gets what.");
       return;
     }
+    // 12g: a conversion price the Ledger's round can't hold. The export opens as a cap table with it.
+    const cannot = history?.cannotHold(answers) ?? null;
+    if (cannot) {
+      setProblem(cannot);
+      setAtUse({ refusal: "conversion_price_not_issue_price", answers: answerKinds(asked, answers), withHistory: true });
+      return;
+    }
     const range: [string, string] = ["0", upTo!.toFixed()];
     const record = history?.record(answers);
     const chosen = (draft: Draft): ImportUse => ({ name: source.name, source: source.from, draft, asOf: result.as_of, issueOrder: result.issue_order, ...(record ? { record, ocfAnswers: history!.ocfAnswers } : {}) });

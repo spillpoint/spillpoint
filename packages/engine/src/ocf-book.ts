@@ -9,7 +9,7 @@
 import type { Decimal } from "decimal.js";
 
 import { ZERO } from "./decimal.ts";
-import { type Json, malformed, shown, text } from "./ocf-read.ts";
+import { type Json, idWords, malformed, shown, text } from "./ocf-read.ts";
 import { possessive } from "./words.ts";
 
 export interface Held<T> {
@@ -61,7 +61,7 @@ export class Book<T> {
   /** A transaction naming a security not issued, or already closed, is refused. */
   outstanding(tx: Json, secId: string): Held<T> {
     const id = tx.id as string;
-    if (!this.issuances.has(secId)) throw malformed("unknown_security", id, `${id} names ${secId}, which no issuance in the package creates`);
+    if (!this.issuances.has(secId)) throw malformed("unknown_security", id, `${id} names ${idWords(secId, "a security")}, which no issuance in the package creates`);
     const s = this.live.get(secId);
     if (!s) throw malformed("unknown_security", id, `${id} names ${secId} on ${tx.date as string}, before it's issued`);
     if (!s.open) throw malformed("closed_security", id, `${id} names ${secId} on ${tx.date as string}, after it was closed`);
@@ -71,7 +71,7 @@ export class Book<T> {
   /** The issuance a transaction names as a balance or a result. */
   issued(tx: Json, secId: string): Json {
     const iss = this.issuances.get(secId);
-    if (!iss) throw malformed("unknown_security", tx.id as string, `${tx.id} names ${secId}, which no issuance in the package creates`);
+    if (!iss) throw malformed("unknown_security", tx.id as string, `${tx.id} names ${idWords(secId, "a security")}, which no issuance in the package creates`);
     return iss;
   }
 

@@ -10,7 +10,7 @@ import { ZERO, strikeInName } from "./decimal.ts";
 import { Book } from "./ocf-book.ts";
 import type { OcfClass } from "./ocf-classes.ts";
 import type { Notes } from "./ocf-notes.ts";
-import { type Json, date, malformed, money, numeric, shares, shown, text, unsupported } from "./ocf-read.ts";
+import { type Json, date, idWords, malformed, money, numeric, shares, shown, text, unsupported } from "./ocf-read.ts";
 import { possessive } from "./words.ts";
 
 interface GrantTerms {
@@ -70,7 +70,7 @@ export class Grants {
       const behavior = p.default_cancellation_behavior == null ? null : text(p, "default_cancellation_behavior", id);
       if (behavior != null && !BEHAVIORS.includes(behavior)) throw malformed("bad_value", id, `${possessive(id)} cancellation behavior, ${behavior}, isn't one OCF has`);
       const classIds = [...(Array.isArray(p.stock_class_ids) ? p.stock_class_ids : []), ...(p.stock_class_id == null ? [] : [p.stock_class_id])];
-      for (const c of classIds) this.commonOnly(p, String(c));
+      for (const c of classIds) this.commonOnly(p, c);
       this.plans.set(id, { id, reserved: whole(p, "initial_shares_reserved"), behavior, delivered: ZERO, cancelled: ZERO, returned: ZERO });
     }
     for (const tx of transactions) {
@@ -92,7 +92,7 @@ export class Grants {
       const kind = (tx.compensation_type ?? tx.plan_security_type) as unknown;
       if (kind === "CSAR" || kind === "SSAR") throw unsupported("stock_appreciation_right", id, `${id} is a stock appreciation right, which spillpoint doesn't model`);
       const rsu = kind === "RSU";
-      if (!rsu && !OPTION_TYPES.includes(kind as string)) throw unsupported("compensation_type", id, `${id} is a grant of kind ${String(kind)}; spillpoint reads options and RSUs`);
+      if (!rsu && !OPTION_TYPES.includes(kind as string)) throw unsupported("compensation_type", id, `${id} ${kind == null || kind === "" ? "doesn't say what kind of grant it is" : `is a grant of kind ${idWords(kind, "a grant")}`}; spillpoint reads options and RSUs`);
       // An RSU is read as an option at a $0 strike: it delivers a share for nothing.
       if (rsu) this.notes.add("rsu_as_option", tx.security_id as string);
       const strike = rsu ? ZERO : money(tx, "exercise_price", id).amount;
@@ -209,9 +209,9 @@ export class Grants {
   }
 
   /** Grants are options over common; one over a preferred class would need terms spillpoint doesn't model. */
-  private commonOnly(o: Json, classId: string): void {
-    const cls = this.classes.get(classId);
-    if (!cls) throw malformed("unknown_stock_class", o.id as string, `${o.id} names ${classId}, which isn't a stock class in the package`);
+  private commonOnly(o: Json, classId: unknown): void {
+    const cls = this.classes.get(classId as string);
+    if (!cls) throw malformed("unknown_stock_class", o.id as string, `${o.id} names ${idWords(classId, "a stock class")}, which isn't a stock class in the package`);
     if (!cls.common) throw unsupported("grant_of_preferred", o.id as string, `${o.id} grants options over ${cls.name}, a preferred class; spillpoint's options are over common`);
   }
 }

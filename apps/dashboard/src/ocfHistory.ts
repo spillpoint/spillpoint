@@ -22,7 +22,7 @@ import type { CapTableImport, ImportNote, OcfLedgerImport } from "spillpoint";
 
 import { dateText, listed, possessive, strikeText } from "./format.ts";
 import { eventOf } from "./ocfExport.ts";
-import { amountOf, blankKey, count, fillNote, fillSeries, noteContext, noteSaid, onceForSeries, price, question, safeWithCap } from "./ocfImport.ts";
+import { amountOf, blankKey, count, exactAmount, fillNote, fillSeries, noteContext, noteSaid, onceForSeries, price, question, safeWithCap } from "./ocfImport.ts";
 import type { NoteContext, Package, Question, Said, Terms } from "./ocfImport.ts";
 import type { Rounds } from "./rounds.ts";
 import { lastOnOrBefore } from "./rounds.ts";
@@ -327,14 +327,16 @@ const RETURNS = "yes";
  * One question for each blank the history leaves (O22): `readOcf`'s kinds of question, of every series, SAFE and note in
  * the history, converted ones too, since a round's check reads a converted SAFE's terms; and whether the plan takes its
  * cancelled shares back (L4). A series of its own that SAFEs converted into has its round's rights on the Ledger (L13),
- * so its round's question is asked once, for both.
+ * so its round's question is asked once, for both; its issue price and conversion price are its own, so those are asked
+ * of each (12g).
  */
 export function historyQuestions(history: OcfLedgerImport, pkg: Package): Question[] {
   const events = eventsOf(history);
   const rounds = events.filter((e) => e.type === "recorded_round");
   const listed = (type: string) => events.filter((e) => e.type === type).flatMap((e) => e[type] as Json[]);
+  const series = seriesIssued(events);
   const terms: Terms = {
-    security: (id) => rounds.map((e) => e.series as Json).find((s) => s.id === id),
+    security: (id) => series.find((s) => s.id === id),
     safe: (id) => listed("safes").find((f) => f.id === id),
     note: (id) => listed("notes").find((n) => n.id === id),
   };
@@ -353,9 +355,17 @@ export function historyQuestions(history: OcfLedgerImport, pkg: Package): Questi
         },
       ];
     }
-    if (blank.security != null && !terms.security(blank.security)) return [];
+    if (blank.security == null) return [question(blank, terms, pkg)];
+    const its = series.find((s) => s.id === blank.security);
+    const priced = blank.field === "original_issue_price" || blank.field === "conversion_price";
+    if (!its || (its.own && !priced)) return [];
     const q = question(blank, terms, pkg);
-    if (blank.security == null) return [q];
+    if (blank.field === "conversion_price") {
+      // A round on the Ledger issues a series converting at its issue price, so that's the answer one click gives.
+      const at = (answers: Record<string, string>) => its.price ?? answers[blankKey({ security: its.id, field: "original_issue_price" })] ?? "";
+      return [{ ...q, shortcuts: [{ label: its.price ? `Its issue price, ${price(new D(its.price))}` : "Its issue price", sets: (answers) => ({ [q.key]: at(answers) }) }] }];
+    }
+    if (priced) return [q];
     const own = rounds
       .filter((e) => (e.series as Json).id === blank.security)
       .flatMap((e) => (e.conversions as Json[]).flatMap((c) => (typeof c.series === "object" && c.series !== null ? [String((c.series as Json).name)] : [])));
@@ -363,14 +373,74 @@ export function historyQuestions(history: OcfLedgerImport, pkg: Package): Questi
   });
 }
 
+/** A series the history's rounds issue, a round's or one of its own that SAFEs converted into, and its issue price, null where it's asked. */
+interface SeriesIssued extends Json {
+  id: string;
+  name: string;
+  own: boolean;
+  price: string | null;
+}
+
+function seriesIssued(events: Json[]): SeriesIssued[] {
+  return events
+    .filter((e) => e.type === "recorded_round")
+    .flatMap((e) => [
+      { ...(e.series as Json), own: false, price: String(e.price_per_share) } as SeriesIssued,
+      ...(e.conversions as Json[]).flatMap((c) => {
+        const own = c.series as Json | string;
+        return typeof own === "object" ? [{ ...own, own: true, price: own.original_issue_price == null ? null : String(own.original_issue_price) } as SeriesIssued] : [];
+      }),
+    ]);
+}
+
+/** What the package says a class converts at; null where it gives no conversion right. */
+function convertsAt(cls: string, pkg: Package): string | null {
+  const right = (pkg.object(cls)?.conversion_rights as Json[] | undefined)?.[0];
+  return amountOf(right?.conversion_mechanism as Json | undefined, "conversion_price")?.toFixed() ?? null;
+}
+
+/**
+ * 12g: a round on the Ledger issues a series converting at its issue price, and only a later round changes that (L13). So
+ * where the export leaves a series' price or its conversion price to be asked, an answer that has it converting at any
+ * other price can't be kept with its history, and the export opens as a cap table instead. Null when each can be.
+ */
+export function cannotHold(history: OcfLedgerImport, answers: Record<string, string>, pkg: Package): string | null {
+  const asked = new Set(history.to_fill.map(blankKey));
+  for (const s of seriesIssued(eventsOf(answeredHistory(history, answers)))) {
+    const converting = blankKey({ security: s.id, field: "conversion_price" });
+    const isAsked = asked.has(converting);
+    if (!isAsked && !asked.has(blankKey({ security: s.id, field: "original_issue_price" }))) continue;
+    const at = isAsked ? exactAmount(answers[converting] ?? "") : convertsAt(s.id, pkg);
+    if (at == null || s.price == null || new D(at).eq(s.price)) continue;
+    // Two prices the page would round to the same words are given in full.
+    const same = price(new D(at)) === price(new D(s.price));
+    const words = (p: string) => (same ? `$${new D(p).toFixed()}` : price(new D(p)));
+    return (
+      `${s.name} ${isAsked ? "would convert" : "converts"} at ${words(at)} a share, not at its issue price, ${words(s.price)}. A round on the Ledger issues a series ` +
+      `converting at its issue price, and only a later round changes that, so its history can't hold it. Choose "Open it as a cap table as of ${day(history.as_of)}", above, to use it.`
+    );
+  }
+  return null;
+}
+
+/** The history with its blanks answered. */
+const answeredHistory = (history: OcfLedgerImport, answers: Record<string, string>): OcfLedgerImport => ({ ...history, ledger: answeredLedger(history, answers) });
+
 /** The ledger with its blanks answered, ready for `buildLedger`. */
 function answeredLedger(history: OcfLedgerImport, answers: Record<string, string>): Json {
   const ledger = structuredClone(history.ledger) as Json & { events: Json[]; plan?: Json };
   for (const blank of history.to_fill) {
     const answer = answers[blankKey(blank)];
-    // A series of its own's blank is its round's, answered there.
-    if (answer == null) continue;
+    // A series of its own's blank is its round's, answered there. A conversion price has no place of its own in a round:
+    // it's the issue price (`cannotHold`).
+    if (answer == null || blank.field === "conversion_price") continue;
     if (blank.plan != null) ledger.plan!.returns_to_pool = answer === RETURNS;
+    if (blank.field === "original_issue_price") {
+      for (const own of ledger.events.flatMap((e) => (e.type === "recorded_round" ? (e.conversions as Json[]).map((c) => c.series) : []))) {
+        if (typeof own === "object" && own !== null && (own as Json).id === blank.security) (own as Json).original_issue_price = exactAmount(answer);
+      }
+      continue;
+    }
     for (const e of ledger.events) {
       if (blank.security != null && e.type === "recorded_round" && (e.series as Json).id === blank.security) fillSeries(e.series as Json, blank.field, answer);
       if (blank.safe != null && e.type === "safes") e.safes = (e.safes as Json[]).map((f) => (f.id === blank.safe ? safeWithCap(f, answer) : f));

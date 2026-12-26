@@ -797,13 +797,16 @@ as of 2025-06-30: ana 8000000 common, fund 2000000 seed
 **What it gives,** an `OcfLedgerImport`, snake_case like `readOcf`'s, since it's case-file data:
 - `as_of`: the package's date.
 - `ledger`: what `buildLedger` and `ledgerAsOf` read: `company`, `holders`, `plan` and `events`, with `null` for each blank. The company's `state` is its subdivision's code, "DE", with its country's before it outside the US, "BR-SC", as `writeOcf` reads it.
-- `to_fill`: the blanks, as `readOcf` lists them, for every series, SAFE and note in the history, and the plan's question where OCF doesn't settle it, `{plan, field: "returns_to_pool"}`.
+- `to_fill`: the blanks, as `readOcf` lists them, for every series, SAFE and note in the history, and the plan's question where OCF doesn't settle it, `{plan, field: "returns_to_pool"}`. Two differ from `readOcf`'s:
+  - `original_issue_price` is asked only for a series of its own that SAFEs or notes converted into, `null` in its round's conversion. A round's own price is its purchases' where its class gives none.
+  - `conversion_price`, where a class gives no conversion right, has nothing `null` in the ledger: a recorded round issues a series converting at its issue price. If it converts at any other, the ledger can't hold it, so use `readOcf`'s table.
 - `report`: `readOcf`'s counts, a Financing read; `readOcf`'s notes that still apply, and the history's own, listed under [Stable from 1.0](#stable-from-10).
 - `export_answers`: what the package says that `writeOcf` would ask of this ledger, `{file, id, field, value}`, to pass as `fill`.
 - `sources`: each event's OCF ids, `{event, from}`.
 
 **How it reads and checks:**
 - **`readOcf` runs first:** what it refuses, this refuses, with the same `ImportRefusal`.
+- **What only the history needs** is an `ImportRefusal` too, on a package `readOcf` reads: a plan with no name, a repurchase with no price, or a conversion naming a security the package doesn't have. The terms are `readOcf`'s, such as `missing_field`, `bad_value` and `unknown_security`. An empty field the ledger can do without is read as one left out.
 - **Then the history:** its events by date, a date's splits first, then file order.
 - **Then a check, every time:** the ledger's cap table as of the package's date has to be `readOcf`'s, but for what its notes name, such as plan stock back in a plan that returns it.
 
@@ -813,7 +816,7 @@ as of 2025-06-30: ana 8000000 common, fund 2000000 seed
 - its `date`
 - words naming the transaction and the rule
 
-Some examples: options transferred, RSUs, stock converted outside a round, or a Financing naming two classes' purchases. The package still reads with `readOcf`, as a starting table. The rules are O22 to O28 in [`docs/ASSUMPTIONS.md`](https://github.com/spillpoint/spillpoint/blob/main/docs/ASSUMPTIONS.md).
+Some examples: options transferred, RSUs, stock converted outside a round, or a Financing naming two classes' purchases. The package still reads with `readOcf`, as a starting table, so catch both refusals and fall back to it. The rules are O22 to O28 in [`docs/ASSUMPTIONS.md`](https://github.com/spillpoint/spillpoint/blob/main/docs/ASSUMPTIONS.md).
 
 ## Reading an OCX workbook *(0.6.0)*
 
@@ -1099,7 +1102,7 @@ All money and share math uses [decimal.js](https://github.com/MikeMcl/decimal.js
 - `InputError`: the input is malformed. `prepare` throws it too, for post-money SAFEs that own the whole company or more, and so do `solve`, `payout`, `findBreakpoints` and `paySchedule` on a prepared table written by hand *(1.0)*.
 - `UnsupportedTermError`: the input uses a term that isn't modeled. It carries the `term`, one of those listed under [Stable from 1.0](#stable-from-10), and the `path` to it in the input, and its message says what isn't modeled. *(0.6.0: the `milestone` field and the `Milestone` type are gone, as 0.2.0's deprecation note said they would be by 1.0, and the message no longer says when a term might be supported.)*
 - `NoAnswerError`: the engine stopped rather than guess, for example if no set of decisions is stable. *(0.5.0)* Also where more than one is stable and they pay holders differently, as two non-participating series at the same price can be beside post-money SAFEs: its message names them, says either could convert and the documents don't say which, and that spillpoint doesn't pick one. Both `solve` and `findBreakpoints` stop there; the search follows which answers are stable between the exit values it reads, so it can't step past a second one.
-- `ImportRefusal` *(0.6.0)*: an import won't read an export. It carries the `format`, `"ocf"` or `"ocx"`, the `kind`, `"unsupported"` or `"malformed"`, the `term`, listed under [Stable from 1.0](#stable-from-10), and the `subject`. `readOcf` and `readOcx` both throw it. *(0.7.0: `OcfRefusal`, which `readOcf` threw from 0.4.0 to 0.6.0, is gone, and so are the type names `OcfImport`, `OcfReport`, `OcfToFill` and `OcfNote`: use `ImportRefusal`, `CapTableImport`, `ImportReport`, `ImportBlank` and `ImportNote`, which 0.6.0 added beside them.)*
+- `ImportRefusal` *(0.6.0)*: an import won't read an export. It carries the `format`, `"ocf"` or `"ocx"`, the `kind`, `"unsupported"` or `"malformed"`, the `term`, listed under [Stable from 1.0](#stable-from-10), and the `subject`. `readOcf` and `readOcx` both throw it, and so does `readOcfLedger` *(1.2.0)*, for what `readOcf` refuses and for what only a history needs. *(0.7.0: `OcfRefusal`, which `readOcf` threw from 0.4.0 to 0.6.0, is gone, and so are the type names `OcfImport`, `OcfReport`, `OcfToFill` and `OcfNote`: use `ImportRefusal`, `CapTableImport`, `ImportReport`, `ImportBlank` and `ImportNote`, which 0.6.0 added beside them.)*
 - `LedgerRefusal` *(1.1.0)*: `buildLedger` or `ledgerAsOf` won't build a ledger, because one of its events leaves no cap table. It carries the `event`, by its id, the `field` there, or null when it's about the event as a whole, and the `path`; its message is the engine's words, ending with the rule they follow.
 - `HistoryRefusal` *(1.2.0)*: `readOcfLedger` won't read a package's history, which `readOcf` still reads as a starting table. It carries the `term`, listed under [Stable from 1.0](#stable-from-10), the OCF `transaction` it's on and its `date`; its message names the transaction and the rule.
 
@@ -1220,22 +1223,22 @@ An OCX workbook `readOcx` won't read, its `format` `"ocx"`, with each term's `ki
 
 *(1.2.0)* An Open Cap Format package `readOcfLedger` reads as a starting table but not with its history, each term with what the history holds that spillpoint's ledger doesn't (`docs/ASSUMPTIONS.md` O27):
 - `consolidation`: several lots consolidated into one security, which the ledger doesn't join.
-- `conversion_in_part`: a SAFE or note converted with a balance left, or into several securities.
+- `conversion_in_part`: a SAFE or note converted with a balance left, into several securities, or naming none.
 - `conversion_outside_round`: a SAFE or note converted with no round that day, or into common or a series first issued earlier.
 - `conversion_price_not_issue_price`: a series whose conversion price, when it's first issued, isn't its price.
 - `conversion_price_outside_round`: a conversion price changed on a date with no round, and no later closing within its round's 90 days.
 - `convertible_in_part`: part of a SAFE or note transferred or cancelled.
 - `grant_outside_plan`: a grant naming no plan, where the package has one.
 - `last_table_differs`: the history's cap table as of the package's date isn't `readOcf`'s: a safety net no case reaches.
-- `ledger_refused`: `buildLedger` refuses an event the history gives, in its words.
+- `ledger_refused`: `buildLedger` refuses an event the history gives, in its words, or a warrant is for a series none of which had been issued yet.
 - `named_before_retraction`: a security a transaction named, then retracted.
-- `no_round_price`: a series whose class gives no price and whose purchases differ in price.
+- `no_round_price`: a series whose class gives no price and whose purchases differ in price, or are at $0.
 - `option_transfer`: options transferred.
 - `outstanding_terms`: a SAFE's, note's or warrant's terms `readOcf` refuses for one outstanding, on a date it was.
 - `plan_returns_mixed`: under a plan that decides grant by grant, some cancelled shares returned to its pool and some not.
 - `plan_total_down`: a pool adjustment below the plan's total.
-- `results_dont_add_up`: an exercise whose results aren't its quantity of common, as a net exercise's, or a warrant's exercise into another class.
-- `round_unclear`: a round the history can't place: a Financing naming purchases of two classes, or a class issued only by conversion on a date with two rounds.
+- `results_dont_add_up`: an exercise whose results aren't its quantity of common, as a net exercise's, or that names none, or a warrant's exercise into another class.
+- `round_unclear`: a round the history can't place: a Financing naming purchases of two classes, a class issued only by conversion on a date with two rounds, or more of a class sold after conversions alone first issued it.
 - `rsu`: restricted stock units granted or released.
 - `several_common_classes`: a second common class issued.
 - `several_plans`: a second stock plan.

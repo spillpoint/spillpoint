@@ -9,7 +9,7 @@ import { Book, reconciles } from "./ocf-book.ts";
 import type { OcfClass } from "./ocf-classes.ts";
 import { ratioConversionPrice } from "./ocf-classes.ts";
 import type { Notes } from "./ocf-notes.ts";
-import { type Json, ids, isObject, malformed, money, numeric, required, shares, shown, text, unsupported } from "./ocf-read.ts";
+import { type Json, idWords, ids, isObject, malformed, money, numeric, required, shares, shown, text, unsupported } from "./ocf-read.ts";
 import { possessive } from "./words.ts";
 
 /** Shares outstanding on the package's date, by holder, then class. */
@@ -63,10 +63,12 @@ export class ShareLedger {
       this.book.take(tx, s, q);
       const results = ids(tx, "resulting_security_ids", id).map((r) => this.book.issued(tx, r));
       const total = results.reduce((t, r) => t.plus(shares(r, "quantity", r.id as string)), ZERO);
+      // OCF requires the list, with at least one in it: an empty one doesn't say where the shares went.
+      reconciles(tx, results.length > 0, `it transfers ${shown(q)} of ${s.id}, but names no security they went to`);
       const named = `its result${results.length === 1 ? "" : "s"}, ${results.map((r) => r.security_id as string).join(" and ")},`;
       reconciles(tx, total.eq(q), `it transfers ${shown(q)} of ${s.id}, but ${named} ${results.length === 1 ? "holds" : "hold"} ${shown(total)}`);
       const other = results.find((r) => r.stock_class_id !== s.terms);
-      reconciles(tx, other == null, `it transfers ${shown(q)} of ${s.id}, in ${s.terms}, but its result, ${other?.security_id as string}, is in ${other?.stock_class_id as string}`);
+      reconciles(tx, other == null, `it transfers ${shown(q)} of ${s.id}, in ${s.terms}, but its result, ${other?.security_id as string}, is in ${idWords(other?.stock_class_id, "a stock class")}`);
     },
     TX_STOCK_CONVERSION: (tx) => this.takeFrom(tx, "quantity_converted"),
     TX_STOCK_RETRACTION: (tx) => this.book.void(this.book.outstanding(tx, text(tx, "security_id", tx.id as string))),

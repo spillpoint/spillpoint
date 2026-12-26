@@ -9,7 +9,7 @@ import { D, ZERO, strikeInName } from "./decimal.ts";
 import { Book } from "./ocf-book.ts";
 import type { OcfClass } from "./ocf-classes.ts";
 import type { Notes } from "./ocf-notes.ts";
-import { type Json, date, isObject, malformed, money, numeric, shares, text, unsupported } from "./ocf-read.ts";
+import { type Json, date, idWords, isObject, malformed, money, numeric, shares, text, unsupported } from "./ocf-read.ts";
 
 interface WarrantTerms {
   /** The stock class it's exercised for: null when its mechanism names none. */
@@ -54,7 +54,7 @@ export class Warrants {
       const holder = text(tx, "stakeholder_id", id);
       if (!this.stakeholders.has(holder)) throw malformed("unknown_stakeholder", id, `${id} issues a warrant to ${holder}, who isn't a stakeholder in the package`);
       const { cls, unreadable } = mechanismOf(tx);
-      if (cls != null && !this.classes.has(cls)) throw malformed("unknown_stock_class", id, `${id} is a warrant for ${cls}, which isn't a stock class in the package`);
+      if (cls != null && !this.classes.has(cls)) throw malformed("unknown_stock_class", id, `${id} is a warrant for ${idWords(cls, "a stock class")}, which isn't a stock class in the package`);
       // A warrant spillpoint reads needs its exercise price; one it can't read is checked only if it's still outstanding.
       const strike = unreadable == null || tx.exercise_price != null ? money(tx, "exercise_price", id).amount : null;
       const expires = tx.warrant_expiration_date == null ? null : date(tx, "warrant_expiration_date", id);

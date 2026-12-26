@@ -22,7 +22,7 @@ import type { CapTableImport, ImportBlank, ImportNote } from "./imports.ts";
 import { type OcfClass, readStockClasses } from "./ocf-classes.ts";
 import { convertibleTerms } from "./ocf-convertibles.ts";
 import { Notes } from "./ocf-notes.ts";
-import { type Json, asWritten, isObject, money, shares, shown } from "./ocf-read.ts";
+import { type Json, asWritten, date as dateOf, given, ids, idWords, isObject, malformed, money, numericText, priceOf, shares, shown, text, wholeNumber } from "./ocf-read.ts";
 import { mechanismOf } from "./ocf-warrants.ts";
 import { NOT_NEEDED, type OcfFile } from "./ocf.ts";
 import type { HistoryTerm, ImportNoteCode } from "./stable-names.ts";
@@ -62,6 +62,21 @@ export function packageOf(files: readonly OcfFile[]): Package {
 const typeOf = (o: Json): string => (o.object_type as string).replace(/^TX_PLAN_SECURITY_/, "TX_EQUITY_COMPENSATION_");
 
 const ISSUANCES = ["TX_STOCK_ISSUANCE", "TX_EQUITY_COMPENSATION_ISSUANCE", "TX_WARRANT_ISSUANCE", "TX_CONVERTIBLE_ISSUANCE"];
+/**
+ * What each transaction's results are: the kind of issuance its `resulting_security_ids` name. `readOcf` takes the shares
+ * an exercise or a conversion gives from their own issuances and doesn't read the list (O5); the ledger reads the two
+ * together, so the history needs it (O27).
+ */
+const RESULTS: Record<string, string> = {
+  TX_STOCK_TRANSFER: "TX_STOCK_ISSUANCE", TX_STOCK_REISSUANCE: "TX_STOCK_ISSUANCE", TX_STOCK_CONVERSION: "TX_STOCK_ISSUANCE",
+  TX_EQUITY_COMPENSATION_EXERCISE: "TX_STOCK_ISSUANCE", TX_EQUITY_COMPENSATION_RELEASE: "TX_STOCK_ISSUANCE",
+  TX_EQUITY_COMPENSATION_TRANSFER: "TX_EQUITY_COMPENSATION_ISSUANCE", TX_WARRANT_EXERCISE: "TX_STOCK_ISSUANCE",
+  TX_WARRANT_TRANSFER: "TX_WARRANT_ISSUANCE", TX_CONVERTIBLE_CONVERSION: "TX_STOCK_ISSUANCE", TX_CONVERTIBLE_TRANSFER: "TX_CONVERTIBLE_ISSUANCE",
+};
+/** A kind of issuance in a refusal's words. */
+const KINDS: Record<string, string> = {
+  TX_STOCK_ISSUANCE: "stock", TX_EQUITY_COMPENSATION_ISSUANCE: "option", TX_WARRANT_ISSUANCE: "warrant", TX_CONVERTIBLE_ISSUANCE: "SAFE or note",
+};
 const RETRACTIONS = ["TX_STOCK_RETRACTION", "TX_EQUITY_COMPENSATION_RETRACTION", "TX_WARRANT_RETRACTION", "TX_CONVERTIBLE_RETRACTION"];
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -74,7 +89,8 @@ export function dateWords(date: string): string {
 function dayAfter(date: string): string {
   return new Date((dayNumber(date, "date") + 1) * 86_400_000).toISOString().slice(0, 10);
 }
-const count = (n: Decimal): number => n.toNumber();
+/** A share count as the ledger holds one; more than it can hold exactly is refused, as readOcf refuses one (C1). */
+const count = wholeNumber;
 /** An amount in words: whole dollars as "$40,000", anything else to the cent. */
 const dollars = (n: Decimal): string => `$${n.isInteger() ? grouped(n) : grouped(n).replace(/(\.\d)$/, "$10")}`;
 /** A price per share in words, to the cent at least: "$1.00", "$0.96", "$1.0821118250" as written. */
@@ -129,7 +145,10 @@ export interface HistoryReading {
   sources: OcfLedgerSource[];
   /** Plan stock repurchased or cancelled back into a plan that returns it, which `readOcf` retires (O20, O28). */
   planStockReturned: Decimal;
-  /** Series whose issue price `readOcf` leaves blank and the history reads from the purchases (O28). */
+  /**
+   * The issue prices the checks use for series whose class gives none (O28): a round's read from its purchases, and the
+   * value a blank one is set aside at (12g).
+   */
   issuePrices: Map<string, string>;
 }
 
@@ -160,6 +179,8 @@ export class HistoryReader {
   /** O24: a SAFE or note that changed hands whole is one, named by its last security's id. */
   private readonly lastId = new Map<string, string>();
   private readonly rounds: Round[] = [];
+  /** The series issued by the rounds read so far. */
+  private readonly issuedSeries = new Set<string>();
   private readonly roundOf = new Map<string, Round>();
   private readonly planObj: Json | null;
   private returnsToPool: boolean | null = null;
@@ -176,7 +197,8 @@ export class HistoryReader {
   private readonly blanks: ImportBlank[] = [];
   private readonly items: WalkItem[] = [];
   private planStockReturned = ZERO;
-  private readonly issuePrices = new Map<string, string>();
+  readonly issuePrices = new Map<string, string>();
+  private company: Json = {};
   private convertibleIntervals = new Map<string, [number, number]>();
 
   constructor(pkg: Package, imported: CapTableImport) {
@@ -199,6 +221,7 @@ export class HistoryReader {
     this.txs.forEach((tx, i) => this.pos.set(tx.id as string, i));
     const plans = pkg.objects.filter((o) => o.object_type === "STOCK_PLAN");
     this.planObj = plans[0] ?? null;
+    for (const tx of this.txs) if (ISSUANCES.includes(typeOf(tx)) && !this.issuanceOf.has(tx.security_id as string)) this.issuanceOf.set(tx.security_id as string, tx);
   }
 
   // ---------- small readers ----------
@@ -231,20 +254,55 @@ export class HistoryReader {
   // ---------- reading ----------
 
   read(): HistoryReading {
+    // O27 (12g): what the package itself leaves out or gets wrong, where the ledger needs it and it has no date to be read
+    // at, comes first: the securities its transactions name, then its plan, then the company.
+    for (const tx of this.txs) this.checkNamed(tx);
     this.scan();
     this.findRounds();
     this.readPlan();
+    this.company = this.readCompany();
     this.plan();
     this.items.sort((a, b) => compareKeys(a.key, b.key));
     for (const item of this.items) item.run();
     return this.finish();
   }
 
+  /**
+   * O27 (12g): the securities a transaction gives as its results and its balance, each one its kind of issuance creates,
+   * and none twice. OCF requires the list of results, and a transfer's to name at least one; the list of an exercise or a
+   * conversion may be empty, which the ledger refuses where it's read, in words.
+   */
+  private checkNamed(tx: Json): void {
+    const id = tx.id as string;
+    const type = typeOf(tx);
+    if (ISSUANCES.includes(type)) {
+      // readOcf holds each kind of security apart; the ledger's lots, SAFEs and notes are one list, named by these ids.
+      const sec = tx.security_id as string;
+      if (this.issuanceOf.get(sec) !== tx) throw malformed("duplicate_security", id, `${id} issues ${sec}, which another issuance already issued`);
+      if (type === "TX_CONVERTIBLE_ISSUANCE" && this.classes.has(sec)) throw malformed("duplicate_id", id, `${id} issues ${sec}, which is a stock class's id`);
+      return;
+    }
+    const check = (sec: string, kind: string) => {
+      const iss = this.issuanceOf.get(sec);
+      if (iss == null || typeOf(iss) !== kind) throw malformed("unknown_security", id, `${id} names ${idWords(sec, "a security")}, which no ${KINDS[kind]} issuance in the package creates`);
+    };
+    const kind = RESULTS[type];
+    if (kind != null) {
+      const results = ids(tx, "resulting_security_ids", id);
+      if (results.length === 0 && type.endsWith("_TRANSFER")) {
+        throw malformed("bad_value", id, `${id}: it transfers ${shown(this.quantity(tx))} of ${tx.security_id as string}, but names no security they went to`);
+      }
+      for (const r of results) check(r, kind);
+      const twice = results.find((r, i) => results.indexOf(r) !== i);
+      if (twice != null) throw malformed("bad_value", id, `${id} names ${twice} twice among the securities it became`);
+    }
+    if (tx.balance_security_id != null) check(text(tx, "balance_security_id", id), type.replace(/^TX_(STOCK|EQUITY_COMPENSATION|WARRANT|CONVERTIBLE)_.*$/, "TX_$1_ISSUANCE"));
+  }
+
   /** What every transaction names: issuances by security, results and balances, retractions, lots and convertibles' last ids. */
   private scan(): void {
     for (const tx of this.txs) {
       const type = typeOf(tx);
-      if (ISSUANCES.includes(type)) this.issuanceOf.set(tx.security_id as string, tx);
       if (RETRACTIONS.includes(type)) this.retraction.set(tx.security_id as string, tx);
       if (Array.isArray(tx.resulting_security_ids)) for (const r of tx.resulting_security_ids as string[]) this.parent.set(r, { tx, role: "result" });
       if (typeof tx.resulting_security_id === "string") this.parent.set(tx.resulting_security_id, { tx, role: "result" });
@@ -270,7 +328,8 @@ export class HistoryReader {
     for (const tx of this.txs) {
       if (typeOf(tx) !== "TX_CONVERTIBLE_ISSUANCE" || this.parent.has(tx.security_id as string)) continue;
       const chain = [tx.security_id as string];
-      while (next.has(chain.at(-1)!)) chain.push(next.get(chain.at(-1)!)!);
+      // A transfer back to a security already transferred goes round once: the last check finds what it leaves differs.
+      while (next.has(chain.at(-1)!) && !chain.includes(next.get(chain.at(-1)!)!)) chain.push(next.get(chain.at(-1)!)!);
       for (const s of chain) this.lastId.set(s, chain.at(-1)!);
       // From its issuance to what ends its last security, for what's outstanding beside a note (O9).
       const last = chain.at(-1)!;
@@ -305,7 +364,7 @@ export class HistoryReader {
     // A Financing names its issuances; those of a class first issued in it are its round (O25).
     const claimed = new Map<string, Json>();
     for (const f of this.pkg.objects.filter((o) => o.object_type === "FINANCING")) {
-      const named = ((f.issuance_ids as string[] | undefined) ?? []).map((id) => this.pkg.byId.get(id)).filter((o): o is Json => o != null && preferred.includes(o));
+      const named = (given(f.issuance_ids) ? ids(f, "issuance_ids", f.id as string) : []).map((id) => this.pkg.byId.get(id)).filter((o): o is Json => o != null && preferred.includes(o));
       if (named.length === 0) continue;
       const date = named.map((o) => o.date as string).sort()[0]!;
       // O25: a round is one class's purchases, so a Financing naming two classes' is refused, on it, dated by its first issuance.
@@ -404,6 +463,8 @@ export class HistoryReader {
     const plans = this.pkg.objects.filter((o) => o.object_type === "STOCK_PLAN");
     const p = this.planObj;
     if (!p) return;
+    // OCF requires a plan's name, and the ledger's plan has one (L4).
+    for (const x of plans) text(x, "plan_name", x.id as string);
     const behavior = p.default_cancellation_behavior;
     if (behavior === "RETURN_TO_POOL") this.returnsToPool = true;
     else if (behavior === "RETIRE" || behavior === "HOLD_AS_CAPITAL_STOCK") this.returnsToPool = false;
@@ -456,8 +517,8 @@ export class HistoryReader {
 
   /** O23: a plan's adoption is dated by its board approval, else its stockholder approval, else the first transaction naming it. */
   private adoptionDate(p: Json): string {
-    if (typeof p.board_approval_date === "string") return p.board_approval_date;
-    if (typeof p.stockholder_approval_date === "string") return p.stockholder_approval_date;
+    const field = approvalOf(p);
+    if (field) return dateOf(p, field, p.id as string);
     return (this.txs.find((tx) => tx.stock_plan_id === p.id)?.date as string | undefined) ?? this.pkg.asOf;
   }
 
@@ -467,14 +528,13 @@ export class HistoryReader {
     const p = this.planObj;
     if (p) {
       const date = this.adoptionDate(p);
-      const field = typeof p.board_approval_date === "string" ? "board_approval_date" : typeof p.stockholder_approval_date === "string" ? "stockholder_approval_date" : undefined;
-      this.objectNotes.add("plan_adoption_dated", p.id as string, field);
+      this.objectNotes.add("plan_adoption_dated", p.id as string, approvalOf(p));
       // O26: the adoption isn't a transaction; it comes first on its date, after the splits.
       this.items.push({
         key: [date, 1, -3],
         run: () => {
           this.planTotal = whole(p.initial_shares_reserved);
-          this.emit(p.id as string, { id: p.id, date, type: "plan_increase", shares_reserved: count(this.planTotal) }, [p.id as string], p);
+          this.emit(p.id as string, { id: p.id, date, type: "plan_increase", shares_reserved: count(this.planTotal, p.id as string) }, [p.id as string], p);
         },
       });
     }
@@ -492,7 +552,7 @@ export class HistoryReader {
           if (left.isZero()) return;
           this.warrantLeft.set(lot, ZERO);
           this.eventNotes.add("warrant_expiry_cancelled", lot);
-          this.emit(`${lot}:expired`, { id: `${lot}:expired`, date, type: "cancel", lot, shares: count(left), reason: "expired" }, [tx.id as string], tx);
+          this.emit(`${lot}:expired`, { id: `${lot}:expired`, date, type: "cancel", lot, shares: count(left, lot), reason: "expired" }, [tx.id as string], tx);
         },
       });
     }
@@ -555,10 +615,11 @@ export class HistoryReader {
         return this.transferStock(tx);
       case "TX_STOCK_CONVERSION": {
         const s = this.issuance(sec);
+        const into = this.resultClassNames(tx);
         return this.refuse(
           "stock_conversion", tx,
-          `converts ${possessive(this.name(s.stakeholder_id))} ${shown(shares(tx, "quantity_converted", id))} ${this.classOfIssuance(s).name} into ` +
-            `${this.resultClassNames(tx)}, and spillpoint's ledger doesn't hold stock converting outside a sale or a round (L19).`,
+          `converts ${possessive(this.name(s.stakeholder_id))} ${shown(shares(tx, "quantity_converted", id))} ${this.classOfIssuance(s).name}` +
+            `${into === "" ? "" : ` into ${into}`}, and spillpoint's ledger doesn't hold stock converting outside a sale or a round (L19).`,
         );
       }
       case "TX_STOCK_REISSUANCE":
@@ -598,8 +659,8 @@ export class HistoryReader {
       }
       case "TX_EQUITY_COMPENSATION_REPRICING":
         this.txNotes(tx);
-        this.strikeOf.set(this.lotOf(sec!), money(tx, "new_exercise_price", id).amount);
-        return this.emit(id, { id, date: tx.date, type: "reprice", lot: this.lotOf(sec!), strike: asWritten(money(tx, "new_exercise_price", id).amount) }, [id], tx);
+        this.strikeOf.set(this.lotOf(sec!), priceOf(tx, "new_exercise_price", id).amount);
+        return this.emit(id, { id, date: tx.date, type: "reprice", lot: this.lotOf(sec!), strike: asWritten(priceOf(tx, "new_exercise_price", id).amount) }, [id], tx);
       case "TX_WARRANT_ISSUANCE":
         return this.issueWarrant(tx);
       case "TX_WARRANT_EXERCISE":
@@ -683,6 +744,16 @@ export class HistoryReader {
         `issues ${cls.name}, a second common class beside ${this.firstCommon()!.name}, and spillpoint's ledger holds one common class (O23).`,
       );
     }
+    // Its first purchases make a class a round's, and more of a round's class is a later closing (O25), so preferred that
+    // comes here was first issued only by conversion: a series of its own in its round, which nothing sells (12g).
+    if (!cls.common) {
+      const round = this.rounds.find((r) => r.own.includes(cls));
+      this.refuse(
+        "round_unclear", tx,
+        `issues ${this.name(tx.stakeholder_id)} ${shown(this.quantity(tx))} ${cls.name}, first issued only by conversion${round ? `, in the ${round.cls.name} round` : ""}, ` +
+          "and spillpoint's ledger sells more of a round only in the series its purchases bought (L12).",
+      );
+    }
     const sec = tx.security_id as string;
     const underPlan = tx.stock_plan_id != null && tx.stock_plan_id === this.planObj?.id;
     if (underPlan) this.planStock.add(sec);
@@ -691,7 +762,7 @@ export class HistoryReader {
       id,
       {
         id, date: tx.date, type: "issue", security: { id: cls.id, name: cls.name, kind: "common" },
-        issues: [{ lot: sec, holder: tx.stakeholder_id, shares: count(this.quantity(tx)), ...(underPlan ? { under_plan: true } : {}), price_paid: asWritten(money(tx, "share_price", id).amount) }],
+        issues: [{ lot: sec, holder: tx.stakeholder_id, shares: count(this.quantity(tx), id), ...(underPlan ? { under_plan: true } : {}), price_paid: asWritten(priceOf(tx, "share_price", id).amount) }],
       },
       [id], tx,
     );
@@ -724,7 +795,7 @@ export class HistoryReader {
       this.txNotes(b);
       from.push(b.id as string);
     }
-    this.emit(id, { id, date: tx.date, type: "repurchase", lot, shares: count(q), ...(cancel ? {} : { price_paid: asWritten(money(tx, "price", id).amount) }) }, from, tx);
+    this.emit(id, { id, date: tx.date, type: "repurchase", lot, shares: count(q, id), ...(cancel ? {} : { price_paid: asWritten(priceOf(tx, "price", id).amount) }) }, from, tx);
   }
 
   /** O23: a stock transfer is a `transfer` for each result, its balance staying in the lot (O24). */
@@ -745,7 +816,7 @@ export class HistoryReader {
       if (this.planStock.has(lot)) this.planStock.add(r.security_id as string);
       const eid = k === 0 ? id : `${id}:${k + 1}`;
       const from = k === 0 ? sortedIds([tx, r, ...(balance ? [balance] : [])], this.pos) : [id, r.id as string];
-      this.emit(eid, { id: eid, date: tx.date, type: "transfer", lot, shares: count(this.quantity(r)), to: r.stakeholder_id, new_lot: r.security_id }, from, tx);
+      this.emit(eid, { id: eid, date: tx.date, type: "transfer", lot, shares: count(this.quantity(r), r.id as string), to: r.stakeholder_id, new_lot: r.security_id }, from, tx);
     });
   }
 
@@ -813,7 +884,7 @@ export class HistoryReader {
     this.planTotal = total;
     if (eventId !== tx.id) return;
     this.txNotes(tx);
-    this.emit(eventId, { id: eventId, date: tx.date, type: "plan_increase", shares_reserved: count(total) }, [eventId], tx);
+    this.emit(eventId, { id: eventId, date: tx.date, type: "plan_increase", shares_reserved: count(total, tx.id as string) }, [eventId], tx);
   }
 
   /** O23: a grant of options, one each, its kind from its compensation type or OCF 1.0 and 1.1's option grant type. */
@@ -827,7 +898,7 @@ export class HistoryReader {
         `grants ${this.name(tx.stakeholder_id)} options under no plan, where the package has the ${this.planObj.plan_name as string}, and spillpoint's ledger has every grant draw on its one plan (L4).`,
       );
     }
-    this.strikeOf.set(tx.security_id as string, money(tx, "exercise_price", id).amount);
+    this.strikeOf.set(tx.security_id as string, priceOf(tx, "exercise_price", id).amount);
     const grantType = tx.option_grant_type;
     const kind = comp === "OPTION_ISO" ? "iso" : comp === "OPTION_NSO" ? "nso" : comp === "OPTION" && grantType === "ISO" ? "iso" : comp === "OPTION" && grantType === "NSO" ? "nso" : null;
     this.txNotes(tx);
@@ -836,7 +907,7 @@ export class HistoryReader {
       {
         id, date: tx.date, type: "grant_options",
         grants: [{
-          lot: tx.security_id, holder: tx.stakeholder_id, shares: count(this.quantity(tx)), strike: asWritten(money(tx, "exercise_price", id).amount),
+          lot: tx.security_id, holder: tx.stakeholder_id, shares: count(this.quantity(tx), id), strike: asWritten(priceOf(tx, "exercise_price", id).amount),
           ...(tx.expiration_date == null ? {} : { expires: tx.expiration_date }), ...(kind ? { kind } : {}),
         }],
       },
@@ -850,8 +921,14 @@ export class HistoryReader {
     const sec = tx.security_id as string;
     const lot = this.lotOf(sec);
     const q = this.quantity(tx);
-    const results = ((tx.resulting_security_ids as string[] | undefined) ?? []).map((r) => this.issuance(r));
+    const results = (tx.resulting_security_ids as string[]).map((r) => this.issuance(r));
     const total = results.reduce((t, r) => t.plus(this.quantity(r)), ZERO);
+    if (results.length === 0) {
+      this.refuse(
+        "results_dont_add_up", tx,
+        `exercises ${shown(q)} of ${possessive(this.name(this.issuance(sec).stakeholder_id))} options, but names no stock they became, and spillpoint's ledger turns exactly the options exercised into stock (L5).`,
+      );
+    }
     if (!total.eq(q) || results.some((r) => !this.classOfIssuance(r).common)) {
       const r = results[0];
       this.refuse(
@@ -871,7 +948,7 @@ export class HistoryReader {
       const from = k === 0 ? sortedIds([tx, r, ...(balance ? [balance] : [])], this.pos) : [id, r.id as string];
       this.emit(
         eid,
-        { id: eid, date: tx.date, type: "exercise", lot, shares: count(this.quantity(r)), new_lot: r.security_id, price_paid: asWritten(money(r, "share_price", r.id as string).amount) },
+        { id: eid, date: tx.date, type: "exercise", lot, shares: count(this.quantity(r), r.id as string), new_lot: r.security_id, price_paid: asWritten(priceOf(r, "share_price", r.id as string).amount) },
         from, tx,
       );
     });
@@ -885,7 +962,7 @@ export class HistoryReader {
    */
   private repriceBalance(tx: Json, balance: Json | null, lot: string): void {
     if (balance == null || balance.exercise_price == null) return;
-    const price = money(balance, "exercise_price", balance.id as string).amount;
+    const price = priceOf(balance, "exercise_price", balance.id as string).amount;
     const now = this.strikeOf.get(lot);
     if (now == null || price.eq(now)) return;
     this.strikeOf.set(lot, price);
@@ -908,7 +985,7 @@ export class HistoryReader {
       this.txNotes(balance);
       from.push(balance.id as string);
     }
-    this.emit(id, { id, date: tx.date, type: "cancel", lot, shares: count(q), ...(reason ? { reason } : {}) }, from, tx);
+    this.emit(id, { id, date: tx.date, type: "cancel", lot, shares: count(q, id), ...(reason ? { reason } : {}) }, from, tx);
     this.repriceBalance(tx, balance, lot);
   }
 
@@ -928,15 +1005,22 @@ export class HistoryReader {
     }
     const right = ((tx.exercise_triggers as Json[])[0]!.conversion_right as Json);
     const cls = this.classes.get(right.converts_to_stock_class_id as string)!;
+    // OCF lets a warrant be for a class before any of it is issued. The ledger's isn't: its table has no such series yet.
+    if (!cls.common && !this.issuedSeries.has(cls.id)) {
+      this.refuse(
+        "ledger_refused", tx,
+        `issues ${this.name(tx.stakeholder_id)} a warrant for ${cls.name}, none of which had been issued yet, and spillpoint's ledger holds a warrant only for common or a series already issued (O23).`,
+      );
+    }
     const q = warrantQuantity(tx);
     this.warrantLeft.set(lot, q);
-    this.strikeOf.set(lot, money(tx, "exercise_price", id).amount);
+    this.strikeOf.set(lot, priceOf(tx, "exercise_price", id).amount);
     this.txNotes(tx);
     this.emit(
       id,
       {
         id, date: tx.date, type: "issue_warrants",
-        warrants: [{ lot, holder: tx.stakeholder_id, shares: count(q), strike: asWritten(money(tx, "exercise_price", id).amount), underlying: cls.common ? "common" : cls.id }],
+        warrants: [{ lot, holder: tx.stakeholder_id, shares: count(q, id), strike: asWritten(priceOf(tx, "exercise_price", id).amount), underlying: cls.common ? "common" : cls.id }],
       },
       [id], tx,
     );
@@ -953,14 +1037,19 @@ export class HistoryReader {
     const warrant = this.issuance(lot);
     const right = ((warrant.exercise_triggers as Json[])[0]!.conversion_right as Json);
     const underlying = this.classes.get(right.converts_to_stock_class_id as string)!;
-    const results = ((tx.resulting_security_ids as string[] | undefined) ?? []).map((r) => this.issuance(r));
+    const results = (tx.resulting_security_ids as string[]).map((r) => this.issuance(r));
+    const its = `${possessive(this.name(warrant.stakeholder_id))} warrant for ${underlying.common ? "common" : underlying.name}`;
+    // With nothing it became, an exercise can't be told from a cancellation, so it isn't read as one (12g).
+    if (results.length === 0) {
+      this.refuse("results_dont_add_up", tx, `exercises ${its}, but names no stock it became, and spillpoint's ledger turns a warrant into its own class's shares (L5).`);
+    }
     const left = this.warrantLeft.get(lot) ?? ZERO;
     const total = results.reduce((t, r) => t.plus(this.quantity(r)), ZERO);
     const other = results.find((r) => r.stock_class_id !== underlying.id);
     if (other || total.gt(left)) {
       this.refuse(
         "results_dont_add_up", tx,
-        `exercises ${possessive(this.name(warrant.stakeholder_id))} warrant for ${underlying.common ? "common" : underlying.name}, but its result, ${(other ?? results[0])?.security_id as string}, ` +
+        `exercises ${its}, but its result, ${(other ?? results[0])?.security_id as string}, ` +
           `${other ? `is ${this.classOfIssuance(other).name}` : `is ${shown(total)} shares, more than the warrant's ${shown(left)}`}, and spillpoint's ledger turns a warrant into its own class's shares (L5).`,
       );
     }
@@ -973,7 +1062,7 @@ export class HistoryReader {
       const from = k === 0 ? sortedIds([tx, r, ...(balance ? [balance] : [])], this.pos) : [id, r.id as string];
       this.emit(
         eid,
-        { id: eid, date: tx.date, type: "exercise", lot, shares: count(this.quantity(r)), new_lot: r.security_id, price_paid: asWritten(money(r, "share_price", r.id as string).amount) },
+        { id: eid, date: tx.date, type: "exercise", lot, shares: count(this.quantity(r), r.id as string), new_lot: r.security_id, price_paid: asWritten(priceOf(r, "share_price", r.id as string).amount) },
         from, tx,
       );
     });
@@ -986,7 +1075,7 @@ export class HistoryReader {
     }
     if (rest.gt(0)) {
       this.eventNotes.add("warrant_rest_cancelled", id);
-      this.emit(`${id}:rest`, { id: `${id}:rest`, date: tx.date, type: "cancel", lot, shares: count(rest) }, [id], tx);
+      this.emit(`${id}:rest`, { id: `${id}:rest`, date: tx.date, type: "cancel", lot, shares: count(rest, id) }, [id], tx);
     }
   }
 
@@ -1005,8 +1094,8 @@ export class HistoryReader {
       this.warrantLeft.set(r.security_id as string, q);
       const eid = k === 0 ? id : `${id}:${k + 1}`;
       const from = k === 0 ? sortedIds([tx, r, ...(balance ? [balance] : [])], this.pos) : [id, r.id as string];
-      this.strikeOf.set(r.security_id as string, money(r, "exercise_price", r.id as string).amount);
-      this.emit(eid, { id: eid, date: tx.date, type: "transfer", lot, shares: count(q), to: r.stakeholder_id, new_lot: r.security_id }, from, tx);
+      this.strikeOf.set(r.security_id as string, priceOf(r, "exercise_price", r.id as string).amount);
+      this.emit(eid, { id: eid, date: tx.date, type: "transfer", lot, shares: count(q, r.id as string), to: r.stakeholder_id, new_lot: r.security_id }, from, tx);
     });
     this.repriceBalance(tx, balance, lot);
   }
@@ -1030,10 +1119,12 @@ export class HistoryReader {
     try {
       read = convertibleTerms(tx, named, tx.stakeholder_id as string, amount, this.ocfNotes, besides);
     } catch (e) {
-      if (!(e instanceof ImportRefusal)) throw e;
+      // What the package leaves out or gets wrong is its own refusal; terms spillpoint doesn't model are the history's.
+      if (!(e instanceof ImportRefusal) || e.kind === "malformed") throw e;
       const [what, models] = outstandingWords(e, mechanism);
       this.refuse("outstanding_terms", tx, `issues ${this.name(tx.stakeholder_id)} a ${kind} ${what}, ${outstanding}, and spillpoint models ${models}.`);
     }
+    checkConvertibleNumbers(read.terms, id);
     // O8: convertibles outstanding together rank together, so one ranked apart from another beside it is refused, as
     // readOcf refuses one on the package's date.
     const rank = tx.seniority == null ? null : new D(String(tx.seniority));
@@ -1067,7 +1158,7 @@ export class HistoryReader {
   private convertOutsideRound(tx: Json): void {
     const s = this.issuance(tx.security_id);
     const what = s.convertible_type === "NOTE" ? "note" : "SAFE";
-    const results = (tx.resulting_security_ids as string[]) ?? [];
+    const results = tx.resulting_security_ids as string[];
     if (results.length !== 1 || tx.balance_security_id != null) return this.conversionInPart(tx);
     this.refuse(
       "conversion_outside_round", tx,
@@ -1078,13 +1169,16 @@ export class HistoryReader {
 
   private conversionInPart(tx: Json): never {
     const s = this.issuance(tx.security_id);
-    const results = (tx.resulting_security_ids as string[]) ?? [];
+    const results = tx.resulting_security_ids as string[];
     const what = s.convertible_type === "NOTE" ? "note" : "SAFE";
+    const balance = tx.balance_security_id != null ? `, leaving a balance, ${tx.balance_security_id as string}` : "";
+    const into =
+      results.length === 0 ? `${balance}, but names no security it became`
+      : balance !== "" ? ` into ${listWords(results)}${balance}`
+      : ` into ${results.length === 2 ? "two" : String(results.length)} securities, ${listWords(results)}`;
     return this.refuse(
       "conversion_in_part", tx,
-      `converts ${possessive(this.name(this.holderOfConvertible(tx.security_id as string)))} ${what} into ` +
-        `${tx.balance_security_id != null ? `${listWords(results)}, leaving a balance, ${tx.balance_security_id as string}` : `${results.length === 2 ? "two" : String(results.length)} securities, ${listWords(results)}`}, ` +
-        "and spillpoint's ledger converts a SAFE or note whole into one lot (L13).",
+      `converts ${possessive(this.name(this.holderOfConvertible(tx.security_id as string)))} ${what}${into}, and spillpoint's ledger converts a SAFE or note whole into one lot (L13).`,
     );
   }
 
@@ -1151,28 +1245,41 @@ export class HistoryReader {
 
   private amountOf(iss: Json): { amount: string; workedOut: boolean } {
     const id = iss.id as string;
-    // O25: a purchase's amount is OCF's cost basis, the total paid, when it's above $0.
-    const basis = iss.cost_basis == null ? null : money(iss, "cost_basis", id).amount;
+    // O25: a purchase's amount is OCF's cost basis, the total paid, when it's above $0. OCF lets it be left out, so an
+    // empty one is one left out (12g), and the amount is worked out and marked until the founder gives it (P20).
+    const basis = given(iss.cost_basis) ? money(iss, "cost_basis", id).amount : null;
     if (basis != null && basis.gt(0)) return { amount: asWritten(basis), workedOut: false };
-    return { amount: asWritten(this.quantity(iss).times(money(iss, "share_price", id).amount)), workedOut: true };
+    const paid = this.quantity(iss).times(priceOf(iss, "share_price", id).amount);
+    if (paid.isZero()) {
+      // L13: a purchase in a round has the amount paid for it, and shares issued at $0 with no cost basis give none.
+      throw malformed("missing_field", id, `${id} issues ${shown(this.quantity(iss))} ${this.classOfIssuance(iss).name} at $0 a share and gives no cost_basis, so nothing says what was paid for them`);
+    }
+    return { amount: asWritten(paid), workedOut: true };
   }
 
   /** L13, O25: the round as recorded from its papers, at its class's stated price. */
   private recordedRound(r: Round): void {
     const cls = r.cls;
     const first = r.purchases[0]!;
+    for (const c of [cls, ...r.own]) {
+      checkSeriesNumbers(c);
+      this.issuedSeries.add(c.id);
+    }
     // O25: the class's price as written, or with none its purchases' share price where they agree.
     let price: string;
     if (cls.issuePrice) price = cls.issuePrice.written;
     else {
-      const p0 = money(first, "share_price", first.id as string);
-      const differs = r.purchases.find((p) => !money(p, "share_price", p.id as string).amount.eq(p0.amount));
+      const p0 = priceOf(first, "share_price", first.id as string);
+      const differs = r.purchases.find((p) => !priceOf(p, "share_price", p.id as string).amount.eq(p0.amount));
       if (differs) {
         this.refuse(
           "no_round_price", differs,
           `issues ${cls.name} at ${perShare(money(differs, "share_price", differs.id as string).written)}, where ${first.id as string} issues it at ${perShare(p0.written)}, ` +
             "and its class gives no price, so spillpoint's ledger has no price to record its round at (L13).",
         );
+      }
+      if (!p0.amount.gt(0)) {
+        this.refuse("no_round_price", first, `issues ${cls.name} at $0, and its class gives no price, so spillpoint's ledger has no price to record its round at (L13).`);
       }
       price = p0.written;
       this.issuePrices.set(cls.id, price);
@@ -1199,6 +1306,10 @@ export class HistoryReader {
       );
     }
 
+    // O22 (12g): OCF lets a class leave its price out, and a series of its own has no purchases to read it from, so it's
+    // asked. The checks set it aside at the price the class converts at, which is the one the ledger can hold (L13).
+    for (const own of r.own) if (!own.issuePrice) this.issuePrices.set(own.id, own.conversion ? asWritten(own.conversion.price) : price);
+
     // Its notes: the round's own, then each transaction's (O22, O24).
     if (r.financing) {
       this.eventNotes.add("financing_name_not_kept", r.id);
@@ -1211,7 +1322,7 @@ export class HistoryReader {
 
     const ownSeen = new Set<string>();
     const conversions = r.conversions.map((c) => {
-      const results = (c.resulting_security_ids as string[]) ?? [];
+      const results = c.resulting_security_ids as string[];
       if (results.length !== 1 || c.balance_security_id != null) this.conversionInPart(c);
       const res = this.issuance(results[0]);
       const into = this.classOfIssuance(res);
@@ -1220,7 +1331,7 @@ export class HistoryReader {
       const series = into === cls ? cls.id
         : ownSeen.has(into.id) ? into.id
         : (ownSeen.add(into.id), { id: into.id, name: into.name, original_issue_price: into.issuePrice?.written ?? null, ...authorizedOf(this, into.id) });
-      return { [s.convertible_type === "NOTE" ? "note" : "safe"]: this.convertibleId(c.security_id as string), lot: res.security_id, shares: count(this.quantity(res)), series };
+      return { [s.convertible_type === "NOTE" ? "note" : "safe"]: this.convertibleId(c.security_id as string), lot: res.security_id, shares: count(this.quantity(res), res.id as string), series };
     });
 
     const prices: Record<string, string> = {};
@@ -1230,7 +1341,7 @@ export class HistoryReader {
       // A series first issued in this round converts at its price (L13); an adjustment of it to another is refused.
       if (mine.includes(a.stock_class_id as string)) {
         const own = this.classes.get(a.stock_class_id as string)!;
-        const at = own === cls ? price : (own.issuePrice?.written ?? price);
+        const at = own === cls ? price : (own.issuePrice?.written ?? this.issuePrices.get(own.id)!);
         if (!new D(written).eq(new D(at))) {
           this.refuse(
             "conversion_price_not_issue_price", a,
@@ -1252,7 +1363,7 @@ export class HistoryReader {
     const members = [...r.purchases, ...r.conversions, ...r.conversions.flatMap((c) => (c.resulting_security_ids as string[]).map((s) => this.issuance(s))), ...r.ratios, ...r.readjust, ...(r.pool ? [r.pool] : [])];
     const from = sortedIds(members, this.pos);
     for (const id of from) this.txNotes(this.pkg.byId.get(id)!);
-    for (const s of [cls, ...r.own]) this.seriesBlanks(s);
+    for (const s of [cls, ...r.own]) this.seriesBlanks(s, s !== cls);
 
     const event: Json = {
       id: r.id, date: r.date, type: "recorded_round",
@@ -1266,10 +1377,10 @@ export class HistoryReader {
         ...authorizedOf(this, cls.id),
       },
       price_per_share: price,
-      purchases: purchases.map(({ p, amount }) => ({ lot: p.security_id, holder: p.stakeholder_id, amount, shares: count(this.quantity(p)) })),
+      purchases: purchases.map(({ p, amount }) => ({ lot: p.security_id, holder: p.stakeholder_id, amount, shares: count(this.quantity(p), p.id as string) })),
       conversions,
       seniority,
-      ...(r.pool ? { plan_shares_reserved: count(whole(r.pool.shares_reserved)) } : {}),
+      ...(r.pool ? { plan_shares_reserved: count(whole(r.pool.shares_reserved), r.pool.id as string) } : {}),
       ...(Object.keys(prices).length > 0 ? { conversion_prices: prices } : {}),
     };
     const place = this.txs[Math.min(...from.map((x) => this.pos.get(x)!))]!;
@@ -1287,7 +1398,7 @@ export class HistoryReader {
       id,
       {
         id, date: first.date, type: "later_closing", round: r.id,
-        purchases: purchases.map(({ p, amount }) => ({ lot: p.security_id, holder: p.stakeholder_id, amount, shares: count(this.quantity(p)) })),
+        purchases: purchases.map(({ p, amount }) => ({ lot: p.security_id, holder: p.stakeholder_id, amount, shares: count(this.quantity(p), p.id as string) })),
       },
       sortedIds(issuances, this.pos), first,
     );
@@ -1301,43 +1412,66 @@ export class HistoryReader {
   }
 
   /** O1, O22: a series' terms readOcf leaves blank, for every series in the history. */
-  private seriesBlanks(c: OcfClass): void {
+  private seriesBlanks(c: OcfClass, own: boolean): void {
+    // 12g: a round's price is its purchases' where its class gives none (O25); a series of its own has none to read it from.
+    if (own && c.issuePrice == null) this.blanks.push({ security: c.id, field: "original_issue_price" });
+    // With no conversion right the class doesn't say what it converts at. The ledger's series converts at its price (L13),
+    // so there's no place for the answer in the ledger: the page holds it to that price (P20).
+    if (c.conversion == null) this.blanks.push({ security: c.id, field: "conversion_price" });
     if (c.preferenceMultiple == null) this.blanks.push({ security: c.id, field: "preference_multiple" });
     if (c.participation == null) this.blanks.push({ security: c.id, field: "participation" });
   }
 
-  authorized(cls: string): number | null {
-    // O23, answer 7: a class's latest authorized shares as of the package's date.
-    const adjustments = this.pkg.objects
-      .filter((o) => o.object_type === "TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT" && o.stock_class_id === cls && (o.date as string) <= this.pkg.asOf)
+  /** O23, answer 7: a class's changes to its authorized shares up to the package's date, the latest last. */
+  private authorizedChanges(cls: string): Json[] {
+    return this.pkg.objects
+      .filter((o) => o.object_type === "TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT")
+      .filter((o) => {
+        // readOcf sets these aside unread (O10), so the history checks what it reads of them (12g).
+        const id = o.id as string;
+        const named = text(o, "stock_class_id", id);
+        if (!this.classes.has(named)) throw malformed("unknown_stock_class", id, `${id} names ${named}, which isn't a stock class in the package`);
+        return dateOf(o, "date", id) <= this.pkg.asOf && named === cls;
+      })
       .sort((a, b) => (a.date as string).localeCompare(b.date as string) || this.pkg.index.get(a.id as string)! - this.pkg.index.get(b.id as string)!);
-    const last = adjustments.at(-1);
-    if (last) return count(whole(last.new_shares_authorized));
+  }
+
+  authorized(cls: string): number | null {
+    const last = this.authorizedChanges(cls).at(-1);
+    if (last) return authorizedCount(last, "new_shares_authorized");
     const o = this.pkg.byId.get(cls)!;
-    return o.initial_shares_authorized == null ? null : count(whole(o.initial_shares_authorized));
+    // The ledger can go without authorized shares (L16), so a class that gives none, or gives OCF's word for no number, has
+    // none, and Worth checking says so.
+    if (!given(o.initial_shares_authorized) || AUTHORIZED_WORDS.includes(o.initial_shares_authorized as string)) return null;
+    return authorizedCount(o, "initial_shares_authorized");
   }
 
   // ---------- the ledger ----------
 
+  /**
+   * L1, O23: the company record, from the issuer and the common class. The ledger can go without any of it, so a field the
+   * package leaves out or empty is null, for the Company card to ask (12g); one it gives is read as what it should be.
+   */
+  private readCompany(): Json {
+    const issuer = this.pkg.issuer;
+    const id = issuer.id as string;
+    const common = this.firstCommon() ?? this.classOrder.map((c) => this.classes.get(c)!).find((c) => c.common);
+    const commonObj = common ? this.pkg.byId.get(common.id)! : null;
+    const authorized = common ? this.authorized(common.id) : null;
+    return {
+      legal_name: given(issuer.legal_name) ? text(issuer, "legal_name", id) : null,
+      state: stateOf(issuer),
+      incorporated: given(issuer.formation_date) ? dateOf(issuer, "formation_date", id) : null,
+      par_value: commonObj && given(commonObj.par_value) ? asWritten(priceOf(commonObj, "par_value", commonObj.id as string).amount) : null,
+      authorized: common && authorized != null ? [{ class: common.id, shares: authorized }] : [],
+    };
+  }
+
   /** The ledger as read so far: the company, every holder, the plan and the events up to where the reading is (L1). */
   ledgerSoFar(): Json {
-    const pkg = this.pkg;
-    const issuer = pkg.issuer;
-    // L1, O23: the company record, from the issuer and the common class.
-    const common = this.firstCommon() ?? this.classOrder.map((c) => this.classes.get(c)!).find((c) => c.common);
-    const commonObj = common ? pkg.byId.get(common.id)! : null;
-    const par = commonObj && isObject(commonObj.par_value) ? asWritten(money(commonObj, "par_value", commonObj.id as string).amount) : null;
-    const commonAuthorized = common ? this.authorized(common.id) : null;
-    const company: Json = {
-      legal_name: issuer.legal_name ?? null,
-      state: stateOf(issuer),
-      incorporated: issuer.formation_date ?? null,
-      par_value: par,
-      authorized: common && commonAuthorized != null ? [{ class: common.id, shares: commonAuthorized }] : [],
-    };
     const p = this.planObj;
     return {
-      company,
+      company: this.company,
       holders: [...this.holders.values()],
       ...(p ? { plan: { id: p.id, name: p.plan_name, returns_to_pool: this.returnsToPool } } : {}),
       events: this.events,
@@ -1351,9 +1485,7 @@ export class HistoryReader {
     // O23: authorized shares a transaction changes are read as of the package's date; the issuer's own count is set aside.
     if (issuer.initial_shares_authorized != null) this.objectNotes.add("issuer_authorized_set_aside", issuer.id as string);
     for (const c of this.classOrder) {
-      if (pkg.objects.some((o) => o.object_type === "TX_STOCK_CLASS_AUTHORIZED_SHARES_ADJUSTMENT" && o.stock_class_id === c && (o.date as string) <= pkg.asOf)) {
-        this.objectNotes.add("authorized_as_of", c);
-      }
+      if (this.authorizedChanges(c).length > 0) this.objectNotes.add("authorized_as_of", c);
     }
     // O22: free text on an object read, not one set aside.
     for (const o of pkg.objects) {
@@ -1388,10 +1520,47 @@ export class HistoryReader {
  * US the country's code goes before it, as ISO 3166-2 writes a place, "BR-SC" or "CA-ON", so Santa Catarina isn't read
  * as South Carolina. With no subdivision there's no state, and the country is an export answer.
  */
-function stateOf(issuer: Json): unknown {
-  const { country_of_formation: country, country_subdivision_of_formation: subdivision } = issuer;
-  if (!subdivision || !country || country === "US") return subdivision ?? null;
-  return `${country}-${subdivision}`;
+function stateOf(issuer: Json): string | null {
+  const id = issuer.id as string;
+  if (!given(issuer.country_subdivision_of_formation)) return null;
+  const subdivision = text(issuer, "country_subdivision_of_formation", id);
+  if (!given(issuer.country_of_formation)) return subdivision;
+  const country = text(issuer, "country_of_formation", id);
+  return country === "US" ? subdivision : `${country}-${subdivision}`;
+}
+
+/** O23: the approval a plan's adoption is dated by, its board's, else its stockholders'; undefined when it gives neither. */
+const approvalOf = (plan: Json): string | undefined => ["board_approval_date", "stockholder_approval_date"].find((field) => given(plan[field]));
+
+/** What OCF writes where a class's authorized shares are no number: the ledger has no word for either (L16). */
+const AUTHORIZED_WORDS = ["NOT APPLICABLE", "UNLIMITED"];
+
+/** A class's authorized shares: a whole number, possibly none. */
+function authorizedCount(o: Json, field: string): number {
+  const id = o.id as string;
+  if (o[field] == null) throw malformed("missing_field", id, `${id} has no ${field}, which OCF requires`);
+  const n = new D(numericText(o[field], field, id));
+  if (n.isNegative() || !n.isInteger()) throw malformed("bad_value", id, `${possessive(id)} ${field} should be a whole number of shares`);
+  return count(n, id);
+}
+
+/** A series' numbers as the ledger holds them (12g): `readOcf` leaves these to whoever reads its cap table. */
+function checkSeriesNumbers(c: OcfClass): void {
+  const wrong = (field: string, should: string) => malformed("bad_value", c.id, `${possessive(c.id)} ${field} should be ${should}`);
+  if (c.issuePrice && !c.issuePrice.amount.gt(0)) throw wrong("price_per_share", "more than zero");
+  if (c.preferenceMultiple?.isNegative()) throw wrong("liquidation_preference_multiple", "zero or more");
+  if (c.capMultiple && !c.capMultiple.gt(0)) throw wrong("participation_cap_multiple", "more than zero");
+}
+
+/** A SAFE's or note's numbers as the ledger holds them (12g), in the names OCF has for them. */
+function checkConvertibleNumbers(terms: Json, id: string): void {
+  const n = (v: unknown) => (v == null ? null : new D(v as string));
+  const wrong = (field: string, should: string) => malformed("bad_value", id, `${possessive(id)} ${field} should be ${should}`);
+  for (const cap of [terms.post_money_cap, terms.pre_money_cap, terms.valuation_cap]) if (n(cap)?.gt(0) === false) throw wrong("conversion_valuation_cap", "more than zero");
+  const discount = n(terms.discount);
+  if (discount && (discount.isNegative() || discount.gte(1))) throw wrong("conversion_discount", "a part of 1, as 0.2 is 20%");
+  if (n(terms.interest_rate)?.isNegative()) throw wrong("interest rate", "zero or more");
+  if (n(terms.repayment_multiple)?.gt(0) === false) throw wrong("exit_multiple", "more than zero");
 }
 
 function authorizedOf(reader: HistoryReader, cls: string): { authorized_shares?: number } {

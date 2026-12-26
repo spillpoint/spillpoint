@@ -9,7 +9,7 @@ import type { Decimal } from "decimal.js";
 import { D } from "./decimal.ts";
 import { Book, reconciles } from "./ocf-book.ts";
 import type { Notes } from "./ocf-notes.ts";
-import { type Json, asWritten, date, ids, isObject, malformed, money, numericText, required, shown, text, unsupported } from "./ocf-read.ts";
+import { type Json, asWritten, date, ids, isObject, malformed, money, numericText, required, shown, text, unsupported, wrongValue } from "./ocf-read.ts";
 import type { OcfTerm } from "./stable-names.ts";
 import { possessive } from "./words.ts";
 
@@ -83,8 +83,11 @@ export class Convertibles {
       const moved = amount(tx, "amount");
       const results = ids(tx, "resulting_security_ids", id).map((r) => this.book.issued(tx, r));
       const total = results.reduce((t, r) => t.plus(amount(r, "investment_amount")), new D(0));
+      const what = `it transfers $${shown(moved)} of ${tx.security_id as string}`;
+      // OCF requires the list, with at least one in it: an empty one doesn't say where the amount went.
+      reconciles(tx, results.length > 0, `${what}, but names no security it went to`);
       const named = `its result${results.length === 1 ? "" : "s"}, ${results.map((r) => r.security_id as string).join(" and ")},`;
-      reconciles(tx, total.eq(moved), `it transfers $${shown(moved)} of ${tx.security_id as string}, but ${named} ${results.length === 1 ? "is" : "are"} $${shown(total)}`);
+      reconciles(tx, total.eq(moved), `${what}, but ${named} ${results.length === 1 ? "is" : "are"} $${shown(total)}`);
     },
     TX_CONVERTIBLE_RETRACTION: (tx) => this.book.void(this.book.outstanding(tx, text(tx, "security_id", tx.id as string))),
   };
@@ -176,7 +179,7 @@ function safeTerms(sec: string, holder: string, purchase: Decimal, m: Json, subj
   const cap = m.conversion_valuation_cap == null ? null : asWritten(money(m, "conversion_valuation_cap", subject).amount);
   // The cap's kind comes from the conversion timing, which OCF makes optional; without it, the page asks (case 04).
   const timing = m.conversion_timing ?? null;
-  if (timing != null && timing !== "PRE_MONEY" && timing !== "POST_MONEY") throw malformed("bad_value", subject, `${possessive(sec)} conversion_timing, ${String(timing)}, isn't one OCF has`);
+  if (timing != null && timing !== "PRE_MONEY" && timing !== "POST_MONEY") throw malformed("bad_value", subject, wrongValue(sec, "conversion_timing", timing, "PRE_MONEY or POST_MONEY", "one OCF has"));
   const capFields =
     cap == null ? {} : timing === "POST_MONEY" ? { post_money_cap: cap } : timing === "PRE_MONEY" ? { pre_money_cap: cap } : { valuation_cap: cap, cap_type: null };
   // O8: OCF gives a discount only where it applies, so an absent one is none (case 10).
