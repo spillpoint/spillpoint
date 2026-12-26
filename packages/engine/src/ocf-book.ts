@@ -89,8 +89,7 @@ export class Book<T> {
   results(tx: Json, what: string, went: "it" | "they"): Json[] {
     const named = ids(tx, "resulting_security_ids", tx.id as string);
     reconciles(tx, named.length > 0, `${what}, but names no security ${went} went to`);
-    const twice = named.find((r, i) => named.indexOf(r) !== i);
-    reconciles(tx, twice == null, `${what}, but names ${twice} twice among the securities ${went} went to`);
+    namedOnce(tx, named, (r) => `${what}, but names ${r} twice among the securities ${went} went to`);
     return named.map((r) => this.issued(tx, r));
   }
 
@@ -149,4 +148,10 @@ export class Book<T> {
 
 export function reconciles(tx: Json, ok: boolean, detail: string): void {
   if (!ok) throw malformed("quantities_dont_reconcile", tx.id as string, `${tx.id}: ${detail}`);
+}
+
+/** O5: a list names each security once. It's one security, so counting it twice would lose shares, or make them. */
+export function namedOnce(tx: Json, named: readonly string[], detail: (twice: string) => string): void {
+  const twice = named.find((r, i) => named.indexOf(r) !== i);
+  if (twice != null) reconciles(tx, false, detail(twice));
 }

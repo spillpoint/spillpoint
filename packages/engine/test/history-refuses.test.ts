@@ -4,7 +4,8 @@
 // - **The sweep:** each field of each kind of object in case 12's, case 11's and Larkspur's packages, once, left out,
 //   emptied, or naming nothing the package has. `scripts/history-sweep.ts` tries every object's, locally.
 // - **A transfer's results add up to what it moves,** of stock, options, a warrant, a SAFE and a note: short, with an empty
-//   list, no list, a security the package doesn't have or of another kind, and one named twice.
+//   list, no list, a security the package doesn't have or of another kind, and one named twice. An option's stay in its
+//   plan, and a warrant's price moves with it. A reissuance's results and a consolidation's sources are named once too.
 // - **What the history needs, field by field:** refused in words, left out, or left blank to be asked.
 // - **A list with nothing in it, in words.**
 
@@ -235,16 +236,50 @@ describe("a transfer's results add up to what it moves (O5)", () => {
   });
 
   // Another exercise price is a price, not a count, so the shares still add up. The ledger's transfer keeps its lot's.
-  it("reads a result at another exercise price, whose history is refused", () => {
+  it("reads a result at another exercise price, whose history is refused where it moves", () => {
     const price = { amount: "0.50", currency: "USD" };
     const options = applyPackageChange(OPTIONS_TRANSFERRED, [set("tx-r2.exercise_price", price)]);
     expect(readOcf(options).cap_table.positions).toContainEqual({ holder: "trust_v", security: "options_0.5", shares: 50000 });
     expect(refusal(() => readOcfLedger(options))).toMatchObject({ refusal: "history", term: "option_transfer", on: "tx-r1" });
 
+    const words = {
+      refusal: "history", term: "ledger_refused", on: "tx-x2",
+      message: "tx-x2, on Jul 1, 2025, transfers from to to at another exercise price, and spillpoint's ledger keeps a warrant's price when it moves (L9).",
+    };
     const warrants = applyPackageChange(WARRANT_TRANSFERRED, [set("tx-x3.exercise_price", price)]);
     expect(readOcf(warrants).cap_table.positions).toContainEqual({ holder: "fund_u", security: "warrants_common_0.5", shares: 100000 });
-    expect(refusal(() => readOcfLedger(warrants))).toMatchObject({ refusal: "history", term: "last_table_differs" });
-    expect(() => readOcfLedger(WARRANT_TRANSFERRED)).not.toThrow();
+    expect(refusal(() => readOcfLedger(warrants))).toMatchObject(words);
+    // Cancelled before the package's date, both last tables have no warrant, but the ledger's had the old price until then.
+    const cancelled = add("tx-x3", { object_type: "TX_WARRANT_CANCELLATION", id: "tx-x4", date: "2025-08-01", security_id: "to", quantity: "100000", reason_text: "Given up." });
+    expect(refusal(() => readOcfLedger(applyPackageChange(warrants, [cancelled])))).toMatchObject(words);
+    // The same price written another way is the same price.
+    for (const same of ["1.0", "1"]) {
+      expect(event(readOcfLedger(applyPackageChange(WARRANT_TRANSFERRED, [set("tx-x3.exercise_price.amount", same)])), "tx-x2")).toMatchObject({ type: "transfer", lot: "from", new_lot: "to" });
+    }
+  });
+
+  // As a balance does (O5). Under no plan, the 50,000 would have gone back to the plan's pool.
+  it("keeps an option's transfer in its plan", () => {
+    const refused = (steps: Json[], from: string, to: string) => {
+      const files = applyPackageChange(OPTIONS_TRANSFERRED, steps);
+      const expected = {
+        refusal: "malformed", term: "quantities_dont_reconcile", on: "tx-r1",
+        message: `tx-r1: it transfers 50,000 options of opt-d1, ${from}, but its result, opt-v0, is ${to}`,
+      };
+      expect(refusal(() => readOcf(files))).toEqual(expected);
+      expect(refusal(() => readOcfLedger(files))).toEqual(expected);
+    };
+    const second = add("plan", { object_type: "STOCK_PLAN", id: "plan-2", plan_name: "2023 Stock Plan", initial_shares_reserved: "500000", stock_class_ids: ["common"] }, "StockPlans.ocf.json");
+    refused([remove("tx-r2.stock_plan_id")], "under plan", "under no plan");
+    refused([second, set("tx-r2.stock_plan_id", "plan-2")], "under plan", "under plan-2");
+    // From outside a plan into one, the plan's pool would shrink by them.
+    const d = (OPTIONS_TRANSFERRED.flatMap((f) => (f.content as Json).items ?? []) as Json[]).filter((o) => o.stock_plan_id != null && /^opt-d1/.test(String(o.security_id)));
+    const outside = d.map((o) => remove(`${o.id}.stock_plan_id`));
+    refused(outside, "under no plan", "under plan");
+    // Outside a plan all along, it reads: OCF allows options with no plan, and they draw on no pool.
+    expect(() => readOcf(applyPackageChange(OPTIONS_TRANSFERRED, [...outside, remove("tx-r2.stock_plan_id")]))).not.toThrow();
+    // A plan the package doesn't have is refused where the result is issued, as for any grant.
+    expect(refusal(() => readOcf(applyPackageChange(OPTIONS_TRANSFERRED, [set("tx-r2.stock_plan_id", "nowhere")])))).toMatchObject({ term: "unknown_stock_plan", on: "tx-r2" });
   });
 
   it("can't add up a warrant that gives no number of shares, but its list is still needed (O7)", () => {
@@ -264,6 +299,41 @@ describe("a transfer's results add up to what it moves (O5)", () => {
 });
 
 // ---------- O27: what the history needs of the package, and readOcf doesn't ----------
+
+describe("a reissuance's results and a consolidation's sources, each named once (O5, 12g)", () => {
+  const FUND_U = (QUILLFERN.flatMap((f) => (f.content as Json).items ?? []) as Json[]).find((o) => o.object_type === "TX_STOCK_ISSUANCE" && o.security_id === "ps-u1")!;
+  /** Fund U's 300,000 Seed on another certificate, on Dec 1, 2025. */
+  const certificate = (id: string, sec: string, shares: string): Json => ({ ...FUND_U, id, date: "2025-12-01", security_id: sec, custom_id: sec.toUpperCase(), quantity: shares });
+  const reissued = (named: string[], ...shares: string[]) =>
+    applyPackageChange(QUILLFERN, [
+      add("tx-34", { object_type: "TX_STOCK_REISSUANCE", id: "tx-y1", date: "2025-12-01", security_id: "ps-u1", resulting_security_ids: named, reason_text: "New certificates." }),
+      ...shares.map((q, i) => add("tx-y1", certificate(`tx-y${i + 2}`, `ps-u${i + 2}`, q))),
+    ]);
+  /** Those two certificates of 150,000 joined into one. */
+  const joined = (sources: string[], shares: string) =>
+    applyPackageChange(reissued(["ps-u2", "ps-u3"], "150000", "150000"), [
+      add("tx-y2", { object_type: "TX_STOCK_CONSOLIDATION", id: "tx-z1", date: "2025-12-02", security_ids: sources, resulting_security_id: "ps-u9" }),
+      add("tx-z1", { ...certificate("tx-z2", "ps-u9", shares), date: "2025-12-02" }),
+    ]);
+  const seed = (files: OcfFile[]) => (readOcf(files).cap_table.positions as Json[]).find((p) => p.holder === "fund_u" && p.security === "seed")!.shares;
+  const refused = (files: OcfFile[], on: string, message: string) => {
+    const expected = { refusal: "malformed", term: "quantities_dont_reconcile", on, message };
+    expect(refusal(() => readOcf(files))).toEqual(expected);
+    expect(refusal(() => readOcfLedger(files))).toEqual(expected);
+  };
+
+  it("reads each named once, the shares unchanged", () => {
+    expect(seed(QUILLFERN)).toBe(300000);
+    expect(seed(reissued(["ps-u2", "ps-u3"], "150000", "150000"))).toBe(300000);
+    expect(seed(joined(["ps-u2", "ps-u3"], "300000"))).toBe(300000);
+  });
+  it("refuses a reissuance that names a result twice, which would lose half its shares", () => {
+    refused(reissued(["ps-u2", "ps-u2"], "150000"), "tx-y1", "tx-y1: it reissues ps-u1, but names ps-u2 twice among the securities it became");
+  });
+  it("refuses a consolidation that names a source twice, which would make shares", () => {
+    refused(joined(["ps-u2", "ps-u3", "ps-u3"], "450000"), "tx-z1", "tx-z1: it names ps-u3 twice among the securities it joins");
+  });
+});
 
 describe("the securities a transaction names (O27, 12g)", () => {
   const WARRANT = fixturePackage("history-03-read", "warrant-exercised-in-part.json", "ocf-12-ledger");

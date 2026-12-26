@@ -1076,12 +1076,23 @@ export class HistoryReader {
     }
   }
 
-  /** L9: a warrant moves all or part, a `transfer` for each result, its balance staying in the lot. */
+  /**
+   * L9: a warrant moves all or part, a `transfer` for each result, its balance staying in the lot. Its terms move with
+   * it, its price among them, so a result at another exercise price is refused (O23, 12g).
+   */
   private transferWarrant(tx: Json): void {
     const id = tx.id as string;
     const lot = this.lotOf(tx.security_id as string);
     const results = (tx.resulting_security_ids as string[]).map((r) => this.issuance(r));
     const balance = typeof tx.balance_security_id === "string" ? this.issuance(tx.balance_security_id) : null;
+    const price = this.strikeOf.get(lot);
+    const other = results.find((r) => price != null && !priceOf(r, "exercise_price", r.id as string).amount.eq(price));
+    if (other) {
+      this.refuse(
+        "ledger_refused", tx,
+        `transfers ${tx.security_id as string} to ${other.security_id as string} at another exercise price, and spillpoint's ledger keeps a warrant's price when it moves (L9).`,
+      );
+    }
     this.txNotes(tx);
     results.forEach((r, k) => {
       this.txNotes(r);

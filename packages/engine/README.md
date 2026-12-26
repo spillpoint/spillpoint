@@ -1163,7 +1163,7 @@ An Open Cap Format package `readOcf` won't read, its `format` `"ocf"`, with each
 - `note_rate_periods` *(unsupported)*: a note with more than one interest rate, or a rate for a set period.
 - `ocf_version` *(unsupported)*: an OCF version other than 1.0 to 1.2; the subject is the version.
 - `pool_overdrawn` *(malformed)*: a plan whose grants and deliveries come to more than it reserves.
-- `quantities_dont_reconcile` *(malformed)*: a transaction whose quantities don't add up for the security it acts on, or *(1.2.0)* a transfer whose results don't add up to what it moves, are for another class, are named twice, or aren't named.
+- `quantities_dont_reconcile` *(malformed)*: a transaction whose quantities don't add up for the security it acts on, or *(1.2.0)* a transfer whose results don't add up to what it moves, are for another class or under another plan, or aren't named, or a transfer, a reissuance or a consolidation that names a security twice.
 - `return_to_pool_conflict` *(unsupported)*: a return to a pool whose plan's own rule already decides what returns.
 - `safe_exit_multiple` *(unsupported)*: a SAFE with an exit multiple other than 1, written as a number or, as OCF 1.2.0 types it, a ratio.
 - `several_conversion_rights` *(unsupported)*: a class with more than one conversion right.
@@ -1230,7 +1230,7 @@ An OCX workbook `readOcx` won't read, its `format` `"ocx"`, with each term's `ki
 - `convertible_in_part`: part of a SAFE or note transferred or cancelled.
 - `grant_outside_plan`: a grant naming no plan, where the package has one.
 - `last_table_differs`: the history's cap table as of the package's date isn't `readOcf`'s: a safety net no case reaches.
-- `ledger_refused`: `buildLedger` refuses an event the history gives, in its words, or a warrant is for a series none of which had been issued yet.
+- `ledger_refused`: `buildLedger` refuses an event the history gives, in its words, or a warrant is for a series none of which had been issued yet, or moves to one at another exercise price.
 - `named_before_retraction`: a security a transaction named, then retracted.
 - `no_round_price`: a series whose class gives no price and whose purchases differ in price, or are at $0.
 - `option_transfer`: options transferred.

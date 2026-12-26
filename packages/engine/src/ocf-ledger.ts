@@ -5,7 +5,7 @@
 import type { Decimal } from "decimal.js";
 
 import { ZERO } from "./decimal.ts";
-import { Book, reconciles } from "./ocf-book.ts";
+import { Book, namedOnce, reconciles } from "./ocf-book.ts";
 import type { OcfClass } from "./ocf-classes.ts";
 import { ratioConversionPrice } from "./ocf-classes.ts";
 import type { Notes } from "./ocf-notes.ts";
@@ -70,7 +70,9 @@ export class ShareLedger {
     TX_STOCK_REISSUANCE: (tx) => {
       const id = tx.id as string;
       const s = this.book.outstanding(tx, text(tx, "security_id", id));
-      const results = ids(tx, "resulting_security_ids", id).map((r) => this.book.issued(tx, r));
+      const named = ids(tx, "resulting_security_ids", id);
+      namedOnce(tx, named, (r) => `it reissues ${s.id}, but names ${r} twice among the securities it became`);
+      const results = named.map((r) => this.book.issued(tx, r));
       const total = results.reduce((t, r) => t.plus(shares(r, "quantity", r.id as string)), ZERO);
       reconciles(
         tx, total.eq(s.quantity) && results.every((r) => r.stakeholder_id === s.holder && r.stock_class_id === s.terms),
@@ -81,7 +83,9 @@ export class ShareLedger {
     // A consolidation closes its sources, and its result must equal their sum.
     TX_STOCK_CONSOLIDATION: (tx) => {
       const id = tx.id as string;
-      const sources = ids(tx, "security_ids", id).map((sid) => this.book.outstanding(tx, sid));
+      const named = ids(tx, "security_ids", id);
+      namedOnce(tx, named, (sid) => `it names ${sid} twice among the securities it joins`);
+      const sources = named.map((sid) => this.book.outstanding(tx, sid));
       const result = this.book.issued(tx, text(tx, "resulting_security_id", id));
       const total = sources.reduce((t, s) => t.plus(s.quantity), ZERO);
       const resulting = shares(result, "quantity", result.id as string);

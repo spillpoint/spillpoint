@@ -7,7 +7,7 @@
 import type { Decimal } from "decimal.js";
 
 import { ZERO, strikeInName } from "./decimal.ts";
-import { Book } from "./ocf-book.ts";
+import { Book, reconciles } from "./ocf-book.ts";
 import type { OcfClass } from "./ocf-classes.ts";
 import type { Notes } from "./ocf-notes.ts";
 import { type Json, date, idWords, malformed, money, numeric, shares, shown, text, unsupported } from "./ocf-read.ts";
@@ -107,9 +107,15 @@ export class Grants {
       if (s.terms.plan) this.plans.get(s.terms.plan)!.cancelled = this.plans.get(s.terms.plan)!.cancelled.plus(q);
     }),
     // O5 (12g): as stock's, a transfer's results add up to what it moves. Another exercise price is a price, not a count.
+    // They stay in the plan, as a balance does: OCF allows options outside a plan, but nothing in a transfer takes them
+    // out of one, and the plan's pool would grow by them. A plan the package doesn't have is refused where it's issued.
     ...both("TRANSFER", (tx) => {
-      const { s } = this.taken(tx);
-      this.book.transferred(tx, s, s.terms.rsu ? " RSUs" : " options");
+      const { s, q } = this.taken(tx);
+      const noun = s.terms.rsu ? "RSUs" : "options";
+      const under = (plan: string | null) => (plan == null ? "under no plan" : `under ${plan}`);
+      const results = this.book.transferred(tx, s, ` ${noun}`).map((r) => ({ id: r.security_id as string, plan: (r.stock_plan_id ?? null) as string | null }));
+      const other = results.find((r) => r.plan !== s.terms.plan && (r.plan == null || this.plans.has(r.plan)));
+      if (other) reconciles(tx, false, `it transfers ${shown(q)} ${noun} of ${s.id}, ${under(s.terms.plan)}, but its result, ${other.id}, is ${under(other.plan)}`);
     }),
     ...both("RETRACTION", (tx) => this.book.void(this.book.outstanding(tx, text(tx, "security_id", tx.id as string)))),
     // A repricing changes the exercise price from its date.
