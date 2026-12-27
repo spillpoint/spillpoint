@@ -1,6 +1,6 @@
 # Plan: an OCF import that keeps its history
 
-**Where this stands:** answered (2026-12-06), every question as recommended (section 10, "Your answers"). 12a is the plan only: no code and no case, and the cases lock stays on. Next is 12b1, the rules and the two whole packages, which lifts the lock (section 8). 1.1.0 is ready on main (11o, #176), to publish after 1.0.0 once 1.0's second gate is met. This work goes ahead meanwhile.
+**Where this stands:** done (12e, 2026-12-27). Every step is merged, 12a to 12g, and 1.2.0 is ready to publish after 1.1.0, once 1.0's second gate is met (`notes/release-1.2.0.md`). The questions were answered as recommended (2026-12-06; section 10, "Your answers"). What the steps changed from this plan is in their review notes, `notes/review-12b1.md` to `notes/review-12g.md`, and in O5, O6 and O22 to O28.
 
 **Changed from your review (2026-12-06), in the second commit:**
 - **The issue order is compared as R25 reads it:** whether each SAFE or note came before each series. That applies in checks 1 and 2 and in `readOcfLedger`'s own check of its last table (sections 1, 5 and 7). Compared exactly, Millrace's package would end in `last_table_differs`. `readOcf` lists the Seed's two series as its classes file does, `seed_safes` then `seed`. A recorded round lists its series before a series of its own, `seed` then `seed_safes`, as ledger-04's tables do. The order of series on one date changes nothing (O14).
@@ -452,7 +452,7 @@ Each is one branch and one PR, a review note, then a stop. The page builds from 
   - **The privacy test.**
 - **Where it splits:** 12d1, opening with history; 12d2, `ocf_answers` from the package.
 
-**12e, the release:** 1.2.0, published after 1.1.0 (answer 10). It covers the version, `notes/release-1.2.0.md`, both READMEs, and the packed build checked as the release checklist has it, `pnpm packed-check` extended for `readOcfLedger` and Quillfern's history.
+**12e, the release (done, `notes/review-12e.md`):** 1.2.0, published after 1.1.0 (answer 10). It covers the version, `notes/release-1.2.0.md`, both READMEs, and the packed build checked as the release checklist has it, `pnpm packed-check` extended for `readOcfLedger` and Quillfern's history.
 
 `CLAUDE.md`'s "Where things stand" gets its line in 12b, and the repo layout's `cases/` line too.
 

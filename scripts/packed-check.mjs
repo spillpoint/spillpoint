@@ -18,6 +18,11 @@
 //      its 18 tables, `ledgerAsOf` on each date they're dated, `workOutRecordedRound` on its two recorded rounds,
 //      `LedgerRefusal`, `writeOcf` as of its last date and read back by `readOcf`, and `readOcf` reading a note's exit
 //      multiple written as OCF 1.2.0's Ratio
+//    - and each thing new in 1.2.0 (12e): `readOcfLedger` on Quillfern's package (cases/ocf-12-ledger) giving its
+//      reading, cases/history-01-quillfern, and ledger-01's table on each of its 17 dates; a `HistoryRefusal`; that
+//      history written by `writeOcf` and read back, with its Financings and what each purchase paid; `workedOutAmounts`;
+//      `readOcf` refusing a transfer that doesn't add up; an `ImportRefusal` of the history's own; the note on a plan's
+//      total at a split; and a company formed outside the US
 //    - the same in TypeScript, with the package's types, typechecked under `nodenext` against its declarations and run
 //    - the packed README's examples, each printing exactly its Output block
 //
@@ -76,6 +81,7 @@ try {
   const apiTest = readFileSync(join(engine, "test/api.test.ts"), "utf8");
   const pinned = [...apiTest.slice(apiTest.indexOf("toEqual(["), apiTest.indexOf("]);")).matchAll(/"([^"]+)"/g)].map((m) => m[1]);
   writeFileSync(join(project, "quillfern.json"), JSON.stringify({ quillfern, expected, pinned }));
+  writeFileSync(join(project, "history.json"), JSON.stringify(historyData()));
 
   step("Each new export, from the tarball, as ESM");
   writeFileSync(join(project, "check.mjs"), ESM_CHECK);
@@ -112,12 +118,60 @@ try {
 }
 }
 
+/**
+ * Quillfern's OCF package, what it reads to and the dates its tables are ledger-01's (cases/history-01-quillfern), and
+ * two packages refused, each with the case's words: options transferred, which its history can't hold (history-04), and
+ * a transfer whose result is short of it, which `readOcf` refuses from 1.2.0 (history-06). Then two more, each a change
+ * to Quillfern's made here (O27, O6): its repurchase with no price, which only the history needs; and its plan with no
+ * approval date and no pool adjustment after the split, so its total may be in the shares before it.
+ */
+function historyData() {
+  const json = (path) => JSON.parse(readFileSync(join(root, "cases", path), "utf8"));
+  const dir = "ocf-12-ledger/package";
+  const files = readdirSync(join(root, "cases", dir)).sort().map((name) => ({ name, content: json(`${dir}/${name}`) }));
+  // Both fixtures only add transactions and set a field of one, by its id (C22's steps).
+  const changed = (path) => {
+    const out = structuredClone(files);
+    for (const st of json(path).change) {
+      if (st.op === "add") {
+        const { items } = out.find((f) => f.name === st.file).content;
+        items.splice(items.findIndex((o) => o.id === st.after) + 1, 0, st.object);
+      } else {
+        assert.equal(st.op, "set");
+        const [id, ...keys] = st.path.split(".");
+        const last = keys.pop();
+        const object = out.flatMap((f) => f.content.items ?? []).find((o) => o.id === id);
+        keys.reduce((at, k) => at[k], object)[last] = st.value;
+      }
+    }
+    return out;
+  };
+  const items = (list, name) => list.find((f) => f.name === name).content.items;
+  const noPrice = structuredClone(files);
+  delete items(noPrice, "Transactions.ocf.json").find((o) => o.object_type === "TX_STOCK_REPURCHASE").price;
+  const oldTotal = structuredClone(files);
+  const [plan] = items(oldTotal, "StockPlans.ocf.json");
+  delete plan.board_approval_date;
+  plan.initial_shares_reserved = "3000000";
+  const transactions = oldTotal.find((f) => f.name === "Transactions.ocf.json").content;
+  transactions.items = transactions.items.filter((o) => o.object_type !== "TX_STOCK_PLAN_POOL_ADJUSTMENT");
+  return {
+    files,
+    noPrice,
+    oldTotal,
+    read: json("history-01-quillfern/read.json"),
+    dates: json("history-01-quillfern/expected.json").tables_as_of.dates,
+    optionTransfer: { files: changed("history-04-refused/fixtures/option-transfer.json"), refused: json("history-04-refused/expected.json").fixtures["option-transfer.json"].refused },
+    shortTransfer: { files: changed("history-06-transfers-refused/fixtures/stock-transfer-short.json"), refused: json("history-06-transfers-refused/expected.json").fixtures["stock-transfer-short.json"].import_refused },
+  };
+}
+
 // The ESM check: plain JavaScript, as a user's code would import the package.
 const ESM_CHECK = String.raw`import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import * as spillpoint from "spillpoint";
-import { D, LedgerRefusal, buildLedger, ledgerAsOf, readOcf, workOutRecordedRound, writeOcf } from "spillpoint";
+import { D, HistoryRefusal, ImportRefusal, InputError, LedgerRefusal, buildLedger, ledgerAsOf, readOcf, readOcfLedger, workOutRecordedRound, writeOcf } from "spillpoint";
 
 const ok = (text) => console.log("  ok  " + text);
 const count = (n, one, many = one + "s") => n + " " + (n === 1 ? one : many);
@@ -208,15 +262,106 @@ const ratio = issued.conversion_triggers[0].conversion_right.conversion_mechanis
 assert.deepEqual(ratio, { numerator: "1.5", denominator: "1" });
 assert.equal(readOcf(noteOcf.files).cap_table.unconverted_notes[0].repayment_multiple, "1.5");
 ok("readOcf: a note's exit multiple written as a Ratio, 1.5 over 1, reads back as 1.5");
+
+// ---------- new in 1.2.0 ----------
+
+const history = JSON.parse(readFileSync("history.json", "utf8"));
+const wholeTable = (t) => ({
+  securities: t.securities.map((s) => JSON.stringify(s)).sort(),
+  positions: positions(t.positions.map((p) => ({ ...p, shares: p.shares.toFixed() }))),
+  seniority: t.seniority,
+  pool: t.unissuedPool.toFixed(),
+  convertibles: [t.unconvertedSafes ?? [], t.unconvertedNotes ?? []].map((list) => list.map((c) => JSON.stringify(c)).sort()),
+});
+
+// readOcfLedger: Quillfern's package, exactly the case's reading, and on each of its dates ledger-01's table.
+const { sources, ...reading } = readOcfLedger(history.files);
+assert.deepEqual(JSON.parse(JSON.stringify(reading)), history.read.result);
+assert.deepEqual(sources, history.read.sources);
+for (const date of history.dates) assert.deepEqual(wholeTable(ledgerAsOf(reading.ledger, date).capTable), wholeTable(ledgerAsOf(ledger, date).capTable), date);
+const historyWarnings = buildLedger(reading.ledger).flatMap((t) => t.warnings);
+assert.equal(historyWarnings.length, 2);
+ok("readOcfLedger: Quillfern's package reads to " + reading.ledger.events.length + " events, as cases/history-01-quillfern has them; ledger-01's table on each of its " + history.dates.length + " dates, and its " + historyWarnings.length + " warnings");
+
+// HistoryRefusal: options transferred. The package still reads as a starting table.
+const { optionTransfer, shortTransfer } = history;
+assert.throws(() => readOcfLedger(optionTransfer.files), (e) => {
+  assert.ok(e instanceof HistoryRefusal);
+  assert.deepEqual({ term: e.term, transaction: e.transaction, date: e.date, message: e.message }, optionTransfer.refused);
+  return true;
+});
+assert.equal(readOcf(optionTransfer.files).as_of, reading.as_of);
+ok("HistoryRefusal: " + optionTransfer.refused.term + ", on " + optionTransfer.refused.transaction + "; readOcf still reads the package");
+
+// The round trip: the history written by writeOcf, its blanks filled from what the package said, and read back.
+const written = (ledger, date, options = {}) => {
+  const said = (b) => reading.export_answers.find((a) => a.id === b.id && a.field === b.field)?.value ?? standIn(b);
+  const blanks = writeOcf(ledger, date, options).toFill;
+  return writeOcf(ledger, date, { ...options, fill: blanks.map((b) => ({ ...b, value: said(b) })) });
+};
+const items = (x, name) => x.files.find((f) => f.name === name).content.items;
+const back = written(reading.ledger, reading.as_of);
+const financings = items(back, "Financings.ocf.json");
+assert.deepEqual(financings.map((f) => [f.name, f.issuance_ids.length]), [["Seed Preferred", 2], ["Series A Preferred", 2]]);
+const paid = (x) => items(x, "Transactions.ocf.json").filter((t) => t.cost_basis).map((t) => t.security_id + " " + t.cost_basis.amount).sort();
+assert.deepEqual(paid(back), ["pa-t1 500000", "pa-u1 3000000", "ps-t1 3000000"]);
+// A repriced grant is written as issued at its new price (O18), so the original is compared with it so from its grant.
+const asWritten = structuredClone(reading.ledger);
+const reprice = asWritten.events.find((e) => e.type === "reprice");
+asWritten.events = asWritten.events.filter((e) => e !== reprice);
+for (const e of asWritten.events) for (const g of e.grants ?? []) if (g.lot === reprice.lot) g.strike = reprice.strike;
+const again = readOcfLedger(back.files);
+for (const date of history.dates) assert.deepEqual(wholeTable(ledgerAsOf(again.ledger, date).capTable), wholeTable(ledgerAsOf(asWritten, date).capTable), date);
+ok("the round trip: writeOcf writes that history in " + back.files.length + " files, " + count(financings.length, "Financing") + " and what " + count(paid(back).length, "purchase") + " paid among them; readOcfLedger reads back the same table on each date");
+
+// workedOutAmounts: those amounts were the shares times the price, so none is written as paid, and the same are worked out again.
+const rounds = (l) => l.events.filter((e) => e.type === "recorded_round");
+const workedOutAmounts = Object.fromEntries(rounds(reading.ledger).map((e) => [e.id, e.purchases.map((p) => p.lot)]));
+const unpaid = written(reading.ledger, reading.as_of, { workedOutAmounts });
+assert.deepEqual(paid(unpaid), []);
+const amounts = (l) => rounds(l).map((e) => e.purchases.map((p) => new D(p.amount).toFixed()));
+assert.deepEqual(amounts(readOcfLedger(unpaid.files).ledger), amounts(reading.ledger));
+assert.throws(() => writeOcf(reading.ledger, reading.as_of, { workedOutAmounts: { seed: ["ps-t9"] } }), (e) => e instanceof InputError && /ps-t9/.test(e.message));
+ok("workedOutAmounts: the purchases it names written with no cost_basis, their amounts worked out the same when read again; a lot that isn't a purchase's is an InputError");
+
+// readOcf: a transfer whose result is short of it, which 1.1.0 read.
+for (const read of [readOcf, readOcfLedger]) {
+  assert.throws(() => read(shortTransfer.files), (e) => {
+    assert.ok(e instanceof ImportRefusal);
+    assert.deepEqual({ kind: e.kind, term: e.term, subject: e.subject, message: e.message }, shortTransfer.refused);
+    return true;
+  });
+}
+ok("ImportRefusal: " + shortTransfer.refused.term + ", a transfer of 300,000 whose result holds 250,000, from readOcf and readOcfLedger");
+
+// An ImportRefusal of the history's own: a repurchase with no price, which only the history needs.
+assert.equal(readOcf(history.noPrice).as_of, reading.as_of);
+assert.throws(() => readOcfLedger(history.noPrice), (e) => e instanceof ImportRefusal && !(e instanceof HistoryRefusal) && e.term === "missing_field" && /has no price/.test(e.message));
+ok("ImportRefusal from readOcfLedger alone: a repurchase with no price, missing_field; readOcf still reads the package");
+
+// The note on a plan's total at a split (O6), naming the plan and the split.
+const [splitNote] = readOcf(history.oldTotal).report.notes.filter((n) => n.code === "plan_total_at_split");
+const split = items({ files: history.files }, "Transactions.ocf.json").find((t) => t.object_type === "TX_STOCK_CLASS_SPLIT");
+assert.deepEqual(splitNote, { code: "plan_total_at_split", subject: "plan", transaction: split.id });
+assert.equal(readOcf(history.files).report.notes.some((n) => n.code === "plan_total_at_split"), false);
+ok("plan_total_at_split: on the plan, naming the split, " + split.id + "; none where a pool adjustment follows it");
+
+// A company formed outside the US keeps its country with its state, written and read.
+const abroad = written({ ...reading.ledger, company: { ...reading.ledger.company, state: "BR-SC" } }, reading.as_of);
+const { issuer } = abroad.files[0].content;
+assert.deepEqual([issuer.country_of_formation, issuer.country_subdivision_of_formation], ["BR", "SC"]);
+assert.equal(readOcfLedger(abroad.files).ledger.company.state, "BR-SC");
+ok("a company formed in BR-SC: written as its country and its state's code, and read back as BR-SC");
 `;
 
-// The TypeScript check: the new exports with their types, as code written for 1.1.0 would use them.
-const TS_CHECK = String.raw`import { LedgerRefusal, buildCapTables, buildLedger, ledgerAsOf, workOutRecordedRound, writeOcf } from "spillpoint";
+// The TypeScript check: the exports new in 1.1.0 and 1.2.0 with their types, as code written for each would use them.
+const TS_CHECK = String.raw`import { HistoryRefusal, LedgerRefusal, buildCapTables, buildLedger, ledgerAsOf, readOcfLedger, workOutRecordedRound, writeOcf } from "spillpoint";
 import type {
-  LedgerAsOf, LedgerMovement, LedgerTable, LedgerWarning, LedgerWarningCode, OcfBlank, OcfExport, OcfExportNote, OcfExportNoteCode, OcfFill,
-  RoundDetails, WorkedOutRound, WriteOcfOptions,
+  HistoryTerm, ImportBlank, ImportNote, LedgerAsOf, LedgerMovement, LedgerTable, LedgerWarning, LedgerWarningCode, OcfBlank, OcfExport, OcfExportNote, OcfExportNoteCode,
+  OcfFile, OcfFill, OcfLedgerImport, OcfLedgerSource, RoundDetails, WorkedOutRound, WriteOcfOptions,
 } from "spillpoint";
 
+import historyData from "./history.json" with { type: "json" };
 import data from "./quillfern.json" with { type: "json" };
 
 // Nothing here needs Node's own types: the console, and a check that throws.
@@ -280,6 +425,41 @@ try {
 }
 check(refused?.event === "x", "a LedgerRefusal naming its event");
 console.log("  ok  check.ts: " + tables.length + " tables, " + moved.length + " movements, " + warnings.map((w) => about(w.code)).length + " warnings, series_a at $" + worked.price.toFixed() + ", a round at $2 implying a $" + round?.preMoney.toFixed(2) + " pre-money, " + written.files.length + " OCF files, " + notes.map((n) => exportNote(n.code)).length + " note" + (notes.length === 1 ? "" : "s") + ", " + blanks.length + " blanks, LedgerRefusal on " + refused?.event);
+
+// New in 1.2.0: a package read with its history, its refusal, and the amounts an export leaves out.
+function whyNot(term: HistoryTerm): string {
+  switch (term) {
+    case "option_transfer":
+      return "options transferred";
+    case "rsu":
+      return "restricted stock units";
+    default:
+      return term;
+  }
+}
+
+const files: OcfFile[] = historyData.files;
+const history: OcfLedgerImport = readOcfLedger(files);
+const blanksLeft: ImportBlank[] = history.to_fill;
+const plans: (string | undefined)[] = blanksLeft.map((b) => b.plan);
+const answers: OcfFill[] = history.export_answers;
+const onTransactions: (string | undefined)[] = history.report.notes.map((n: ImportNote) => n.transaction);
+const seed: OcfLedgerSource | undefined = history.sources.find((s) => s.event === "seed");
+const workedOutAmounts: NonNullable<WriteOcfOptions["workedOutAmounts"]> = { seed: ["ps-t1"] };
+const again: OcfExport = writeOcf(history.ledger, history.as_of, { workedOutAmounts });
+let cannot: HistoryRefusal | null = null;
+try {
+  readOcfLedger(historyData.optionTransfer.files);
+} catch (e) {
+  if (e instanceof HistoryRefusal) cannot = e;
+}
+check(ledgerAsOf(history.ledger, history.as_of).event === "tx-33", "the history's last event");
+check(plans.length === 0 && answers.length > 0, "no blank left in Quillfern's history, and answers for its export");
+check((seed?.from.length ?? 0) > 1, "the Seed read from more than one transaction");
+check(onTransactions.every((t) => t === undefined), "no note on a split in Quillfern's history");
+check(again.files.at(-1)?.name === "Financings.ocf.json", "the Financings file, last");
+check(cannot?.term === "option_transfer" && cannot.transaction === "tx-r1" && cannot.date === "2023-01-10", "a HistoryRefusal naming its transaction and date");
+console.log("  ok  check.ts: readOcfLedger, " + answers.length + " answers for an export, the Seed read from " + seed?.from.length + " transactions, " + again.files.length + " OCF files, HistoryRefusal on " + cannot?.transaction + ": " + whyNot("option_transfer"));
 `;
 
 main();

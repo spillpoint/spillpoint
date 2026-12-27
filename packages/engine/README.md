@@ -2,13 +2,15 @@
 
 Who gets what when a company is sold. Give spillpoint a cap table and an exit value, and it pays out the waterfall: preferences, cumulative dividends, participation, caps, conversions, options, warrants, management carve-outs, and SAFEs and convertible notes still outstanding at the sale. It also finds every **breakpoint** where the payout curve bends or jumps, and explains each one in plain English.
 
-It can also build the cap table from the company's history: shares issued, the option pool, SAFEs and convertible notes, and priced rounds with their pool top-ups, pro-rata, anti-dilution and pay-to-play. Or it can read one from an Open Cap Format export *(0.4.0)* or an OCX workbook *(0.6.0)*, and build the next round on a cap table you already have *(0.5.0)*. Or it can keep the cap table as the company keeps it, a ledger of its papers as dated events, give it as of any date, check a round recorded from its closing papers against its terms, and write it as an Open Cap Format package *(1.1.0)*.
+It can also build the cap table from the company's history: shares issued, the option pool, SAFEs and convertible notes, and priced rounds with their pool top-ups, pro-rata, anti-dilution and pay-to-play. Or it can read one from an Open Cap Format export *(0.4.0)* or an OCX workbook *(0.6.0)*, and build the next round on a cap table you already have *(0.5.0)*. Or it can keep the cap table as the company keeps it, a ledger of its papers as dated events, give it as of any date, check a round recorded from its closing papers against its terms, and write it as an Open Cap Format package *(1.1.0)*; or read that ledger from an Open Cap Format export, with its history *(1.2.0)*.
 
 It runs entirely on your machine. There is no network access and no I/O; your cap table never leaves the process.
 
 **1.0 is the stability release** *(1.0)*. It has 0.7.0's API, settled in its naming review, and from 1.0 nothing breaks code written for it before a 2.0 (see [Versions](#versions-10)). Four behaviors change in 1.0, all fixes: `prepare` works on its own frozen copy of the cap table, `toCents` can't show an amount that's exactly a half cent a cent low, post-money SAFEs that own the whole company or more are refused, and an explicit null `unissued_pool`, `conversion_price` or `conversion_base` is refused. And where a workbook's Financing History lacks a participation column, `readOcx` asks for each series' participation, where 0.7.0 refused the workbook or guessed. And the breakpoint search is faster on tables with many SAFEs and option strikes, with no answer changed (see [the 1.0 release notes](https://github.com/spillpoint/spillpoint/blob/main/notes/release-1.0.md)). The names code can match on are listed, each with what it means, under [Stable from 1.0](#stable-from-10).
 
 **1.1.0 adds a company's ledger** *(1.1.0)*, and changes nothing in 1.0's API, as [Versions](#versions-10) says a minor release may: a priced round at a stated price, `price_per_share` in place of `pre_money`; [`buildLedger`](#a-companys-ledger-110) and its events, warnings and `LedgerRefusal`; `ledgerAsOf`, the cap table as of a date; `workOutRecordedRound`, a round recorded from its closing papers worked out at its stated price; and [`writeOcf`](#writing-a-ledger-as-an-open-cap-format-package-110), the ledger as of a date as an Open Cap Format package. `readOcf` reads a SAFE's or note's exit multiple written as OCF 1.2.0's Ratio. No answer changes: two things change in words, a name ending in s takes the apostrophe alone ("Other employees' grant"), and a conversion price recorded within the rounding of the one before is no change (see [the 1.1.0 release notes](https://github.com/spillpoint/spillpoint/blob/main/notes/release-1.1.0.md)).
+
+**1.2.0 reads an Open Cap Format export with its history** *(1.2.0)*: [`readOcfLedger`](#reading-an-open-cap-format-export-with-its-history-120) reads the package as a company's ledger, each transaction a dated event, or stops with a `HistoryRefusal` naming the transaction the ledger can't hold. `writeOcf` writes what a history needs to be read back: a Financing for each round, a recorded purchase's amount as its `cost_basis`, a repriced grant's every security at its new price, and a company formed outside the US with its country. **A package 1.1.0 read can be refused by 1.2.0:** one whose transfer doesn't say where everything it moved went, or that makes one security twice, where 1.1.0 could lose or make shares without a word. The export has to name where the shares went. And `readOcf` gives a plan's pool right in three cases 1.1.0 had wrong: plan stock that moved to a new certificate, was retracted, or was issued before a split. No other answer changes (see [the 1.2.0 release notes](https://github.com/spillpoint/spillpoint/blob/main/notes/release-1.2.0.md)).
 
 > **The charter and the signed documents govern, not this tool.** spillpoint models common terms with documented defaults. Your documents may differ, and where they do, they win.
 
@@ -26,6 +28,8 @@ From 1.0, spillpoint follows semantic versioning:
 - **A patch release** only fixes.
 - **A minor release** can also add: a function, a field, or a name on one of the lists under [Stable from 1.0](#stable-from-10). Code written for 1.0 keeps working.
 - **Anything that would break code written for 1.0** waits for 2.0.
+
+Since 1.0, two minor releases: **1.1.0** adds a company's ledger, and **1.2.0** adds reading an Open Cap Format export with its history. Each removes and renames nothing.
 
 Every release's notes say whether any answer changed, and why.
 
@@ -685,6 +689,15 @@ fund on seed: $4000000.00
 - a `term` naming the problem
 - the `subject` it's about
 
+**A transfer says where everything it moves went** *(1.2.0)*, or the package is refused:
+- **Its `resulting_security_ids` add up** to its shares, options or warrants, or to a SAFE's or note's amount. OCF requires the list, with at least one security in it, each named once and issued in the package.
+- **Stock stays in its class,** a warrant for its class, and options under their plan.
+- **A security comes from one transaction.** One named by two, or as both a transaction's result and its balance, is refused. Several exercises, releases or conversions can deliver onto one certificate.
+
+**A plan's pool** is what the plan reserves, less grants outstanding, shares delivered, and cancelled or expired grants that don't go back. From 1.2.0:
+- **Its stock counts once,** when the plan first issues it, not again on a later certificate that names the plan. Stock retracted goes back.
+- **A split multiplies what already left the plan.** The plan's total is as the package gives it. Where no pool adjustment is dated on or after the split, the total may still be in the old shares, and the note `plan_total_at_split` says so.
+
 Nothing is skipped. The rules, each with its default, are O1 to O14 in [`docs/ASSUMPTIONS.md`](https://github.com/spillpoint/spillpoint/blob/main/docs/ASSUMPTIONS.md).
 
 ## Reading an Open Cap Format export with its history *(1.2.0)*
@@ -802,7 +815,7 @@ as of 2025-06-30: ana 8000000 common, fund 2000000 seed
   - `conversion_price`, where a class gives no conversion right, has nothing `null` in the ledger: a recorded round issues a series converting at its issue price. If it converts at any other, the ledger can't hold it, so use `readOcf`'s table.
 - `report`: `readOcf`'s counts, a Financing read; `readOcf`'s notes that still apply, and the history's own, listed under [Stable from 1.0](#stable-from-10).
 - `export_answers`: what the package says that `writeOcf` would ask of this ledger, `{file, id, field, value}`, to pass as `fill`.
-- `sources`: each event's OCF ids, `{event, from}`.
+- `sources`: each event's OCF ids, `{event, from}`, each an `OcfLedgerSource`.
 
 **How it reads and checks:**
 - **`readOcf` runs first:** what it refuses, this refuses, with the same `ImportRefusal`.
@@ -811,7 +824,7 @@ as of 2025-06-30: ana 8000000 common, fund 2000000 seed
 - **Then a check, every time:** the ledger's cap table as of the package's date has to be `readOcf`'s, but for what its notes name, such as plan stock back in a plan that returns it.
 
 **What the ledger can't hold is a `HistoryRefusal`:**
-- its `term`, listed under [Stable from 1.0](#stable-from-10)
+- its `term`, a `HistoryTerm`, listed under [Stable from 1.0](#stable-from-10)
 - the OCF `transaction` it's on
 - its `date`
 - words naming the transaction and the rule
@@ -914,7 +927,7 @@ seed_fund on seed_preferred: $4000000.00
 
 ## What it covers
 
-Items marked *(0.2.0)*, *(0.3.0)*, *(0.4.0)*, *(0.5.0)*, *(0.6.0)*, *(0.7.0)*, *(1.0)* or *(1.1.0)* are new in that version.
+Items marked *(0.2.0)*, *(0.3.0)*, *(0.4.0)*, *(0.5.0)*, *(0.6.0)*, *(0.7.0)*, *(1.0)*, *(1.1.0)* or *(1.2.0)* are new in that version.
 
 **The exit waterfall** on an existing cap table:
 - **Seniority tiers.** Series in the same tier are paid pari passu, and a shortfall is shared by preference amount.
@@ -994,15 +1007,17 @@ Each round reports what it worked out: the price, each SAFE's and note's convers
 
 **An Open Cap Format export** *(0.4.0)*, read into a cap table: stakeholders, stock classes, the share ledger, plans and the unissued pool, options and RSUs, warrants, and SAFEs and notes still outstanding. See [Reading an Open Cap Format export](#reading-an-open-cap-format-export-040).
 
+**The same export with its history** *(1.2.0)*, read into a company's ledger: each transaction a dated event, each round checked as one recorded from its closing papers is, the cap table as of any date, and what the package says that an export of the ledger would ask. See [Reading an Open Cap Format export with its history](#reading-an-open-cap-format-export-with-its-history-120).
+
 **An OCX workbook** *(0.6.0)*, in its 0.4/0.5 or 0.7 layout, read into a cap table: holders, classes with their terms, holdings, options, warrants, the unissued pool, and SAFEs and notes still outstanding. See [Reading an OCX workbook](#reading-an-ocx-workbook-060).
 
 **A company's ledger** *(1.1.0)*: its papers as dated events, today's and the ledger's own (a plan's reserve increased, exercises, cancellations, repricings, repurchases, transfers, a split, a SAFE or note repaid, cancelled or amended, a round recorded from its closing papers and its later closings), with the cap table after each, what each moved lot by lot, the pool's change and what's worth checking; the cap table as of any date; and a recorded round checked against its terms at its stated price. See [A company's ledger](#a-companys-ledger-110).
 
-**An Open Cap Format package** *(1.1.0)*, written from the ledger as of a date, with what OCF has no field for noted and what OCF asks for that the ledger doesn't record listed to fill in. See [Writing a ledger as an Open Cap Format package](#writing-a-ledger-as-an-open-cap-format-package-110).
+**An Open Cap Format package** *(1.1.0)*, written from the ledger as of a date, with a Financing for each round *(1.2.0)*, what OCF has no field for noted and what OCF asks for that the ledger doesn't record listed to fill in. See [Writing a ledger as an Open Cap Format package](#writing-a-ledger-as-an-open-cap-format-package-110).
 
 ## What it refuses
 
-**Nothing is ever ignored.** A term the engine doesn't model is refused with an `UnsupportedTermError`, which names the term. Don't assume anything below is supported. An import refuses with an `ImportRefusal` instead *(0.4.0 for OCF, 0.6.0 for OCX; the name since 0.6.0)*: see [Reading an Open Cap Format export](#reading-an-open-cap-format-export-040) and [Reading an OCX workbook](#reading-an-ocx-workbook-060).
+**Nothing is ever ignored.** A term the engine doesn't model is refused with an `UnsupportedTermError`, which names the term. Don't assume anything below is supported. An import refuses with an `ImportRefusal` instead *(0.4.0 for OCF, 0.6.0 for OCX; the name since 0.6.0)*: see [Reading an Open Cap Format export](#reading-an-open-cap-format-export-040) and [Reading an OCX workbook](#reading-an-ocx-workbook-060). An export whose history the ledger can't hold is refused with a `HistoryRefusal` *(1.2.0)*, and still reads with `readOcf`.
 
 **Not settled yet.** No worked test case settles these, so they're refused:
 - **Full-ratchet or narrow-based anti-dilution in a round that converts SAFEs or notes** *(0.3.0: before, any anti-dilution there)*.
@@ -1162,7 +1177,7 @@ An Open Cap Format package `readOcf` won't read, its `format` `"ocf"`, with each
 - `note_mfn` *(unsupported)*: a most-favored-nation note.
 - `note_rate_periods` *(unsupported)*: a note with more than one interest rate, or a rate for a set period.
 - `ocf_version` *(unsupported)*: an OCF version other than 1.0 to 1.2; the subject is the version.
-- `pool_overdrawn` *(malformed)*: a plan whose grants and deliveries come to more than it reserves.
+- `pool_overdrawn` *(malformed)*: a plan whose grants and deliveries come to more than it reserves, *(1.2.0)* a split multiplying what was delivered before it.
 - `quantities_dont_reconcile` *(malformed)*: a transaction whose quantities don't add up for the security it acts on, or *(1.2.0)* a transfer whose results don't add up to what it moves, are for another class or under another plan, or aren't named; a transfer, a reissuance or a consolidation that names a security twice; or a security two transactions name as a result or a balance, or one names as both. Several exercises, releases or conversions can still deliver onto one certificate.
 - `return_to_pool_conflict` *(unsupported)*: a return to a pool whose plan's own rule already decides what returns.
 - `safe_exit_multiple` *(unsupported)*: a SAFE with an exit multiple other than 1, written as a number or, as OCF 1.2.0 types it, a ratio.
@@ -1362,7 +1377,7 @@ How it wrote what it did:
 - `transferred_convertible_ids`: a SAFE or note that changed hands, written as a security for each holder, the last with its id.
 - `warrant_rest_issued`: what a warrant's exercise left, written as a warrant of its own, since OCF's exercise closes a warrant.
 - `pool_written_as_plan`: a pool with no plan, written as a plan of its own. With `field` `default_cancellation_behavior`: once a grant has expired by the date, the plan is written as retiring cancelled grants, the pool the ledger has, since with no plan expired shares don't go back to it.
-- `repricing_written_as_issued`: a grant repriced by the date, written as issued at its new exercise price, its earlier one and the repricing's date in its comments, since OCF 1.2.0 has no repricing transaction.
+- `repricing_written_as_issued`: a grant repriced by the date, written as issued at its new exercise price, in every security of it *(1.2.0)*, its earlier one and the repricing's date in its comments, since OCF 1.2.0 has no repricing transaction.
 - `repurchase_return_left_out`: plan stock repurchased back to the pool, which OCF's repurchase can't say as spillpoint reads it.
 - `seniority_as_of_date` *(1.2.0)*: a series whose ranking a later round changed, written as it ranks on the export's date, since OCF has one seniority for each class.
 - `plan_overdrawn`: as of the date, grants are more than the plan reserves. OCF records it; `readOcf` refuses an overdrawn plan.
