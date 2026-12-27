@@ -150,6 +150,68 @@ export function reconciles(tx: Json, ok: boolean, detail: string): void {
   if (!ok) throw malformed("quantities_dont_reconcile", tx.id as string, `${tx.id}: ${detail}`);
 }
 
+/** A security a transaction makes: one it became, or the balance it leaves. */
+interface Made {
+  sec: string;
+  role: "result" | "balance";
+  /** Which kind of security it is: `readOcf` holds each kind apart, so one id may be a stock certificate's and an option's. */
+  kind: string;
+  /**
+   * Whether the transaction's own shares have to add up to it (O5). An exercise's, a release's and a conversion's results
+   * don't: each is counted by its own issuance.
+   */
+  addsUp: boolean;
+}
+
+/**
+ * What a transaction makes, as its own lists say: its results and its balance. An exercise, a release and a conversion
+ * become stock; a transfer's results, and any balance, are what it takes from.
+ */
+export function madeBy(tx: Json): Made[] {
+  const m = /^TX_(STOCK|EQUITY_COMPENSATION|PLAN_SECURITY|WARRANT|CONVERTIBLE)_(CANCELLATION|REPURCHASE|TRANSFER|CONVERSION|REISSUANCE|CONSOLIDATION|EXERCISE|RELEASE)$/.exec(tx.object_type as string);
+  if (!m) return [];
+  const kind = m[1] === "PLAN_SECURITY" ? "EQUITY_COMPENSATION" : m[1]!;
+  const does = m[2]!;
+  const delivers = does === "EXERCISE" || does === "RELEASE" || does === "CONVERSION";
+  const list: unknown[] =
+    does === "CONSOLIDATION" ? [tx.resulting_security_id]
+    : does === "CANCELLATION" || does === "REPURCHASE" || !Array.isArray(tx.resulting_security_ids) ? []
+    : tx.resulting_security_ids;
+  // OCF gives a reissuance and a consolidation no balance: each closes what it names entirely.
+  const balance = does === "REISSUANCE" || does === "CONSOLIDATION" ? null : tx.balance_security_id;
+  const named = (sec: unknown): sec is string => typeof sec === "string" && sec !== "";
+  return [
+    ...[...new Set(list.filter(named))].map((sec) => ({ sec, role: "result" as const, kind: delivers ? "STOCK" : kind, addsUp: !delivers })),
+    ...(named(balance) ? [{ sec: balance, role: "balance" as const, kind, addsUp: true }] : []),
+  ];
+}
+
+/**
+ * O5: a security comes from one transaction. Two that each name it as what they became each add up alone, and its shares
+ * are there once, so shares would be lost without a word. The same goes for one that's both a transaction's result and
+ * its balance. Several exercises, releases or conversions can deliver onto one certificate, two series converted in a
+ * pay-to-play for example: none of them adds up to it, and its own issuance counts its shares.
+ */
+export class Makers {
+  private readonly by = new Map<string, { tx: Json; role: Made["role"]; addsUp: boolean }>();
+
+  take(tx: Json): void {
+    for (const { sec, role, kind, addsUp } of madeBy(tx)) {
+      const key = `${kind}\u0000${sec}`;
+      const first = this.by.get(key);
+      if (first && (first.addsUp || addsUp)) {
+        reconciles(
+          tx, false,
+          first.tx === tx
+            ? `it names ${sec} as both its result and its balance, and one security can't be both`
+            : `it names ${sec} as its ${role}, but ${first.tx.id as string} already names it as its ${first.role}, and a security comes from one transaction`,
+        );
+      }
+      this.by.set(key, { tx, role, addsUp });
+    }
+  }
+}
+
 /** O5: a list names each security once. It's one security, so counting it twice would lose shares, or make them. */
 export function namedOnce(tx: Json, named: readonly string[], detail: (twice: string) => string): void {
   const twice = named.find((r, i) => named.indexOf(r) !== i);

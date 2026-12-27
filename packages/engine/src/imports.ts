@@ -5,11 +5,15 @@
 // JSON, read with readCapTable once its blanks are filled, and passed on as a start event's fields (the naming review's
 // item 2).
 
-/** One line of an import's report (O10): a choice the import made, by code, about a subject and sometimes a field. */
+/**
+ * One line of an import's report (O10): a choice the import made, by code, about a subject and sometimes a field. One
+ * about what a transaction did to its subject names the transaction too: a plan, and the split its total may not follow.
+ */
 export interface ImportNote {
   code: string;
   subject?: string;
   field?: string;
+  transaction?: string;
 }
 
 /**

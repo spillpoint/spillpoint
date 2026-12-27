@@ -22,7 +22,7 @@ import type { CapTableImport, ImportBlank, ImportNote } from "./imports.ts";
 import { type OcfClass, readStockClasses } from "./ocf-classes.ts";
 import { convertibleTerms } from "./ocf-convertibles.ts";
 import { Notes } from "./ocf-notes.ts";
-import { type Json, asWritten, date as dateOf, given, ids, idWords, isObject, malformed, money, numericText, priceOf, shares, shown, text, wholeNumber } from "./ocf-read.ts";
+import { type Json, approvalOf, asWritten, date as dateOf, given, ids, idWords, isObject, malformed, money, numericText, priceOf, shares, shown, text, wholeNumber } from "./ocf-read.ts";
 import { mechanismOf } from "./ocf-warrants.ts";
 import { NOT_NEEDED, type OcfFile } from "./ocf.ts";
 import type { HistoryTerm, ImportNoteCode } from "./stable-names.ts";
@@ -1511,7 +1511,7 @@ export class HistoryReader {
       .sort((a, b) => (a.rank < 0 ? RANK.length : a.rank) - (b.rank < 0 ? RANK.length : b.rank) || a.i - b.i)
       .map((x) => x.n);
     const all = new Notes();
-    for (const n of [...fromReadOcf, ...this.objectNotes.list(), ...this.eventNotes.list()]) all.add(n.code as ImportNoteCode, n.subject, n.field);
+    for (const n of [...fromReadOcf, ...this.objectNotes.list(), ...this.eventNotes.list()]) all.add(n.code as ImportNoteCode, n.subject, n.field, n.transaction);
 
     // O1, O22: blanks as readOcf lists them: series in the classes file's order, then SAFEs, then notes, then the plan.
     const at = (b: ImportBlank) => (b.security != null ? 0 : b.safe != null ? 1 : b.note != null ? 2 : 3);
@@ -1536,9 +1536,6 @@ function stateOf(issuer: Json): string | null {
   const country = text(issuer, "country_of_formation", id);
   return country === "US" ? subdivision : `${country}-${subdivision}`;
 }
-
-/** O23: the approval a plan's adoption is dated by, its board's, else its stockholders'; undefined when it gives neither. */
-const approvalOf = (plan: Json): string | undefined => ["board_approval_date", "stockholder_approval_date"].find((field) => given(plan[field]));
 
 /** What OCF writes where a class's authorized shares are no number: the ledger has no word for either (L16). */
 const AUTHORIZED_WORDS = ["NOT APPLICABLE", "UNLIMITED"];
@@ -1588,7 +1585,7 @@ const CONVERTIBLE_CODES: readonly ImportNoteCode[] = ["safe_exit_multiple_read_a
 const RANK: readonly ImportNoteCode[] = [
   "no_dividend_field", "no_conversion_group_field", "no_carve_out_field", "no_sale_date_field", "convertible_seniority_ignored",
   "no_anti_dilution_field", "participation_cap_includes_preference", "conversion_rounding_not_modeled", "conversion_ratio_rounded", "common_preference_ignored",
-  "safe_exit_multiple_read_as_1", "note_cap_read_as_pre_money", "note_base_other_convertibles_ignored", "not_in_manifest", "unrecognized_field",
+  "safe_exit_multiple_read_as_1", "note_cap_read_as_pre_money", "note_base_other_convertibles_ignored", "plan_total_at_split", "not_in_manifest", "unrecognized_field",
 ];
 
 /** A count OCF gives as a whole number of shares. */

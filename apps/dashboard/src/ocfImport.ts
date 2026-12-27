@@ -367,6 +367,19 @@ export function noteSaid(n: ImportNote, { asOf, security, convertiblesOutstandin
         (s) => `${s} has nothing outstanding on ${asOf}, so it's left out.`,
         (all) => `${all} have nothing outstanding on ${asOf}, so they're left out.`,
       );
+    // O6 (12g): Jordan's words, after the split they're about. A reverse split leaves the pool too big instead.
+    case "plan_total_at_split": {
+      const split = pkg.object(n.transaction ?? "");
+      const ratio = split?.split_ratio as Json;
+      const [to, from] = [new D(String(ratio.numerator)), new D(String(ratio.denominator))];
+      // OCF needs a plan's name, but `readOcf` reads one without it, and its id would mean nothing here.
+      const plan = pkg.object(subject)?.plan_name;
+      const its = typeof plan === "string" && plan.trim() !== "" ? possessive(plan) : "plan's";
+      return (
+        `${pkg.name(String(split?.stock_class_id))} split ${count(to)}-for-${count(from)} on ${longDate(String(split?.date))}. OCF doesn't record how a split changes a plan's total, ` +
+        `and no pool adjustment follows this one. If the ${its} total also split, the pool shown is too ${to.gt(from) ? "small" : "big"}.`
+      );
+    }
     case "not_in_manifest":
       return `${subject} isn't in the package's manifest. It was read anyway.`;
     default:

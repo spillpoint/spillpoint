@@ -31,6 +31,9 @@ export function given(value: unknown): boolean {
   return keys.every((k) => k === "amount" || k === "currency") ? given(value.amount) : true;
 }
 
+/** O23: the approval a plan's adoption is dated by, its board's, else its stockholders'; undefined when it gives neither. */
+export const approvalOf = (plan: Json): string | undefined => ["board_approval_date", "stockholder_approval_date"].find((field) => given(plan[field]));
+
 /** A field every object of its type must give. */
 export function required(o: Json, field: string, subject: string): unknown {
   if (o[field] == null) throw malformed("missing_field", subject, `${subject} has no ${field}, which OCF requires`);

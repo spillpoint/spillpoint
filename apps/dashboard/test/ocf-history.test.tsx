@@ -32,7 +32,7 @@ import { packageFiles } from "../../../packages/engine/test/support/ocf.ts";
 import { App } from "../src/App.tsx";
 import { withoutCodes } from "../src/format.ts";
 import { ocfSource } from "../src/importSources.ts";
-import { importOcf } from "../src/ocfImport.ts";
+import { Package, importOcf, noteSaid, reportLines } from "../src/ocfImport.ts";
 import type { Imported } from "../src/ocfImport.ts";
 import { readZip } from "../src/zip.ts";
 import { ANALYSIS_TIMEOUT } from "./analysis.ts";
@@ -578,7 +578,7 @@ const HISTORY_CODES = [
 const READ_OCF_CODES = [
   "no_dividend_field", "no_conversion_group_field", "no_carve_out_field", "no_sale_date_field", "convertible_seniority_ignored", "no_anti_dilution_field",
   "participation_cap_includes_preference", "conversion_rounding_not_modeled", "conversion_ratio_rounded", "common_preference_ignored", "safe_exit_multiple_read_as_1",
-  "note_cap_read_as_pre_money", "note_base_other_convertibles_ignored", "not_in_manifest", "unrecognized_field",
+  "note_cap_read_as_pre_money", "note_base_other_convertibles_ignored", "plan_total_at_split", "not_in_manifest", "unrecognized_field",
 ];
 
 /** A balance at another strike than its lot's (12c1b, item 6): Employee E's cancellation leaving their options at $0.05. */
@@ -598,6 +598,13 @@ const BALANCE_REPRICED = applyPackageChange(QUILLFERN, [
 const SPLIT_BEFORE = applyPackageChange(QUILLFERN, [
   { op: "add", file: "Transactions.ocf.json", after: null, object: { object_type: "TX_STOCK_CLASS_SPLIT", id: "tx-s0", date: "2021-01-15", stock_class_id: "common", split_ratio: { numerator: "2", denominator: "1" } } },
 ]);
+/** A split no pool adjustment follows, of a plan with no approval date (O6, 12g): nothing says its 3,000,000 are in the new shares. */
+const SPLIT_NO_TOTAL = applyPackageChange(QUILLFERN, [
+  { op: "remove", path: "plan.board_approval_date" },
+  { op: "set", path: "plan.initial_shares_reserved", value: "3000000" },
+  { op: "remove", path: "tx-11" },
+  { op: "remove", path: "tx-26" },
+]);
 
 describe("every note a history can give", () => {
   it("has its words, naming whose and when, with no code, field or transaction id", async () => {
@@ -607,6 +614,7 @@ describe("every note a history can give", () => {
       ...historyFixtureNames("history-03-read").map((n) => [n, fixturePackage("history-03-read", n, "ocf-12-ledger")] as [string, OcfFile[]]),
       ["a balance repriced", BALANCE_REPRICED],
       ["a split before", SPLIT_BEFORE],
+      ["a split with no total after it", SPLIT_NO_TOTAL],
     ];
     const seen = new Set<string>();
     for (const [name, files] of packages) {
@@ -629,10 +637,47 @@ describe("every note a history can give", () => {
     if (!r.history.ok) throw new Error("refused");
     for (const code of READ_OCF_CODES) {
       const subject = /safe|note_/.test(code) ? "safe-s1" : code === "not_in_manifest" ? "Extra.ocf.json" : "seed";
-      const only = { ...r, history: { ok: true as const, result: { ...r.history.result, report: { ...r.history.result.report, notes: [{ code, subject, field: "board" }] } } } };
+      const only = { ...r, history: { ok: true as const, result: { ...r.history.result, report: { ...r.history.result.report, notes: [{ code, subject, field: "board", ...(code === "plan_total_at_split" ? { transaction: "tx-06" } : {}) }] } } } };
       const [line] = ocfSource(only, "1.1.0").history!.lines;
       expect(line, code).not.toMatch(/no words for|undefined|[a-z]+_[a-z]+/);
     }
+  });
+});
+
+describe("a plan's total with a split no pool adjustment follows (O6, 12g)", () => {
+  const SMALL =
+    "Common Stock split 2-for-1 on September 1, 2021. OCF doesn't record how a split changes a plan's total, and no pool adjustment follows this one. " +
+    "If the 2021 Stock Plan's total also split, the pool shown is too small.";
+  const small = async (change: Json[]) => reportLines((await read(applyPackageChange(SPLIT_NO_TOTAL, change))).result, new Package(applyPackageChange(SPLIT_NO_TOTAL, change)));
+
+  it("is said on both reviews, with its history and as a cap table, and in the summary by its code alone", async () => {
+    render(<App />);
+    fireEvent.change(screen.getByLabelText(/Open a cap table export/), {
+      target: { files: SPLIT_NO_TOTAL.map((f) => new File([JSON.stringify(f.content)], f.name, { type: "application/json" })) },
+    });
+    const panel = await screen.findByRole("region", { name: /^Importing / });
+    expect(within(panel).getByText(SMALL)).toBeTruthy();
+    asCapTable();
+    expect(within(panel).getByText(SMALL)).toBeTruthy();
+    const { report } = readOcf(SPLIT_NO_TOTAL);
+    expect(report.notes.filter((n) => n.transaction)).toEqual([{ code: "plan_total_at_split", subject: "plan", transaction: "tx-06" }]);
+    const summary = ocfSource(await read(SPLIT_NO_TOTAL), "1.1.0").share().join("\n");
+    expect(summary).toContain("plan_total_at_split");
+    expect(summary).not.toMatch(/2021 Stock Plan|tx-06/);
+  });
+
+  it("isn't said of Quillfern's own package, whose plan came after its split", async () => {
+    expect((await historyOf(QUILLFERN)).codes).not.toContain("plan_total_at_split");
+  });
+
+  it("after a reverse split, the pool shown is too big; and a plan with no name is only the plan", async () => {
+    // readOcf refuses nothing the note's words need: the ratio and the name are the package's own.
+    expect((await small([{ op: "remove", path: "plan.plan_name" }])).filter((l) => l.includes("split 2-for-1"))).toEqual([SMALL.replace("the 2021 Stock Plan's total", "the plan's total")]);
+    const reversed = applyPackageChange(SPLIT_NO_TOTAL, [{ op: "set", path: "tx-06.split_ratio", value: { numerator: "1", denominator: "3" } }]);
+    const [note] = readOcf(SPLIT_NO_TOTAL).report.notes.filter((n) => n.code === "plan_total_at_split");
+    expect(noteSaid(note!, { asOf: "December 31, 2025", security: () => undefined, convertiblesOutstanding: 0, hasNotes: false }, new Package(reversed))).toBe(
+      SMALL.replace("split 2-for-1", "split 1-for-3").replace("too small", "too big"),
+    );
   });
 });
 

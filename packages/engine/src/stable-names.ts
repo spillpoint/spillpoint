@@ -160,6 +160,7 @@ export const IMPORT_NOTE_CODES = [
   "plan_adoption_dated",
   "plan_answer_from_returns",
   "plan_stock_returned",
+  "plan_total_at_split",
   "purchase_amounts_worked_out",
   "retracted_left_out",
   "round_price_from_purchases",

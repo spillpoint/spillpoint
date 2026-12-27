@@ -677,7 +677,7 @@ fund on seed: $4000000.00
 - `cap_table`: the cap table in the input format below, with `null` wherever OCF doesn't settle a term. OCF has no participation flag, no anti-dilution, no cumulative dividends and no conversion groups, so those are left blank or noted.
 - `issue_order` *(0.5.0)*: its preferred series, SAFEs and notes, earliest issued first, ready to pass as a `start` event's `issue_order` when you build a round on the import. A series is dated by its first issuance, and a SAFE or note by its own, or by the one it came from by a transfer. One dated the same day as a series counts as issued after it.
 - `to_fill`: each blank, for you to fill in before `readCapTable`, which refuses a table with one left *(1.0)*.
-- `report`: what was read, by object type; what was read and set aside, because it doesn't change payouts (`not_needed`), such as vesting, valuations and legends; and a `notes` line, by code, for each choice the import made.
+- `report`: what was read, by object type; what was read and set aside, because it doesn't change payouts (`not_needed`), such as vesting, valuations and legends; and a `notes` line, by code, for each choice the import made. Each has a `code`, and where it's about something a `subject`, a `field` or a `transaction` *(1.2.0)*.
 
 **Anything it won't read is refused** with an `ImportRefusal` *(0.6.0; 0.7.0: before, `readOcf` threw an `OcfRefusal`, a subclass, which is gone)*, carrying:
 - its `format`: `"ocf"`
@@ -1163,7 +1163,7 @@ An Open Cap Format package `readOcf` won't read, its `format` `"ocf"`, with each
 - `note_rate_periods` *(unsupported)*: a note with more than one interest rate, or a rate for a set period.
 - `ocf_version` *(unsupported)*: an OCF version other than 1.0 to 1.2; the subject is the version.
 - `pool_overdrawn` *(malformed)*: a plan whose grants and deliveries come to more than it reserves.
-- `quantities_dont_reconcile` *(malformed)*: a transaction whose quantities don't add up for the security it acts on, or *(1.2.0)* a transfer whose results don't add up to what it moves, are for another class or under another plan, or aren't named, or a transfer, a reissuance or a consolidation that names a security twice.
+- `quantities_dont_reconcile` *(malformed)*: a transaction whose quantities don't add up for the security it acts on, or *(1.2.0)* a transfer whose results don't add up to what it moves, are for another class or under another plan, or aren't named; a transfer, a reissuance or a consolidation that names a security twice; or a security two transactions name as a result or a balance, or one names as both. Several exercises, releases or conversions can still deliver onto one certificate.
 - `return_to_pool_conflict` *(unsupported)*: a return to a pool whose plan's own rule already decides what returns.
 - `safe_exit_multiple` *(unsupported)*: a SAFE with an exit multiple other than 1, written as a number or, as OCF 1.2.0 types it, a ratio.
 - `several_conversion_rights` *(unsupported)*: a class with more than one conversion right.
@@ -1287,6 +1287,7 @@ What an import's `report.notes` say, with the format each comes from, and *(OCF 
 - `plan_adoption_dated` *(OCF history)* *(1.2.0)*: the plan's adoption, dated by its board approval, its stockholder approval, or, with neither, the first transaction naming it, the date's field its `field`.
 - `plan_answer_from_returns` *(OCF history)* *(1.2.0)*: under a plan that decides grant by grant, whether cancelled grants go back to the pool, read from its returns to pool.
 - `plan_stock_returned` *(OCF history)* *(1.2.0)*: plan stock repurchased or cancelled, back in the pool of a plan that returns it, where `readOcf` retires it.
+- `plan_total_at_split` *(OCF)* *(1.2.0)*: a plan whose total may be in the shares before a split, since OCF doesn't record how a split changes it and no pool adjustment is dated on or after it. Its subject is the plan and its `transaction` the split. If the total also split, the pool is too small, or too big after a reverse split.
 - `purchase_amounts_worked_out` *(OCF history)* *(1.2.0)*: a round's or later closing's purchase amounts worked out as the shares × the price, since the package gives no cost basis, so its check can't question them.
 - `retracted_left_out` *(OCF history)* *(1.2.0)*: a retracted security left out with its retraction, as if never issued.
 - `round_price_from_purchases` *(OCF history)* *(1.2.0)*: a round's price, which its class doesn't give, read from its purchases' share price.

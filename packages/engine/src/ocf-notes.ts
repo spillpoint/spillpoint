@@ -9,11 +9,11 @@ export class Notes {
   private readonly seen = new Set<string>();
 
   /** Adds a note once: a class whose conversion is adjusted still gets one rounding line. */
-  add(code: ImportNoteCode, subject?: string, field?: string): void {
-    const key = `${code}\u0000${subject ?? ""}\u0000${field ?? ""}`;
+  add(code: ImportNoteCode, subject?: string, field?: string, transaction?: string): void {
+    const key = `${code}\u0000${subject ?? ""}\u0000${field ?? ""}\u0000${transaction ?? ""}`;
     if (this.seen.has(key)) return;
     this.seen.add(key);
-    this.lines.push({ code, ...(subject === undefined ? {} : { subject }), ...(field === undefined ? {} : { field }) });
+    this.lines.push({ code, ...(subject === undefined ? {} : { subject }), ...(field === undefined ? {} : { field }), ...(transaction === undefined ? {} : { transaction }) });
   }
 
   list(): ImportNote[] {

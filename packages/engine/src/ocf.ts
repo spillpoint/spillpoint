@@ -20,6 +20,7 @@ import type { Decimal } from "decimal.js";
 
 import { D } from "./decimal.ts";
 import type { CapTableImport, ImportBlank, ImportReport } from "./imports.ts";
+import { Makers } from "./ocf-book.ts";
 import { type OcfClass, readStockClasses } from "./ocf-classes.ts";
 import { Convertibles } from "./ocf-convertibles.ts";
 import { Grants } from "./ocf-grants.ts";
@@ -233,7 +234,7 @@ export function readOcf(files: readonly OcfFile[]): CapTableImport {
     ofType("TX_STOCK_ISSUANCE"), classes, stakeholderIds, notes,
     // O5: a split of a class with options or warrants outstanding on it is refused.
     (cls) => (cls.common && grants.anyOutstanding() ? "options are" : warrants.outstandingFor(cls.id) ? "warrants for it are" : null),
-    (tx, plan) => grants.stockIssuedUnderPlan(tx, plan),
+    grants,
   );
   const steps: Record<string, (tx: Json) => void> = { ...stock.steps, ...grants.steps, ...warrants.steps, ...convertibles.steps };
   // O2: in date order; on one date, its splits first, then the rest in file order.
@@ -242,7 +243,12 @@ export function readOcf(files: readonly OcfFile[]): CapTableImport {
     .map((tx, order) => ({ tx, order }))
     .filter(({ tx }) => steps[tx.object_type as string] != null)
     .sort((a, b) => (a.tx.date as string).localeCompare(b.tx.date as string) || isSplit(a.tx) - isSplit(b.tx) || a.order - b.order);
-  for (const { tx } of transactions) steps[tx.object_type as string]!(tx);
+  const makers = new Makers();
+  for (const { tx } of transactions) {
+    steps[tx.object_type as string]!(tx);
+    // O5: once it adds up alone, that nothing else made what it makes.
+    makers.take(tx);
+  }
 
   // ---------- the cap table, as of the package's date ----------
   const shares = stock.positions();
