@@ -10,7 +10,7 @@ It runs entirely on your machine. There is no network access and no I/O; your ca
 
 **1.1.0 adds a company's ledger** *(1.1.0)*, and changes nothing in 1.0's API, as [Versions](#versions-10) says a minor release may: a priced round at a stated price, `price_per_share` in place of `pre_money`; [`buildLedger`](#a-companys-ledger-110) and its events, warnings and `LedgerRefusal`; `ledgerAsOf`, the cap table as of a date; `workOutRecordedRound`, a round recorded from its closing papers worked out at its stated price; and [`writeOcf`](#writing-a-ledger-as-an-open-cap-format-package-110), the ledger as of a date as an Open Cap Format package. `readOcf` reads a SAFE's or note's exit multiple written as OCF 1.2.0's Ratio. No answer changes: two things change in words, a name ending in s takes the apostrophe alone ("Other employees' grant"), and a conversion price recorded within the rounding of the one before is no change (see [the 1.1.0 release notes](https://github.com/spillpoint/spillpoint/blob/main/notes/release-1.1.0.md)).
 
-**1.2.0 reads an Open Cap Format export with its history** *(1.2.0)*: [`readOcfLedger`](#reading-an-open-cap-format-export-with-its-history-120) reads the package as a company's ledger, each transaction a dated event, or stops with a `HistoryRefusal` naming the transaction the ledger can't hold. `writeOcf` writes what a history needs to be read back: a Financing for each round, a recorded purchase's amount as its `cost_basis`, a repriced grant's every security at its new price, and a company formed outside the US with its country. One package 1.1.0 read is now refused: a transfer whose results don't add up to what it moves, or, for stock, are in another class, `quantities_dont_reconcile`; 1.1.0 lost or made shares there without a word. No other answer changes (see [the 1.2.0 release notes](https://github.com/spillpoint/spillpoint/blob/main/notes/release-1.2.0.md)).
+**1.2.0 reads an Open Cap Format export with its history** *(1.2.0)*: [`readOcfLedger`](#reading-an-open-cap-format-export-with-its-history-120) reads the package as a company's ledger, each transaction a dated event, or stops with a `HistoryRefusal` naming the transaction the ledger can't hold. `writeOcf` writes what a history needs to be read back: a Financing for each round, a recorded purchase's amount as its `cost_basis`, a repriced grant's every security at its new price, and a company formed outside the US with its country. **A package 1.1.0 read can be refused by 1.2.0:** one whose transfer doesn't say where everything it moved went, or that makes one security twice, where 1.1.0 could lose or make shares without a word. The export has to name where the shares went. And `readOcf` gives a plan's pool right in three cases 1.1.0 had wrong: plan stock that moved to a new certificate, was retracted, or was issued before a split. No other answer changes (see [the 1.2.0 release notes](https://github.com/spillpoint/spillpoint/blob/main/notes/release-1.2.0.md)).
 
 > **The charter and the signed documents govern, not this tool.** spillpoint models common terms with documented defaults. Your documents may differ, and where they do, they win.
 
@@ -689,7 +689,14 @@ fund on seed: $4000000.00
 - a `term` naming the problem
 - the `subject` it's about
 
-**A transfer moves what it says** *(1.2.0)*: a stock transfer's resulting securities add up to its shares and stay in its class, and a SAFE's or note's add up to its amount. A package where they don't is refused, `quantities_dont_reconcile`, naming the transfer, what it moves and what its results hold.
+**A transfer says where everything it moves went** *(1.2.0)*, or the package is refused:
+- **Its `resulting_security_ids` add up** to its shares, options or warrants, or to a SAFE's or note's amount. OCF requires the list, with at least one security in it, each named once and issued in the package.
+- **Stock stays in its class,** a warrant for its class, and options under their plan.
+- **A security comes from one transaction.** One named by two, or as both a transaction's result and its balance, is refused. Several exercises, releases or conversions can deliver onto one certificate.
+
+**A plan's pool** is what the plan reserves, less grants outstanding, shares delivered, and cancelled or expired grants that don't go back. From 1.2.0:
+- **Its stock counts once,** when the plan first issues it, not again on a later certificate that names the plan. Stock retracted goes back.
+- **A split multiplies what already left the plan.** The plan's total is as the package gives it. Where no pool adjustment is dated on or after the split, the total may still be in the old shares, and the note `plan_total_at_split` says so.
 
 Nothing is skipped. The rules, each with its default, are O1 to O14 in [`docs/ASSUMPTIONS.md`](https://github.com/spillpoint/spillpoint/blob/main/docs/ASSUMPTIONS.md).
 
@@ -1170,7 +1177,7 @@ An Open Cap Format package `readOcf` won't read, its `format` `"ocf"`, with each
 - `note_mfn` *(unsupported)*: a most-favored-nation note.
 - `note_rate_periods` *(unsupported)*: a note with more than one interest rate, or a rate for a set period.
 - `ocf_version` *(unsupported)*: an OCF version other than 1.0 to 1.2; the subject is the version.
-- `pool_overdrawn` *(malformed)*: a plan whose grants and deliveries come to more than it reserves.
+- `pool_overdrawn` *(malformed)*: a plan whose grants and deliveries come to more than it reserves, *(1.2.0)* a split multiplying what was delivered before it.
 - `quantities_dont_reconcile` *(malformed)*: a transaction whose quantities don't add up for the security it acts on, or *(1.2.0)* a transfer whose results don't add up to what it moves, are for another class or under another plan, or aren't named; a transfer, a reissuance or a consolidation that names a security twice; or a security two transactions name as a result or a balance, or one names as both. Several exercises, releases or conversions can still deliver onto one certificate.
 - `return_to_pool_conflict` *(unsupported)*: a return to a pool whose plan's own rule already decides what returns.
 - `safe_exit_multiple` *(unsupported)*: a SAFE with an exit multiple other than 1, written as a number or, as OCF 1.2.0 types it, a ratio.

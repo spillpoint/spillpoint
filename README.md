@@ -57,7 +57,7 @@ spillpoint reproduces a published outside waterfall exactly: [Hustle Fund's work
 
 **1.1.0 is ready too,** adding to 1.0 and changing nothing in its API: a priced round at a stated price, a company's ledger (`buildLedger`, `ledgerAsOf`, `workOutRecordedRound`), and `writeOcf`, the ledger as of a date as an Open Cap Format package (see [`notes/release-1.1.0.md`](notes/release-1.1.0.md)).
 
-**1.2.0 is ready too,** adding `readOcfLedger`, an Open Cap Format export read with its history, as a ledger: each transaction a dated event, so the cap table works as of any date. `writeOcf` writes a Financing for each round and what each purchase paid, so a history written is a history read back. And `readOcf` refuses a transfer whose results don't add up to what it moves, which 1.1.0 read, losing or making shares (see [`notes/release-1.2.0.md`](notes/release-1.2.0.md)). The page above runs it.
+**1.2.0 is ready too,** adding `readOcfLedger`, an Open Cap Format export read with its history, as a ledger: each transaction a dated event, so the cap table works as of any date. `writeOcf` writes a Financing for each round and what each purchase paid, so a history written is a history read back. A package 1.1.0 read can be refused: `readOcf` refuses one whose transfer doesn't say where everything it moved went, where 1.1.0 could lose or make shares without a word. And it gives a plan's pool right where plan stock moved, was retracted or was split (see [`notes/release-1.2.0.md`](notes/release-1.2.0.md)). The page above runs it.
 
 All three go on npm once a few outside users have tried them, 1.0's second gate: 1.0.0 first, then 1.1.0, then 1.2.0. Until then npm has 0.7.0, and the page runs main.
 

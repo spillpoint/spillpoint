@@ -21,7 +21,8 @@
 //    - and each thing new in 1.2.0 (12e): `readOcfLedger` on Quillfern's package (cases/ocf-12-ledger) giving its
 //      reading, cases/history-01-quillfern, and ledger-01's table on each of its 17 dates; a `HistoryRefusal`; that
 //      history written by `writeOcf` and read back, with its Financings and what each purchase paid; `workedOutAmounts`;
-//      `readOcf` refusing a transfer that doesn't add up; and a company formed outside the US
+//      `readOcf` refusing a transfer that doesn't add up; an `ImportRefusal` of the history's own; the note on a plan's
+//      total at a split; and a company formed outside the US
 //    - the same in TypeScript, with the package's types, typechecked under `nodenext` against its declarations and run
 //    - the packed README's examples, each printing exactly its Output block
 //
@@ -120,7 +121,9 @@ try {
 /**
  * Quillfern's OCF package, what it reads to and the dates its tables are ledger-01's (cases/history-01-quillfern), and
  * two packages refused, each with the case's words: options transferred, which its history can't hold (history-04), and
- * a transfer whose result is short of it, which `readOcf` refuses from 1.2.0 (history-06).
+ * a transfer whose result is short of it, which `readOcf` refuses from 1.2.0 (history-06). Then two more, each a change
+ * to Quillfern's made here (O27, O6): its repurchase with no price, which only the history needs; and its plan with no
+ * approval date and no pool adjustment after the split, so its total may be in the shares before it.
  */
 function historyData() {
   const json = (path) => JSON.parse(readFileSync(join(root, "cases", path), "utf8"));
@@ -143,8 +146,19 @@ function historyData() {
     }
     return out;
   };
+  const items = (list, name) => list.find((f) => f.name === name).content.items;
+  const noPrice = structuredClone(files);
+  delete items(noPrice, "Transactions.ocf.json").find((o) => o.object_type === "TX_STOCK_REPURCHASE").price;
+  const oldTotal = structuredClone(files);
+  const [plan] = items(oldTotal, "StockPlans.ocf.json");
+  delete plan.board_approval_date;
+  plan.initial_shares_reserved = "3000000";
+  const transactions = oldTotal.find((f) => f.name === "Transactions.ocf.json").content;
+  transactions.items = transactions.items.filter((o) => o.object_type !== "TX_STOCK_PLAN_POOL_ADJUSTMENT");
   return {
     files,
+    noPrice,
+    oldTotal,
     read: json("history-01-quillfern/read.json"),
     dates: json("history-01-quillfern/expected.json").tables_as_of.dates,
     optionTransfer: { files: changed("history-04-refused/fixtures/option-transfer.json"), refused: json("history-04-refused/expected.json").fixtures["option-transfer.json"].refused },
@@ -320,6 +334,18 @@ for (const read of [readOcf, readOcfLedger]) {
 }
 ok("ImportRefusal: " + shortTransfer.refused.term + ", a transfer of 300,000 whose result holds 250,000, from readOcf and readOcfLedger");
 
+// An ImportRefusal of the history's own: a repurchase with no price, which only the history needs.
+assert.equal(readOcf(history.noPrice).as_of, reading.as_of);
+assert.throws(() => readOcfLedger(history.noPrice), (e) => e instanceof ImportRefusal && !(e instanceof HistoryRefusal) && e.term === "missing_field" && /has no price/.test(e.message));
+ok("ImportRefusal from readOcfLedger alone: a repurchase with no price, missing_field; readOcf still reads the package");
+
+// The note on a plan's total at a split (O6), naming the plan and the split.
+const [splitNote] = readOcf(history.oldTotal).report.notes.filter((n) => n.code === "plan_total_at_split");
+const split = items({ files: history.files }, "Transactions.ocf.json").find((t) => t.object_type === "TX_STOCK_CLASS_SPLIT");
+assert.deepEqual(splitNote, { code: "plan_total_at_split", subject: "plan", transaction: split.id });
+assert.equal(readOcf(history.files).report.notes.some((n) => n.code === "plan_total_at_split"), false);
+ok("plan_total_at_split: on the plan, naming the split, " + split.id + "; none where a pool adjustment follows it");
+
 // A company formed outside the US keeps its country with its state, written and read.
 const abroad = written({ ...reading.ledger, company: { ...reading.ledger.company, state: "BR-SC" } }, reading.as_of);
 const { issuer } = abroad.files[0].content;
@@ -331,7 +357,7 @@ ok("a company formed in BR-SC: written as its country and its state's code, and 
 // The TypeScript check: the exports new in 1.1.0 and 1.2.0 with their types, as code written for each would use them.
 const TS_CHECK = String.raw`import { HistoryRefusal, LedgerRefusal, buildCapTables, buildLedger, ledgerAsOf, readOcfLedger, workOutRecordedRound, writeOcf } from "spillpoint";
 import type {
-  HistoryTerm, ImportBlank, LedgerAsOf, LedgerMovement, LedgerTable, LedgerWarning, LedgerWarningCode, OcfBlank, OcfExport, OcfExportNote, OcfExportNoteCode,
+  HistoryTerm, ImportBlank, ImportNote, LedgerAsOf, LedgerMovement, LedgerTable, LedgerWarning, LedgerWarningCode, OcfBlank, OcfExport, OcfExportNote, OcfExportNoteCode,
   OcfFile, OcfFill, OcfLedgerImport, OcfLedgerSource, RoundDetails, WorkedOutRound, WriteOcfOptions,
 } from "spillpoint";
 
@@ -417,6 +443,7 @@ const history: OcfLedgerImport = readOcfLedger(files);
 const blanksLeft: ImportBlank[] = history.to_fill;
 const plans: (string | undefined)[] = blanksLeft.map((b) => b.plan);
 const answers: OcfFill[] = history.export_answers;
+const onTransactions: (string | undefined)[] = history.report.notes.map((n: ImportNote) => n.transaction);
 const seed: OcfLedgerSource | undefined = history.sources.find((s) => s.event === "seed");
 const workedOutAmounts: NonNullable<WriteOcfOptions["workedOutAmounts"]> = { seed: ["ps-t1"] };
 const again: OcfExport = writeOcf(history.ledger, history.as_of, { workedOutAmounts });
@@ -429,6 +456,7 @@ try {
 check(ledgerAsOf(history.ledger, history.as_of).event === "tx-33", "the history's last event");
 check(plans.length === 0 && answers.length > 0, "no blank left in Quillfern's history, and answers for its export");
 check((seed?.from.length ?? 0) > 1, "the Seed read from more than one transaction");
+check(onTransactions.every((t) => t === undefined), "no note on a split in Quillfern's history");
 check(again.files.at(-1)?.name === "Financings.ocf.json", "the Financings file, last");
 check(cannot?.term === "option_transfer" && cannot.transaction === "tx-r1" && cannot.date === "2023-01-10", "a HistoryRefusal naming its transaction and date");
 console.log("  ok  check.ts: readOcfLedger, " + answers.length + " answers for an export, the Seed read from " + seed?.from.length + " transactions, " + again.files.length + " OCF files, HistoryRefusal on " + cannot?.transaction + ": " + whyNot("option_transfer"));
