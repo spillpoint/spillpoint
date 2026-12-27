@@ -7,6 +7,9 @@
 //   didn't give marked: on the card and in the form, through a save, and gone once an amount is retyped or its purchase
 //   removed. With its papers' amounts in the export, no mark.
 // - **Larkspur (case 1's):** its history can't be held, so it opens as a cap table, with why at the top.
+// - **A field the history needs and the cap table doesn't** (12g): it opens as a cap table the same way, in the
+//   engine's words, its code in the summary; and a price OCF lets a class leave out is asked, and held to what a round
+//   on the Ledger can hold.
 // - **The other choice** gives the import as it was until 12d1, exactly.
 // - **Payouts** from the history's last table, the package's own, for case 12, case 11 and a grant that expires between
 //   the last transaction and the package's date.
@@ -29,7 +32,7 @@ import { packageFiles } from "../../../packages/engine/test/support/ocf.ts";
 import { App } from "../src/App.tsx";
 import { withoutCodes } from "../src/format.ts";
 import { ocfSource } from "../src/importSources.ts";
-import { importOcf } from "../src/ocfImport.ts";
+import { Package, importOcf, noteSaid, reportLines } from "../src/ocfImport.ts";
 import type { Imported } from "../src/ocfImport.ts";
 import { readZip } from "../src/zip.ts";
 import { ANALYSIS_TIMEOUT } from "./analysis.ts";
@@ -429,6 +432,57 @@ describe("what a history asks before it's used", () => {
     expect(kept.series.participation).toBe("participating");
   });
 
+  // 12g: OCF lets a class leave its price and its conversion price out. A round's price is its purchases', so only a series
+  // of its own's is asked; and a round on the Ledger issues a series converting at its issue price (L13).
+  const OWN = fixturePackage("history-03-read", "series-of-its-own.json", "ocf-12-ledger");
+  const PRICE = "Seed Preferred (from SAFEs)'s original issue price, a share";
+  const CONVERSION = "Seed Preferred (from SAFEs)'s conversion price, a share";
+
+  it("asks a series of its own's price, keeps the answer in its round, and stops one its class doesn't convert at", async () => {
+    render(<App />);
+    const panel = await upload(applyPackageChange(OWN, [{ op: "remove", path: "seed_safes.price_per_share" }]));
+    click("Use this cap table");
+    expect(screen.getByRole("alert").textContent).toBe("Answer each question above first: every one changes who gets what.");
+    type(within(panel).getByLabelText(PRICE), "1.20");
+    click("Use this cap table");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Seed Preferred (from SAFEs) converts at $0.96 a share, not at its issue price, $1.20. A round on the Ledger issues a series converting at its issue price, and only a later round " +
+        'changes that, so its history can\'t hold it. Choose "Open it as a cap table as of Dec 31, 2025", above, to use it.',
+    );
+    click("Copy a summary to share");
+    const shared = within(panel).getByRole("group", { name: "The summary to share" }).querySelector("pre")!.textContent!.trim();
+    expect(shared).toMatch(/\nUse: stopped, conversion_price_not_issue_price, with its history\nAnswers: original_issue_price=number$/);
+    type(within(panel).getByLabelText(PRICE), "$0.96");
+    click("Use this cap table");
+    await screen.findByText(/^Imported .* with its history\./);
+    const round = (await save()).json.events.find((e: Json) => e.id === "seed");
+    expect(round.conversions[0].series.original_issue_price).toBe("0.96");
+  });
+
+  it("asks a conversion price its class doesn't give, one click giving its issue price, and stops any other, which the cap table takes", async () => {
+    render(<App />);
+    const panel = await upload(applyPackageChange(OWN, [{ op: "remove", path: "seed_safes.conversion_rights" }]));
+    type(within(panel).getByLabelText(CONVERSION), "0.80");
+    click("Use this cap table");
+    expect(screen.getByRole("alert").textContent).toMatch(/^Seed Preferred \(from SAFEs\) would convert at \$0\.80 a share, not at its issue price, \$0\.96\. A round on the Ledger issues/);
+    click("Its issue price, $0.96");
+    expect((within(panel).getByLabelText(CONVERSION) as HTMLInputElement).value).toBe("0.96");
+    // The other choice asks it too, takes any answer, and keeps the one given.
+    asCapTable();
+    expect((within(panel).getByLabelText(CONVERSION) as HTMLInputElement).value).toBe("0.96");
+    type(within(panel).getByLabelText(CONVERSION), "0.80");
+    click("Use this cap table");
+    await screen.findByText(/^Imported Quillfern Labs, Inc\. from 5 files\. It isn't saved yet/);
+    const { json } = await save();
+    expect(json.events[0].cap_table.securities.find((x: Json) => x.id === "seed_safes").conversion_price).toBe("0.8");
+  });
+
+  it("opens with its history once its conversion price is its issue price, with nothing of it in the round", async () => {
+    await openHistory(applyPackageChange(OWN, [{ op: "remove", path: "seed_safes.conversion_rights" }]), () => click("Its issue price, $0.96"));
+    const round = (await save()).json.events.find((e: Json) => e.id === "seed");
+    expect(round.conversions[0].series).toEqual({ id: "seed_safes", name: "Seed Preferred (from SAFEs)", original_issue_price: "0.96", authorized_shares: expect.anything() });
+  });
+
   it("asks for the sale's date with a note outstanding, and keeps it as Modeling's", async () => {
     await openHistory(fixturePackage("history-03-read", "note.json", "ocf-12-ledger"), (panel) => type(within(panel).getByLabelText("When is the sale?"), "2026-06-30"));
     const { json } = await save();
@@ -458,6 +512,38 @@ describe("a history that can't be opened, beside a cap table that can", () => {
       "Opened as a cap table as of Dec 31, 2025. Its history couldn't be read: something went wrong in spillpoint, not in the export. The summary to share, below, says what, for a bug report.",
     );
     expect(source.share().at(-1)).toBe("History: not read, unexpected TypeError");
+  });
+
+  // 12g: what the ledger needs of the package and its cap table doesn't is the export's gap, not spillpoint's.
+  const gaps: [string, Json[], string, string][] = [
+    ["a repurchase with no price", [{ op: "remove", path: "tx-23.price" }], "tx-23 has no price, which OCF requires.", "missing_field (TX_STOCK_REPURCHASE)"],
+    ["a plan with no name", [{ op: "remove", path: "plan.plan_name" }], "plan has no plan_name, which OCF requires.", "missing_field (STOCK_PLAN)"],
+    [
+      "a SAFE's conversion into a security it doesn't have", [{ op: "set", path: "tx-13.resulting_security_ids", value: ["nowhere"] }],
+      "tx-13 names nowhere, which no stock issuance in the package creates.", "unknown_security (TX_CONVERTIBLE_CONVERSION)",
+    ],
+    ["a formation date that isn't one", [{ op: "set", path: "issuer-quillfern.formation_date", value: "2021" }], 'issuer-quillfern\'s formation_date, "2021", isn\'t a date written YYYY-MM-DD.', "bad_value (ISSUER)"],
+    [
+      "a SAFE's conversion into nothing, a HistoryRefusal", [{ op: "set", path: "tx-13.resulting_security_ids", value: [] }],
+      "tx-13, on Aug 1, 2022, converts Angel S's SAFE, but names no security it became, and spillpoint's ledger converts a SAFE or note whole into one lot.",
+      "conversion_in_part (TX_CONVERTIBLE_CONVERSION)",
+    ],
+  ];
+  it.each(gaps)("opens as a cap table, saying why in words, for %s", async (_, change, words, code) => {
+    const files = applyPackageChange(QUILLFERN, change);
+    const source = ocfSource(await read(files), "1.1.0");
+    expect(source.historyRefused).toBe(`Opened as a cap table as of Dec 31, 2025. Its history can't be read as events: ${words}`);
+    // The summary: its term and the kind of object, with no id, name, date or amount (O15).
+    expect(source.share().at(-1)).toBe(`History: refused, ${code}`);
+    expect(source.share().join("\n")).not.toMatch(/tx-\d|nowhere|Angel|issuer-quillfern|2021/);
+
+    render(<App />);
+    const panel = await upload(files);
+    expect(panel.querySelector(".import__history")!.textContent).toBe(source.historyRefused);
+    expect(within(panel).queryByRole("radio", { name: /history/ })).toBeNull();
+    click("Use this cap table");
+    await screen.findByText(/^Imported Quillfern Labs, Inc\. from 5 files\. It isn't saved yet/);
+    expect(shown()).toEqual(["Modeling", "Payouts"]);
   });
 
   it("offers none, and says nothing of it, for an export with no transactions", async () => {
@@ -492,7 +578,7 @@ const HISTORY_CODES = [
 const READ_OCF_CODES = [
   "no_dividend_field", "no_conversion_group_field", "no_carve_out_field", "no_sale_date_field", "convertible_seniority_ignored", "no_anti_dilution_field",
   "participation_cap_includes_preference", "conversion_rounding_not_modeled", "conversion_ratio_rounded", "common_preference_ignored", "safe_exit_multiple_read_as_1",
-  "note_cap_read_as_pre_money", "note_base_other_convertibles_ignored", "not_in_manifest", "unrecognized_field",
+  "note_cap_read_as_pre_money", "note_base_other_convertibles_ignored", "plan_total_at_split", "not_in_manifest", "unrecognized_field",
 ];
 
 /** A balance at another strike than its lot's (12c1b, item 6): Employee E's cancellation leaving their options at $0.05. */
@@ -512,6 +598,13 @@ const BALANCE_REPRICED = applyPackageChange(QUILLFERN, [
 const SPLIT_BEFORE = applyPackageChange(QUILLFERN, [
   { op: "add", file: "Transactions.ocf.json", after: null, object: { object_type: "TX_STOCK_CLASS_SPLIT", id: "tx-s0", date: "2021-01-15", stock_class_id: "common", split_ratio: { numerator: "2", denominator: "1" } } },
 ]);
+/** A split no pool adjustment follows, of a plan with no approval date (O6, 12g): nothing says its 3,000,000 are in the new shares. */
+const SPLIT_NO_TOTAL = applyPackageChange(QUILLFERN, [
+  { op: "remove", path: "plan.board_approval_date" },
+  { op: "set", path: "plan.initial_shares_reserved", value: "3000000" },
+  { op: "remove", path: "tx-11" },
+  { op: "remove", path: "tx-26" },
+]);
 
 describe("every note a history can give", () => {
   it("has its words, naming whose and when, with no code, field or transaction id", async () => {
@@ -521,6 +614,7 @@ describe("every note a history can give", () => {
       ...historyFixtureNames("history-03-read").map((n) => [n, fixturePackage("history-03-read", n, "ocf-12-ledger")] as [string, OcfFile[]]),
       ["a balance repriced", BALANCE_REPRICED],
       ["a split before", SPLIT_BEFORE],
+      ["a split with no total after it", SPLIT_NO_TOTAL],
     ];
     const seen = new Set<string>();
     for (const [name, files] of packages) {
@@ -543,10 +637,47 @@ describe("every note a history can give", () => {
     if (!r.history.ok) throw new Error("refused");
     for (const code of READ_OCF_CODES) {
       const subject = /safe|note_/.test(code) ? "safe-s1" : code === "not_in_manifest" ? "Extra.ocf.json" : "seed";
-      const only = { ...r, history: { ok: true as const, result: { ...r.history.result, report: { ...r.history.result.report, notes: [{ code, subject, field: "board" }] } } } };
+      const only = { ...r, history: { ok: true as const, result: { ...r.history.result, report: { ...r.history.result.report, notes: [{ code, subject, field: "board", ...(code === "plan_total_at_split" ? { transaction: "tx-06" } : {}) }] } } } };
       const [line] = ocfSource(only, "1.1.0").history!.lines;
       expect(line, code).not.toMatch(/no words for|undefined|[a-z]+_[a-z]+/);
     }
+  });
+});
+
+describe("a plan's total with a split no pool adjustment follows (O6, 12g)", () => {
+  const SMALL =
+    "Common Stock split 2-for-1 on September 1, 2021. OCF doesn't record how a split changes a plan's total, and no pool adjustment follows this one. " +
+    "If the 2021 Stock Plan's total also split, the pool shown is too small.";
+  const small = async (change: Json[]) => reportLines((await read(applyPackageChange(SPLIT_NO_TOTAL, change))).result, new Package(applyPackageChange(SPLIT_NO_TOTAL, change)));
+
+  it("is said on both reviews, with its history and as a cap table, and in the summary by its code alone", async () => {
+    render(<App />);
+    fireEvent.change(screen.getByLabelText(/Open a cap table export/), {
+      target: { files: SPLIT_NO_TOTAL.map((f) => new File([JSON.stringify(f.content)], f.name, { type: "application/json" })) },
+    });
+    const panel = await screen.findByRole("region", { name: /^Importing / });
+    expect(within(panel).getByText(SMALL)).toBeTruthy();
+    asCapTable();
+    expect(within(panel).getByText(SMALL)).toBeTruthy();
+    const { report } = readOcf(SPLIT_NO_TOTAL);
+    expect(report.notes.filter((n) => n.transaction)).toEqual([{ code: "plan_total_at_split", subject: "plan", transaction: "tx-06" }]);
+    const summary = ocfSource(await read(SPLIT_NO_TOTAL), "1.1.0").share().join("\n");
+    expect(summary).toContain("plan_total_at_split");
+    expect(summary).not.toMatch(/2021 Stock Plan|tx-06/);
+  });
+
+  it("isn't said of Quillfern's own package, whose plan came after its split", async () => {
+    expect((await historyOf(QUILLFERN)).codes).not.toContain("plan_total_at_split");
+  });
+
+  it("after a reverse split, the pool shown is too big; and a plan with no name is only the plan", async () => {
+    // readOcf refuses nothing the note's words need: the ratio and the name are the package's own.
+    expect((await small([{ op: "remove", path: "plan.plan_name" }])).filter((l) => l.includes("split 2-for-1"))).toEqual([SMALL.replace("the 2021 Stock Plan's total", "the plan's total")]);
+    const reversed = applyPackageChange(SPLIT_NO_TOTAL, [{ op: "set", path: "tx-06.split_ratio", value: { numerator: "1", denominator: "3" } }]);
+    const [note] = readOcf(SPLIT_NO_TOTAL).report.notes.filter((n) => n.code === "plan_total_at_split");
+    expect(noteSaid(note!, { asOf: "December 31, 2025", security: () => undefined, convertiblesOutstanding: 0, hasNotes: false }, new Package(reversed))).toBe(
+      SMALL.replace("split 2-for-1", "split 1-for-3").replace("too small", "too big"),
+    );
   });
 });
 

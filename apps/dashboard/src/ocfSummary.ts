@@ -93,15 +93,17 @@ function failureLine(failure: Failure, read: Read | null): string {
 
 /**
  * What the package's history gave (12d1, P20): how many events, its notes' codes and its blanks' fields, each counted;
- * or a refusal's term and its transaction's type, looked up from its id, which is never printed, nor its date or words.
- * `last_table_differs` is on no transaction, so it's the term alone.
+ * or a refusal's term and the type of what it's on, looked up from its id, which is never printed, nor its date or
+ * words. `last_table_differs` is on no transaction, so it's the term alone. An `ImportRefusal` of the history's (12g) is
+ * on a transaction, a class, the plan or the company.
  */
 function historySummary(history: History, files: readonly OcfFile[]): string[] {
   if (!history.ok) {
     if (!("refusal" in history)) return [`History: not read, unexpected ${shownAs(history.unexpected)}`];
-    const { term, transaction } = history.refusal;
-    const on = objectsOf(files).find((o) => o.id === transaction);
-    return [`History: refused, ${shownAs(term)}${on ? ` (${shownAs(on.object_type)})` : ""}`];
+    const { refusal } = history;
+    const id = "transaction" in refusal ? refusal.transaction : refusal.subject;
+    const on = objectsOf(files).find((o) => o.id === id);
+    return [`History: refused, ${shownAs(refusal.term)}${on ? ` (${shownAs(on.object_type)})` : ""}`];
   }
   const { ledger, report, to_fill } = history.result;
   const events = (ledger.events as unknown[]).length;

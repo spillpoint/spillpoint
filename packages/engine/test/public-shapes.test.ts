@@ -320,13 +320,13 @@ describe("an export", () => {
 const IMPORT = fieldsOf<CapTableImport>()(["as_of", "cap_table", "issue_order", "to_fill", "report"]);
 const REPORT = fieldsOf<ImportReport>()(["read", "not_needed", "notes"]);
 const BLANK = fieldsOf<ImportBlank>()(["security", "safe", "note", "plan", "field"]);
-const IMPORT_NOTE = fieldsOf<ImportNote>()(["code", "subject", "field"]);
+const IMPORT_NOTE = fieldsOf<ImportNote>()(["code", "subject", "field", "transaction"]);
 
 function expectImport(r: CapTableImport, what: string): void {
   expectFields(r, IMPORT, what);
   expectFields(r.report, REPORT, `${what}: its report`);
   for (const b of r.to_fill) expectFields(b, BLANK, `${what}: a blank`, ["security", "safe", "note", "plan"]);
-  for (const n of r.report.notes) expectFields(n, IMPORT_NOTE, `${what}: a note ${n.code}`, ["subject", "field"]);
+  for (const n of r.report.notes) expectFields(n, IMPORT_NOTE, `${what}: a note ${n.code}`, ["subject", "field", "transaction"]);
 }
 
 // An import with its history (12c1, O22): the ledger, its blanks, its report, the export's answers and each event's sources.
@@ -338,7 +338,7 @@ function expectLedgerImport(r: OcfLedgerImport, what: string): void {
   expectFields(r, LEDGER_IMPORT, what);
   expectFields(r.report, REPORT, `${what}: its report`);
   for (const b of r.to_fill) expectFields(b, BLANK, `${what}: a blank`, ["security", "safe", "note", "plan"]);
-  for (const n of r.report.notes) expectFields(n, IMPORT_NOTE, `${what}: a note ${n.code}`, ["subject", "field"]);
+  for (const n of r.report.notes) expectFields(n, IMPORT_NOTE, `${what}: a note ${n.code}`, ["subject", "field", "transaction"]);
   for (const a of r.export_answers) expectFields(a, EXPORT_ANSWER, `${what}: an export answer`);
   for (const s of r.sources) expectFields(s, LEDGER_SOURCE, `${what}: a source`);
 }

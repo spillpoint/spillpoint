@@ -6,7 +6,7 @@ import type { CapTableImport } from "spillpoint";
 
 import { dateText, pageDates, withoutCodes } from "./format.ts";
 import type { OcfAnswer } from "./ocfExport.ts";
-import { historyLine, historyLines, historyQuestions, historyRecord } from "./ocfHistory.ts";
+import { cannotHold, historyLine, historyLines, historyQuestions, historyRecord } from "./ocfHistory.ts";
 import type { ReviewLine } from "./ocfHistory.ts";
 import { Package, filled, questions, reportLines, typeName } from "./ocfImport.ts";
 import type { History, Imported, Question } from "./ocfImport.ts";
@@ -26,6 +26,8 @@ export interface HistorySource {
   lines: ReviewLine[];
   report: Pick<CapTableImport["report"], "read" | "not_needed">;
   questions: Question[];
+  /** Why a round on the Ledger can't hold what was answered, in words; null when it can (12g). */
+  cannotHold: (answers: Record<string, string>) => string | null;
   /** The record it opens as, once each question is answered. */
   record: (answers: Record<string, string>) => Rounds;
   /** What the package says that an export to OCF asks and the record has no field for, kept in the file (12d2; C13). */
@@ -75,7 +77,10 @@ export function ocfSource(imported: Extract<Imported, { ok: true }>, engineVersi
 function historyOf(history: History, table: CapTableImport, pkg: Package): Pick<ImportSource, "history" | "historyRefused"> {
   if (!history.ok) {
     const opened = `Opened as a cap table as of ${dateText(table.as_of)}.`;
-    if ("refusal" in history) return { historyRefused: `${opened} Its history can't be read as events: ${pageDates(withoutCodes(history.refusal.message))}` };
+    if ("refusal" in history) {
+      const why = pageDates(withoutCodes(history.refusal.message));
+      return { historyRefused: `${opened} Its history can't be read as events: ${why}${why.endsWith(".") ? "" : "."}` };
+    }
     return { historyRefused: `${opened} Its history couldn't be read: something went wrong in spillpoint, not in the export. The summary to share, below, says what, for a bug report.` };
   }
   const { result } = history;
@@ -87,6 +92,7 @@ function historyOf(history: History, table: CapTableImport, pkg: Package): Pick<
       lines: historyLines(result, table, pkg),
       report: result.report,
       questions: historyQuestions(result, pkg),
+      cannotHold: (answers) => cannotHold(result, answers, pkg),
       record: (answers) => historyRecord(result, answers, pkg),
       ocfAnswers: result.export_answers.map(({ file, id, field, value }) => ({ file, id, field, value })),
     },

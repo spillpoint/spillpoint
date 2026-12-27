@@ -5,15 +5,25 @@
 import type { Decimal } from "decimal.js";
 
 import { ZERO } from "./decimal.ts";
-import { Book, reconciles } from "./ocf-book.ts";
+import { Book, namedOnce, reconciles } from "./ocf-book.ts";
 import type { OcfClass } from "./ocf-classes.ts";
 import { ratioConversionPrice } from "./ocf-classes.ts";
 import type { Notes } from "./ocf-notes.ts";
-import { type Json, ids, isObject, malformed, money, numeric, required, shares, shown, text, unsupported } from "./ocf-read.ts";
+import { type Json, idWords, ids, isObject, malformed, money, numeric, required, shares, shown, text, unsupported } from "./ocf-read.ts";
 import { possessive } from "./words.ts";
 
 /** Shares outstanding on the package's date, by holder, then class. */
 export type StockPositions = Map<string, Map<string, Decimal>>;
+
+/** What stock's transactions do to the pools of the plans that issue it (O6). */
+export interface PlanPools {
+  /** Stock issued on a certificate that names a plan. */
+  stockIssued(tx: Json, plan: string): void;
+  /** Shares a retraction voids. */
+  stockRetracted(security: string, voided: Decimal): void;
+  /** A split of common, `n` new shares for each `d`. */
+  split(tx: Json, cls: OcfClass, n: Decimal, d: Decimal): void;
+}
 
 export class ShareLedger {
   readonly book: Book<string>;
@@ -22,8 +32,7 @@ export class ShareLedger {
   private readonly notes: Notes;
   /** What else is outstanding on a class at a split: options, or warrants for it (null if nothing). */
   private readonly derivativesOn: (cls: OcfClass) => string | null;
-  /** Stock a plan issues directly draws on that plan's pool (O6). */
-  private readonly issuedUnderPlan: (tx: Json, plan: string) => void;
+  private readonly plans: PlanPools;
 
   constructor(
     issuances: readonly Json[],
@@ -31,14 +40,14 @@ export class ShareLedger {
     stakeholders: ReadonlySet<string>,
     notes: Notes,
     derivativesOn: (cls: OcfClass) => string | null,
-    issuedUnderPlan: (tx: Json, plan: string) => void,
+    plans: PlanPools,
   ) {
     this.classes = classes;
     this.stakeholders = stakeholders;
     this.notes = notes;
     this.derivativesOn = derivativesOn;
-    this.issuedUnderPlan = issuedUnderPlan;
-    this.book = new Book<string>(issuances, (iss) => shares(iss, "quantity", iss.id as string), (s, iss) => iss.stock_class_id === s.terms);
+    this.plans = plans;
+    this.book = new Book<string>("stock", issuances, (iss) => shares(iss, "quantity", iss.id as string), (s, iss) => iss.stock_class_id === s.terms);
   }
 
   readonly steps: Record<string, (tx: Json) => void> = {
@@ -47,7 +56,7 @@ export class ShareLedger {
       const holder = text(tx, "stakeholder_id", id);
       if (!this.stakeholders.has(holder)) throw malformed("unknown_stakeholder", id, `${id} issues stock to ${holder}, who isn't a stakeholder in the package`);
       const cls = this.classOf(tx);
-      if (tx.stock_plan_id != null) this.issuedUnderPlan(tx, text(tx, "stock_plan_id", id));
+      if (tx.stock_plan_id != null) this.plans.stockIssued(tx, text(tx, "stock_plan_id", id));
       const price = money(tx, "share_price", id);
       // O5: a preferred share issued at another price (a SAFE's conversion shares, say) still carries its class's terms.
       if (!cls.common && cls.issuePrice != null && !price.amount.eq(cls.issuePrice.amount)) this.notes.add("issued_at_other_price", tx.security_id as string);
@@ -61,20 +70,22 @@ export class ShareLedger {
       const s = this.book.outstanding(tx, text(tx, "security_id", id));
       const q = shares(tx, "quantity", id);
       this.book.take(tx, s, q);
-      const results = ids(tx, "resulting_security_ids", id).map((r) => this.book.issued(tx, r));
-      const total = results.reduce((t, r) => t.plus(shares(r, "quantity", r.id as string)), ZERO);
-      const named = `its result${results.length === 1 ? "" : "s"}, ${results.map((r) => r.security_id as string).join(" and ")},`;
-      reconciles(tx, total.eq(q), `it transfers ${shown(q)} of ${s.id}, but ${named} ${results.length === 1 ? "holds" : "hold"} ${shown(total)}`);
-      const other = results.find((r) => r.stock_class_id !== s.terms);
-      reconciles(tx, other == null, `it transfers ${shown(q)} of ${s.id}, in ${s.terms}, but its result, ${other?.security_id as string}, is in ${other?.stock_class_id as string}`);
+      const other = this.book.transferred(tx, s, "").find((r) => r.stock_class_id !== s.terms);
+      reconciles(tx, other == null, `it transfers ${shown(q)} of ${s.id}, in ${s.terms}, but its result, ${other?.security_id as string}, is in ${idWords(other?.stock_class_id, "a stock class")}`);
     },
     TX_STOCK_CONVERSION: (tx) => this.takeFrom(tx, "quantity_converted"),
-    TX_STOCK_RETRACTION: (tx) => this.book.void(this.book.outstanding(tx, text(tx, "security_id", tx.id as string))),
+    TX_STOCK_RETRACTION: (tx) => {
+      const s = this.book.outstanding(tx, text(tx, "security_id", tx.id as string));
+      this.plans.stockRetracted(s.id, s.quantity);
+      this.book.void(s);
+    },
     // A reissuance closes the original, and its resulting issuances must add up to it.
     TX_STOCK_REISSUANCE: (tx) => {
       const id = tx.id as string;
       const s = this.book.outstanding(tx, text(tx, "security_id", id));
-      const results = ids(tx, "resulting_security_ids", id).map((r) => this.book.issued(tx, r));
+      const named = ids(tx, "resulting_security_ids", id);
+      namedOnce(tx, named, (r) => `it reissues ${s.id}, but names ${r} twice among the securities it became`);
+      const results = named.map((r) => this.book.issued(tx, r));
       const total = results.reduce((t, r) => t.plus(shares(r, "quantity", r.id as string)), ZERO);
       reconciles(
         tx, total.eq(s.quantity) && results.every((r) => r.stakeholder_id === s.holder && r.stock_class_id === s.terms),
@@ -85,7 +96,9 @@ export class ShareLedger {
     // A consolidation closes its sources, and its result must equal their sum.
     TX_STOCK_CONSOLIDATION: (tx) => {
       const id = tx.id as string;
-      const sources = ids(tx, "security_ids", id).map((sid) => this.book.outstanding(tx, sid));
+      const named = ids(tx, "security_ids", id);
+      namedOnce(tx, named, (sid) => `it names ${sid} twice among the securities it joins`);
+      const sources = named.map((sid) => this.book.outstanding(tx, sid));
       const result = this.book.issued(tx, text(tx, "resulting_security_id", id));
       const total = sources.reduce((t, s) => t.plus(s.quantity), ZERO);
       const resulting = shares(result, "quantity", result.id as string);
@@ -119,6 +132,7 @@ export class ShareLedger {
         if (!after.isInteger()) throw unsupported("fractional_shares", id, `${id} leaves ${s.id} with ${shown(after)} shares; spillpoint holds whole shares only`);
         s.quantity = after;
       }
+      this.plans.split(tx, cls, n, d);
     },
     // A conversion ratio adjustment replaces the class's conversion price from its date, under O4's check.
     TX_STOCK_CLASS_CONVERSION_RATIO_ADJUSTMENT: (tx) => {

@@ -20,12 +20,13 @@ import type { Decimal } from "decimal.js";
 
 import { D } from "./decimal.ts";
 import type { CapTableImport, ImportBlank, ImportReport } from "./imports.ts";
+import { Makers } from "./ocf-book.ts";
 import { type OcfClass, readStockClasses } from "./ocf-classes.ts";
 import { Convertibles } from "./ocf-convertibles.ts";
 import { Grants } from "./ocf-grants.ts";
 import { ShareLedger } from "./ocf-ledger.ts";
 import { Notes } from "./ocf-notes.ts";
-import { type Json, asWritten, date, isObject, malformed, text, unsupported } from "./ocf-read.ts";
+import { type Json, asWritten, date, isObject, malformed, text, unsupported, wholeNumber } from "./ocf-read.ts";
 import { Warrants } from "./ocf-warrants.ts";
 import { NO_FIELD } from "./stable-names.ts";
 
@@ -134,7 +135,7 @@ export function readOcf(files: readonly OcfFile[]): CapTableImport {
       throw malformed("not_an_ocf_file", f.name, `${f.name} isn't an OCF file: it has no file_type`);
     }
     if (!FILE_TYPES.includes(f.content.file_type)) {
-      throw unsupported("unknown_file_type", f.name, `${f.name} is an ${f.content.file_type}, which isn't an OCF file type`);
+      throw unsupported("unknown_file_type", f.name, `${f.name} ${f.content.file_type === "" ? "has an empty file_type" : `is an ${f.content.file_type}`}, which isn't an OCF file type`);
     }
     return { name: f.name, content: f.content };
   });
@@ -163,7 +164,7 @@ export function readOcf(files: readonly OcfFile[]): CapTableImport {
       const path = isObject(entry) && typeof entry.filepath === "string" ? entry.filepath : null;
       if (path == null) throw malformed("bad_value", "manifest", `The manifest's ${key} lists a file without a filepath`);
       // O2: every file the manifest lists must be given, matched by name.
-      if (!byName.has(fileName(path))) throw malformed("missing_file", path, `The manifest lists ${path}, which isn't in the package`);
+      if (!byName.has(fileName(path))) throw malformed("missing_file", path, `The manifest lists ${path === "" ? "a file with no name" : path}, which isn't in the package`);
       listed.add(fileName(path));
     }
   }
@@ -202,7 +203,7 @@ export function readOcf(files: readonly OcfFile[]): CapTableImport {
       continue;
     }
     const known = KNOWN_FIELDS[type];
-    if (!known) throw unsupported("unknown_object_type", id, `${id} is a ${type}, which spillpoint doesn't read; it's refused rather than skipped`);
+    if (!known) throw unsupported("unknown_object_type", id, `${id} ${type === "" ? "has an empty object_type" : `is a ${type}`}, which spillpoint doesn't read; it's refused rather than skipped`);
     count(read, type);
     // O2: amounts in US dollars only.
     const currency = foreignCurrency(o);
@@ -233,7 +234,7 @@ export function readOcf(files: readonly OcfFile[]): CapTableImport {
     ofType("TX_STOCK_ISSUANCE"), classes, stakeholderIds, notes,
     // O5: a split of a class with options or warrants outstanding on it is refused.
     (cls) => (cls.common && grants.anyOutstanding() ? "options are" : warrants.outstandingFor(cls.id) ? "warrants for it are" : null),
-    (tx, plan) => grants.stockIssuedUnderPlan(tx, plan),
+    grants,
   );
   const steps: Record<string, (tx: Json) => void> = { ...stock.steps, ...grants.steps, ...warrants.steps, ...convertibles.steps };
   // O2: in date order; on one date, its splits first, then the rest in file order.
@@ -242,7 +243,12 @@ export function readOcf(files: readonly OcfFile[]): CapTableImport {
     .map((tx, order) => ({ tx, order }))
     .filter(({ tx }) => steps[tx.object_type as string] != null)
     .sort((a, b) => (a.tx.date as string).localeCompare(b.tx.date as string) || isSplit(a.tx) - isSplit(b.tx) || a.order - b.order);
-  for (const { tx } of transactions) steps[tx.object_type as string]!(tx);
+  const makers = new Makers();
+  for (const { tx } of transactions) {
+    steps[tx.object_type as string]!(tx);
+    // O5: once it adds up alone, that nothing else made what it makes.
+    makers.take(tx);
+  }
 
   // ---------- the cap table, as of the package's date ----------
   const shares = stock.positions();
@@ -336,12 +342,6 @@ function securityOf(c: OcfClass): Json {
     // O11: OCF has no field for anti-dilution; it doesn't change a sale once the conversion price is set.
     anti_dilution: "none",
   };
-}
-
-function wholeNumber(shares: Decimal, subject: string): number {
-  const n = shares.toNumber();
-  if (!Number.isSafeInteger(n)) throw unsupported("too_many_shares", subject, `${subject} holds ${shares.toString()} shares, more than a cap table here can hold exactly`);
-  return n;
 }
 
 /** The first non-US-dollar currency anywhere in an object's amounts. */

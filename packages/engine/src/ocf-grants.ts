@@ -6,11 +6,12 @@
 
 import type { Decimal } from "decimal.js";
 
-import { ZERO, strikeInName } from "./decimal.ts";
-import { Book } from "./ocf-book.ts";
+import { D, ZERO, strikeInName } from "./decimal.ts";
+import { Book, madeBy, reconciles } from "./ocf-book.ts";
 import type { OcfClass } from "./ocf-classes.ts";
+import type { PlanPools } from "./ocf-ledger.ts";
 import type { Notes } from "./ocf-notes.ts";
-import { type Json, date, malformed, money, numeric, shares, shown, text, unsupported } from "./ocf-read.ts";
+import { type Json, approvalOf, date, idWords, malformed, money, numeric, shares, shown, text, unsupported } from "./ocf-read.ts";
 import { possessive } from "./words.ts";
 
 interface GrantTerms {
@@ -26,7 +27,23 @@ interface Plan {
   reserved: Decimal;
   /** OCF's default_cancellation_behavior; null when the plan doesn't give one. */
   behavior: string | null;
-  /** Shares exercised, released, or issued by the plan directly. */
+  /** The common classes it's over; the package's first common where it names none. */
+  classes: string[];
+  /** The date its adoption was approved; null where the plan doesn't say. */
+  approved: string | null;
+  /** The dates its pool adjustments give its total on. */
+  totals: string[];
+  /** Whether a transaction has named it yet, so it was there by then. */
+  named: boolean;
+  /** What has left it, by the class of stock: a split multiplies one class's shares. */
+  left: Map<string, Left>;
+  /** The last split its total may not follow: no pool adjustment is dated on or after it. */
+  totalMayPredate: string | null;
+}
+
+/** Shares that have left a plan's pool, in one class of stock. */
+interface Left {
+  /** Exercised, released, or issued by the plan directly. */
   delivered: Decimal;
   cancelled: Decimal;
   /** What return-to-pool transactions name, under a plan that decides grant by grant. */
@@ -35,6 +52,8 @@ interface Plan {
 
 const BEHAVIORS = ["RETURN_TO_POOL", "RETIRE", "HOLD_AS_CAPITAL_STOCK", "DEFINED_PER_PLAN_SECURITY"];
 const OPTION_TYPES = ["OPTION", "OPTION_ISO", "OPTION_NSO"];
+/** What delivers a plan's shares as stock: an option's exercise and an RSU's release. */
+const DELIVERS = /^TX_(EQUITY_COMPENSATION|PLAN_SECURITY)_(EXERCISE|RELEASE)$/;
 
 /** A grant's options class, named as the engine names one built from rounds (04b). */
 export interface OptionClass {
@@ -44,11 +63,19 @@ export interface OptionClass {
   rsu: boolean;
 }
 
-export class Grants {
+export class Grants implements PlanPools {
   readonly book: Book<GrantTerms>;
   private readonly plans = new Map<string, Plan>();
-  /** Stock issued as the result of an exercise or a release, already counted as delivered. */
-  private readonly delivered = new Set<string>();
+  /**
+   * What made each certificate of shares already counted: stock's own transactions, from stock already issued, and an
+   * exercise or a release, which draws on the pool itself. None is a new issue of a plan's (O6). It's one transaction, but
+   * where several exercises or conversions deliver onto one certificate (O5).
+   */
+  private readonly makersOf = new Map<string, Json[]>();
+  private readonly certificates = new Map<string, Json>();
+  private readonly grants = new Map<string, Json>();
+  /** Certificates retracted at any time: as if never issued (O5). */
+  private readonly retracted = new Set<string>();
 
   private readonly classes: Map<string, OcfClass>;
   private readonly stakeholders: ReadonlySet<string>;
@@ -70,15 +97,26 @@ export class Grants {
       const behavior = p.default_cancellation_behavior == null ? null : text(p, "default_cancellation_behavior", id);
       if (behavior != null && !BEHAVIORS.includes(behavior)) throw malformed("bad_value", id, `${possessive(id)} cancellation behavior, ${behavior}, isn't one OCF has`);
       const classIds = [...(Array.isArray(p.stock_class_ids) ? p.stock_class_ids : []), ...(p.stock_class_id == null ? [] : [p.stock_class_id])];
-      for (const c of classIds) this.commonOnly(p, String(c));
-      this.plans.set(id, { id, reserved: whole(p, "initial_shares_reserved"), behavior, delivered: ZERO, cancelled: ZERO, returned: ZERO });
+      for (const c of classIds) this.commonOnly(p, c);
+      const firstCommon = [...classes.values()].find((c) => c.common);
+      const approved = p[approvalOf(p) ?? ""];
+      this.plans.set(id, {
+        id, reserved: whole(p, "initial_shares_reserved"), behavior,
+        classes: classIds.length > 0 ? (classIds as string[]) : firstCommon ? [firstCommon.id] : [],
+        approved: typeof approved === "string" && /^\d{4}-\d{2}-\d{2}$/.test(approved) ? approved : null,
+        totals: transactions.filter((tx) => tx.object_type === "TX_STOCK_PLAN_POOL_ADJUSTMENT" && tx.stock_plan_id === id).map((tx) => tx.date as string),
+        named: false, left: new Map(), totalMayPredate: null,
+      });
     }
+    // All of them first: on one date, a certificate can come before the transaction that makes it.
     for (const tx of transactions) {
-      if (/^TX_(EQUITY_COMPENSATION|PLAN_SECURITY)_(EXERCISE|RELEASE)$/.test(tx.object_type as string) && Array.isArray(tx.resulting_security_ids)) {
-        for (const r of tx.resulting_security_ids) this.delivered.add(String(r));
-      }
+      const type = tx.object_type as string;
+      if (type === "TX_STOCK_ISSUANCE") this.certificates.set(tx.security_id as string, tx);
+      if (type === "TX_STOCK_RETRACTION") this.retracted.add(tx.security_id as string);
+      if (type.startsWith("TX_STOCK_") || DELIVERS.test(type)) for (const m of madeBy(tx)) if (m.kind === "STOCK") this.makersOf.set(m.sec, [...(this.makersOf.get(m.sec) ?? []), tx]);
     }
-    this.book = new Book<GrantTerms>(issuances, (iss) => shares(iss, "quantity", iss.id as string), (s, iss) => (iss.stock_plan_id ?? null) === s.terms.plan);
+    for (const iss of issuances) this.grants.set(iss.security_id as string, iss);
+    this.book = new Book<GrantTerms>("option", issuances, (iss) => shares(iss, "quantity", iss.id as string), (s, iss) => (iss.stock_plan_id ?? null) === s.terms.plan);
   }
 
   readonly steps: Record<string, (tx: Json) => void> = {
@@ -92,7 +130,7 @@ export class Grants {
       const kind = (tx.compensation_type ?? tx.plan_security_type) as unknown;
       if (kind === "CSAR" || kind === "SSAR") throw unsupported("stock_appreciation_right", id, `${id} is a stock appreciation right, which spillpoint doesn't model`);
       const rsu = kind === "RSU";
-      if (!rsu && !OPTION_TYPES.includes(kind as string)) throw unsupported("compensation_type", id, `${id} is a grant of kind ${String(kind)}; spillpoint reads options and RSUs`);
+      if (!rsu && !OPTION_TYPES.includes(kind as string)) throw unsupported("compensation_type", id, `${id} ${kind == null || kind === "" ? "doesn't say what kind of grant it is" : `is a grant of kind ${idWords(kind, "a grant")}`}; spillpoint reads options and RSUs`);
       // An RSU is read as an option at a $0 strike: it delivers a share for nothing.
       if (rsu) this.notes.add("rsu_as_option", tx.security_id as string);
       const strike = rsu ? ZERO : money(tx, "exercise_price", id).amount;
@@ -104,9 +142,20 @@ export class Grants {
     ...both("RELEASE", (tx) => this.deliver(tx)),
     ...both("CANCELLATION", (tx) => {
       const { s, q } = this.taken(tx);
-      if (s.terms.plan) this.plans.get(s.terms.plan)!.cancelled = this.plans.get(s.terms.plan)!.cancelled.plus(q);
+      const left = this.leftFrom(s.issuance);
+      if (left) left.cancelled = left.cancelled.plus(q);
     }),
-    ...both("TRANSFER", (tx) => this.taken(tx)),
+    // O5 (12g): as stock's, a transfer's results add up to what it moves. Another exercise price is a price, not a count.
+    // They stay in the plan, as a balance does: OCF allows options outside a plan, but nothing in a transfer takes them
+    // out of one, and the plan's pool would grow by them. A plan the package doesn't have is refused where it's issued.
+    ...both("TRANSFER", (tx) => {
+      const { s, q } = this.taken(tx);
+      const noun = s.terms.rsu ? "RSUs" : "options";
+      const under = (plan: string | null) => (plan == null ? "under no plan" : `under ${plan}`);
+      const results = this.book.transferred(tx, s, ` ${noun}`).map((r) => ({ id: r.security_id as string, plan: (r.stock_plan_id ?? null) as string | null }));
+      const other = results.find((r) => r.plan !== s.terms.plan && (r.plan == null || this.plans.has(r.plan)));
+      if (other) reconciles(tx, false, `it transfers ${shown(q)} ${noun} of ${s.id}, ${under(s.terms.plan)}, but its result, ${other.id}, is ${under(other.plan)}`);
+    }),
     ...both("RETRACTION", (tx) => this.book.void(this.book.outstanding(tx, text(tx, "security_id", tx.id as string)))),
     // A repricing changes the exercise price from its date.
     TX_EQUITY_COMPENSATION_REPRICING: (tx) => {
@@ -125,15 +174,74 @@ export class Grants {
       if (plan.behavior !== "DEFINED_PER_PLAN_SECURITY") {
         throw unsupported("return_to_pool_conflict", id, `${id} returns shares to ${plan.id}, whose own rule (${plan.behavior ?? "none given"}) already decides what returns; which governs would be a guess`);
       }
-      this.book.issued(tx, text(tx, "security_id", id));
-      plan.returned = plan.returned.plus(shares(tx, "quantity", id));
+      const grant = this.book.issued(tx, text(tx, "security_id", id));
+      const left = this.left(plan, grant.stock_class_id);
+      left.returned = left.returned.plus(shares(tx, "quantity", id));
     },
   };
 
-  /** Stock a plan issues directly, not as the result of an exercise or release, draws on its pool. */
-  stockIssuedUnderPlan(tx: Json, planId: string): void {
+  /**
+   * O6: a plan's stock draws on its pool once, when the plan first issues it. A certificate another transaction makes from
+   * stock already issued is the same shares on new paper, whatever plan it names; an exercise's or a release's shares are
+   * counted by the exercise or the release.
+   */
+  stockIssued(tx: Json, planId: string): void {
     const plan = this.plan(tx, planId);
-    if (!this.delivered.has(tx.security_id as string)) plan.delivered = plan.delivered.plus(shares(tx, "quantity", tx.id as string));
+    if (this.makersOf.has(tx.security_id as string)) return;
+    const left = this.left(plan, tx.stock_class_id);
+    left.delivered = left.delivered.plus(shares(tx, "quantity", tx.id as string));
+  }
+
+  /**
+   * O6: a retraction voids stock as if it was never issued (O5), so the plan it came from never delivered it: what it
+   * voids comes back off what the plan delivered, whether the plan issued it, or an exercise or a release did. The same
+   * shares on a later certificate, a transfer's result or a balance, are still that plan's.
+   */
+  stockRetracted(security: string, voided: Decimal): void {
+    // Followed back through the certificates it was made from, to where each was first issued.
+    const from = new Set([security]);
+    const drew = new Set<Left | null>();
+    for (const sec of from) {
+      const makers = this.makersOf.get(sec);
+      if (!makers) {
+        const iss = this.certificates.get(sec);
+        const plan = this.plans.get(iss?.stock_plan_id as string);
+        drew.add(plan ? this.left(plan, iss!.stock_class_id) : null);
+      }
+      for (const tx of makers ?? []) {
+        if (DELIVERS.test(tx.object_type as string)) drew.add(this.leftFrom(this.grants.get(tx.security_id as string), tx));
+        else for (const s of tx.object_type === "TX_STOCK_CONSOLIDATION" ? (tx.security_ids as string[]) : [tx.security_id as string]) from.add(s);
+      }
+    }
+    // Stock a plan issued joined with stock it didn't: which of the two it voids would be a guess, so nothing comes back.
+    const [left] = drew;
+    if (drew.size === 1 && left) left.delivered = left.delivered.minus(voided);
+  }
+
+  /**
+   * O6: a split multiplies what has already left each plan, as it does the stock outstanding: the shares delivered, and
+   * those cancelled that the plan doesn't return. A part of a share counts as a whole one, so the pool is never too big.
+   * The plan's total stays as the package gives it, since a pool adjustment states the total on its own date.
+   */
+  split(tx: Json, cls: OcfClass, n: Decimal, d: Decimal): void {
+    const after = (q: Decimal) => q.times(n).div(d).toDecimalPlaces(0, D.ROUND_CEIL);
+    for (const plan of this.plans.values()) {
+      const left = plan.left.get(cls.id);
+      if (left) {
+        const kept = after(left.cancelled.minus(left.returned));
+        left.delivered = after(left.delivered);
+        left.cancelled = after(left.cancelled);
+        left.returned = left.cancelled.minus(kept);
+      }
+      // With no total given on or after the split, the last one may be in the shares before it, and nothing says. A plan
+      // approved on or after the split's date, that nothing had named, was adopted in the shares after it (O23, O26).
+      const on = tx.date as string;
+      const there = plan.named || plan.approved == null || plan.approved < on;
+      if (plan.classes.includes(cls.id) && there && !n.eq(d) && !plan.reserved.isZero() && !plan.totals.some((t) => t >= on)) {
+        this.notes.add("plan_total_at_split", plan.id, undefined, tx.id as string);
+        plan.totalMayPredate = tx.id as string;
+      }
+    }
   }
 
   /** Whether any grant is outstanding: options and RSUs are over common, so a split of common would adjust them. */
@@ -157,19 +265,23 @@ export class Grants {
     let pool = ZERO;
     for (const plan of this.plans.values()) {
       const granted = outstanding.filter((s) => s.terms.plan === plan.id).reduce((t, s) => t.plus(s.quantity), ZERO);
-      const gone = plan.cancelled.plus(expired.get(plan.id) ?? ZERO);
+      const sum = (of: keyof Left) => [...plan.left.values()].reduce((t, l) => t.plus(l[of]), ZERO);
+      const delivered = sum("delivered");
+      const gone = sum("cancelled").plus(expired.get(plan.id) ?? ZERO);
       // O6: RETURN_TO_POOL returns cancelled grants; RETIRE and HOLD_AS_CAPITAL_STOCK don't; DEFINED_PER_PLAN_SECURITY returns what's named.
       let kept: Decimal;
       if (plan.behavior === "RETURN_TO_POOL") kept = ZERO;
-      else if (plan.behavior === "DEFINED_PER_PLAN_SECURITY") kept = gone.minus(plan.returned);
+      else if (plan.behavior === "DEFINED_PER_PLAN_SECURITY") kept = gone.minus(sum("returned"));
       else if (plan.behavior != null || gone.isZero()) kept = gone;
       else throw unsupported("cancellation_behavior_missing", plan.id, `${plan.id} gives no cancellation behavior, so whether its ${shown(gone)} cancelled or expired shares return to the pool would be a guess`);
-      const left = plan.reserved.minus(granted).minus(plan.delivered).minus(kept);
+      const left = plan.reserved.minus(granted).minus(delivered).minus(kept);
       if (left.isNegative()) {
         throw malformed(
           "pool_overdrawn", plan.id,
-          `${possessive(plan.id)} pool is overdrawn: ${shown(plan.reserved)} reserved − ${shown(granted)} outstanding − ${shown(plan.delivered)} delivered` +
-            (kept.isZero() ? "" : ` − ${shown(kept)} cancelled and not returned`) + ` is ${shown(left)}`,
+          `${possessive(plan.id)} pool is overdrawn: ${shown(plan.reserved)} reserved − ${shown(granted)} outstanding − ${shown(delivered)} delivered` +
+            (kept.isZero() ? "" : ` − ${shown(kept)} cancelled and not returned`) + ` is ${shown(left)}` +
+            // Its total read as given, the shares that left it already split: say why the two may not match.
+            (plan.totalMayPredate == null ? "" : `. OCF doesn't record how a split changes a plan's total, and no pool adjustment follows ${plan.totalMayPredate}, so ${possessive(plan.id)} total may be in the shares before it`),
         );
       }
       pool = pool.plus(left);
@@ -191,7 +303,42 @@ export class Grants {
 
   private deliver(tx: Json): void {
     const { s, q } = this.taken(tx);
-    if (s.terms.plan) this.plans.get(s.terms.plan)!.delivered = this.plans.get(s.terms.plan)!.delivered.plus(q);
+    const left = this.leftFrom(s.issuance, tx);
+    if (left) left.delivered = left.delivered.plus(q).plus(this.issuedAgain(tx, q));
+  }
+
+  /**
+   * O6: the shares an exercise's certificates hold beyond what it exercised, where one was retracted and the one that
+   * replaced it is named too. The retraction gives back what it voids, so they're counted here, and the exercise's own
+   * shares stay delivered.
+   */
+  private issuedAgain(tx: Json, exercised: Decimal): Decimal {
+    let voided = ZERO, standing = ZERO;
+    for (const { sec, kind } of madeBy(tx)) {
+      // One several exercises share holds all of theirs, so none of them alone can say it's too many.
+      const iss = kind === "STOCK" && this.makersOf.get(sec)?.length === 1 ? this.certificates.get(sec) : undefined;
+      if (!iss) continue;
+      const q = shares(iss, "quantity", iss.id as string);
+      if (this.retracted.has(sec)) voided = voided.plus(q);
+      else standing = standing.plus(q);
+    }
+    return D.max(ZERO, D.min(voided, voided.plus(standing).minus(exercised)));
+  }
+
+  /** What has left a plan in one class of stock: by its first class where nothing says which. */
+  private left(plan: Plan, cls: unknown): Left {
+    const id = typeof cls === "string" ? cls : (plan.classes[0] ?? "");
+    const left = plan.left.get(id) ?? { delivered: ZERO, cancelled: ZERO, returned: ZERO };
+    plan.left.set(id, left);
+    return left;
+  }
+
+  /** What has left a grant's plan, or null for a grant outside any: in the class an exercise's stock is, or the grant's. */
+  private leftFrom(grant: Json | undefined, exercise?: Json): Left | null {
+    const plan = this.plans.get(grant?.stock_plan_id as string);
+    if (!plan) return null;
+    const stock = exercise && madeBy(exercise).find((m) => m.role === "result" && this.certificates.has(m.sec));
+    return this.left(plan, stock ? this.certificates.get(stock.sec)!.stock_class_id : grant!.stock_class_id);
   }
 
   private taken(tx: Json) {
@@ -205,13 +352,14 @@ export class Grants {
   private plan(tx: Json, planId: string): Plan {
     const plan = this.plans.get(planId);
     if (!plan) throw malformed("unknown_stock_plan", tx.id as string, `${tx.id} names ${planId}, which isn't a stock plan in the package`);
+    plan.named = true;
     return plan;
   }
 
   /** Grants are options over common; one over a preferred class would need terms spillpoint doesn't model. */
-  private commonOnly(o: Json, classId: string): void {
-    const cls = this.classes.get(classId);
-    if (!cls) throw malformed("unknown_stock_class", o.id as string, `${o.id} names ${classId}, which isn't a stock class in the package`);
+  private commonOnly(o: Json, classId: unknown): void {
+    const cls = this.classes.get(classId as string);
+    if (!cls) throw malformed("unknown_stock_class", o.id as string, `${o.id} names ${idWords(classId, "a stock class")}, which isn't a stock class in the package`);
     if (!cls.common) throw unsupported("grant_of_preferred", o.id as string, `${o.id} grants options over ${cls.name}, a preferred class; spillpoint's options are over common`);
   }
 }

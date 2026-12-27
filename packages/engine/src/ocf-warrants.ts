@@ -6,10 +6,10 @@
 import type { Decimal } from "decimal.js";
 
 import { D, ZERO, strikeInName } from "./decimal.ts";
-import { Book } from "./ocf-book.ts";
+import { Book, type Held, reconciles } from "./ocf-book.ts";
 import type { OcfClass } from "./ocf-classes.ts";
 import type { Notes } from "./ocf-notes.ts";
-import { type Json, date, isObject, malformed, money, numeric, shares, text, unsupported } from "./ocf-read.ts";
+import { type Json, date, idWords, isObject, malformed, money, numeric, shares, shown, text, unsupported } from "./ocf-read.ts";
 
 interface WarrantTerms {
   /** The stock class it's exercised for: null when its mechanism names none. */
@@ -42,7 +42,7 @@ export class Warrants {
     this.classes = classes;
     this.stakeholders = stakeholders;
     this.notes = notes;
-    this.book = new Book<WarrantTerms>(issuances, (iss) => quantityOf(iss) ?? new D(1), (s, iss) => {
+    this.book = new Book<WarrantTerms>("warrant", issuances, (iss) => quantityOf(iss) ?? new D(1), (s, iss) => {
       const t = mechanismOf(iss);
       return (t.cls ?? null) === s.terms.cls && JSON.stringify(iss.exercise_price ?? null) === JSON.stringify(s.issuance.exercise_price ?? null);
     });
@@ -54,7 +54,7 @@ export class Warrants {
       const holder = text(tx, "stakeholder_id", id);
       if (!this.stakeholders.has(holder)) throw malformed("unknown_stakeholder", id, `${id} issues a warrant to ${holder}, who isn't a stakeholder in the package`);
       const { cls, unreadable } = mechanismOf(tx);
-      if (cls != null && !this.classes.has(cls)) throw malformed("unknown_stock_class", id, `${id} is a warrant for ${cls}, which isn't a stock class in the package`);
+      if (cls != null && !this.classes.has(cls)) throw malformed("unknown_stock_class", id, `${id} is a warrant for ${idWords(cls, "a stock class")}, which isn't a stock class in the package`);
       // A warrant spillpoint reads needs its exercise price; one it can't read is checked only if it's still outstanding.
       const strike = unreadable == null || tx.exercise_price != null ? money(tx, "exercise_price", id).amount : null;
       const expires = tx.warrant_expiration_date == null ? null : date(tx, "warrant_expiration_date", id);
@@ -63,7 +63,14 @@ export class Warrants {
     // OCF's warrant exercise carries no quantity, so it closes the warrant entirely; a balance holds any rest.
     TX_WARRANT_EXERCISE: (tx) => this.book.close(this.book.outstanding(tx, text(tx, "security_id", tx.id as string))),
     TX_WARRANT_CANCELLATION: (tx) => this.taken(tx),
-    TX_WARRANT_TRANSFER: (tx) => this.taken(tx),
+    // O5 (12g): as stock's, a transfer's results add up to what it moves and stay warrants for its class. Another
+    // exercise price is a price, not a count. A result for a class the package doesn't have is refused where it's issued.
+    TX_WARRANT_TRANSFER: (tx) => {
+      const s = this.taken(tx);
+      const results = this.book.transferred(tx, s, " warrants", (r) => quantityOf(r) != null).map((r) => ({ id: r.security_id as string, cls: mechanismOf(r).cls }));
+      const other = results.find((r) => s.terms.cls != null && r.cls !== s.terms.cls && this.classes.has(r.cls ?? ""));
+      reconciles(tx, other == null, `it transfers ${shown(shares(tx, "quantity", tx.id as string))} warrants of ${s.id}, for ${s.terms.cls}, but its result, ${other?.id}, is for ${other?.cls}`);
+    },
     TX_WARRANT_RETRACTION: (tx) => this.book.void(this.book.outstanding(tx, text(tx, "security_id", tx.id as string))),
   };
 
@@ -99,15 +106,19 @@ export class Warrants {
     return { classes: ordered, positions, underlying };
   }
 
-  private taken(tx: Json): void {
+  private taken(tx: Json): Held<WarrantTerms> {
     const id = tx.id as string;
     const s = this.book.outstanding(tx, text(tx, "security_id", id));
     if (!s.terms.quantityKnown) {
       // With no quantity, only a balance security shows what's left; without one, the warrant can't be followed.
-      if (tx.balance_security_id != null) return this.book.close(s);
+      if (tx.balance_security_id != null) {
+        this.book.close(s);
+        return s;
+      }
       throw unsupported("warrant_mechanism", s.issuance.id as string, s.terms.unreadable!);
     }
     this.book.take(tx, s, shares(tx, "quantity", id));
+    return s;
   }
 }
 

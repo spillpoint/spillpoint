@@ -76,7 +76,8 @@ export class LedgerRefusal extends Error {
  * reads, but this transaction is something the ledger has no event for, or reading it would be a guess. It names the
  * first such thing by date, in the history's order (O26): its `term`, the OCF `transaction` by its id (a plan's id for
  * a second plan, a Financing's for a round it can't place), and its `date`. Its message names the transaction and the
- * rule. The package still reads as a starting table, with `readOcf`.
+ * rule. The package still reads as a starting table, with `readOcf`. Where the package itself leaves out or gets wrong
+ * something the ledger needs, and `readOcf` doesn't, it's an `ImportRefusal` instead (12g).
  */
 export class HistoryRefusal extends Error {
   override name = "HistoryRefusal";
