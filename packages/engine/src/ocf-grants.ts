@@ -47,8 +47,8 @@ export interface OptionClass {
 export class Grants {
   readonly book: Book<GrantTerms>;
   private readonly plans = new Map<string, Plan>();
-  /** Stock issued as the result of an exercise or a release, already counted as delivered. */
-  private readonly delivered = new Set<string>();
+  /** Certificates another transaction makes, of shares already counted: none is a new issue of a plan's (O6). */
+  private readonly made = new Set<string>();
 
   private readonly classes: Map<string, OcfClass>;
   private readonly stakeholders: ReadonlySet<string>;
@@ -73,11 +73,8 @@ export class Grants {
       for (const c of classIds) this.commonOnly(p, c);
       this.plans.set(id, { id, reserved: whole(p, "initial_shares_reserved"), behavior, delivered: ZERO, cancelled: ZERO, returned: ZERO });
     }
-    for (const tx of transactions) {
-      if (/^TX_(EQUITY_COMPENSATION|PLAN_SECURITY)_(EXERCISE|RELEASE)$/.test(tx.object_type as string) && Array.isArray(tx.resulting_security_ids)) {
-        for (const r of tx.resulting_security_ids) this.delivered.add(String(r));
-      }
-    }
+    // All of them first: on one date, a certificate can come before the transaction that makes it.
+    for (const tx of transactions) for (const sec of certificatesMade(tx)) this.made.add(sec);
     this.book = new Book<GrantTerms>("option", issuances, (iss) => shares(iss, "quantity", iss.id as string), (s, iss) => (iss.stock_plan_id ?? null) === s.terms.plan);
   }
 
@@ -140,10 +137,14 @@ export class Grants {
     },
   };
 
-  /** Stock a plan issues directly, not as the result of an exercise or release, draws on its pool. */
+  /**
+   * O6: a plan's stock draws on its pool once, when the plan first issues it. A certificate another transaction makes from
+   * stock already issued is the same shares on new paper, whatever plan it names; an exercise's or a release's shares are
+   * counted by the exercise or the release.
+   */
   stockIssuedUnderPlan(tx: Json, planId: string): void {
     const plan = this.plan(tx, planId);
-    if (!this.delivered.has(tx.security_id as string)) plan.delivered = plan.delivered.plus(shares(tx, "quantity", tx.id as string));
+    if (!this.made.has(tx.security_id as string)) plan.delivered = plan.delivered.plus(shares(tx, "quantity", tx.id as string));
   }
 
   /** Whether any grant is outstanding: options and RSUs are over common, so a split of common would adjust them. */
@@ -229,6 +230,19 @@ export class Grants {
 /** OCF 1.2's equity compensation transactions, and OCF 1.0's older names for them. */
 function both(suffix: string, step: (tx: Json) => void): Record<string, (tx: Json) => void> {
   return { [`TX_EQUITY_COMPENSATION_${suffix}`]: step, [`TX_PLAN_SECURITY_${suffix}`]: step };
+}
+
+/**
+ * O6: the certificates a transaction makes of shares already counted. A transfer, a conversion, a reissuance or a
+ * consolidation makes its results from stock already issued, and any of stock's transactions its balance; an exercise or a
+ * release is itself what draws on the pool, so its stock doesn't again.
+ */
+function certificatesMade(tx: Json): string[] {
+  const type = tx.object_type as string;
+  const results: unknown[] = Array.isArray(tx.resulting_security_ids) ? tx.resulting_security_ids : [];
+  if (/^TX_(EQUITY_COMPENSATION|PLAN_SECURITY)_(EXERCISE|RELEASE)$/.test(type)) return results.map(String);
+  if (!/^TX_STOCK_(CANCELLATION|REPURCHASE|TRANSFER|CONVERSION|REISSUANCE|CONSOLIDATION)$/.test(type)) return [];
+  return [...results, tx.resulting_security_id, tx.balance_security_id].filter((sec) => sec != null).map(String);
 }
 
 /** A plan's shares reserved: whole, and possibly none. */

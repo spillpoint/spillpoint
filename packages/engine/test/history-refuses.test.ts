@@ -6,12 +6,13 @@
 // - **A transfer's results add up to what it moves,** of stock, options, a warrant, a SAFE and a note: short, with an empty
 //   list, no list, a security the package doesn't have or of another kind, and one named twice. An option's stay in its
 //   plan, and a warrant's price moves with it. A reissuance's results and a consolidation's sources are named once too.
+// - **A plan's stock draws on its pool once,** when the plan first issues it, whatever its later certificates name (O6).
 // - **What the history needs, field by field:** refused in words, left out, or left blank to be asked.
 // - **A list with nothing in it, in words.**
 
 import { describe, expect, it } from "vitest";
 
-import { HistoryRefusal, ImportRefusal, buildLedger, readOcf, readOcfLedger } from "../src/index.ts";
+import { HistoryRefusal, ImportRefusal, buildLedger, ledgerAsOf, readOcf, readOcfLedger } from "../src/index.ts";
 import type { OcfFile, OcfLedgerImport } from "../src/index.ts";
 import { eachChange, sweepOutcome } from "./support/history-sweep.ts";
 import { applyPackageChange, fixturePackage } from "./support/history.ts";
@@ -332,6 +333,125 @@ describe("a reissuance's results and a consolidation's sources, each named once 
   });
   it("refuses a consolidation that names a source twice, which would make shares", () => {
     refused(joined(["ps-u2", "ps-u3", "ps-u3"], "450000"), "tx-z1", "tx-z1: it names ps-u3 twice among the securities it joins");
+  });
+});
+
+describe("a plan's stock draws on its pool once, when the plan first issues it (O6, 12g)", () => {
+  const COMMON = (QUILLFERN.flatMap((f) => (f.content as Json).items ?? []) as Json[]).find((o) => o.object_type === "TX_STOCK_ISSUANCE" && o.stock_class_id === "common")!;
+  /** A certificate of common, naming the plan or no plan. */
+  const certificate = (id: string, sec: string, shares: string, date: string, plan: boolean, holder = "founder_a"): Json => ({
+    ...COMMON, id, date, security_id: sec, custom_id: sec.toUpperCase(), quantity: shares, stakeholder_id: holder, ...(plan ? { stock_plan_id: "plan" } : {}),
+  });
+  /** What's done to certificate cs-p1 on Jul 1, 2025. */
+  const done = (type: string, fields: Json): Json => ({ object_type: `TX_STOCK_${type}`, id: "tx-p2", date: "2025-07-01", security_id: "cs-p1", ...fields });
+  /** Case 12's package with these after its last transaction, in this order. */
+  const then = (...objects: Json[]) => applyPackageChange(QUILLFERN, objects.map((o, i) => add(i === 0 ? "tx-34" : objects[i - 1]!.id, o)));
+  const pool = (files: OcfFile[]) => (readOcf(files).cap_table as Json).unissued_pool;
+  /** The history's own pool as of the package's date, and how many events it has. */
+  const read = (files: OcfFile[]) => {
+    const r = readOcfLedger(files);
+    return { events: (r.ledger.events as Json[]).length, pool: ledgerAsOf(r.ledger, r.as_of).capTable.unissuedPool.toNumber(), returned: r.report.notes.some((n) => n.code === "plan_stock_returned") };
+  };
+  // Quillfern's pool is 1,950,000 of its plan's shares, and its history 22 events.
+  const ISSUED = certificate("tx-p1", "cs-p1", "10000", "2025-06-01", true);
+  const JUL = "2025-07-01";
+  const reissuance = (plan: boolean) => [
+    done("REISSUANCE", { resulting_security_ids: ["cs-p2", "cs-p3"] }),
+    certificate("tx-p3", "cs-p2", "7000", JUL, plan), certificate("tx-p4", "cs-p3", "3000", JUL, plan),
+  ];
+
+  it("Quillfern's plan issues 10,000 shares, and its pool is 10,000 less", () => {
+    expect(pool(QUILLFERN)).toBe(1950000);
+    expect(pool(then(ISSUED))).toBe(1940000);
+    expect(read(then(ISSUED))).toEqual({ events: 23, pool: 1940000, returned: false });
+  });
+
+  describe.each([["naming the plan", true], ["naming no plan", false]])("then each, its new certificates %s", (_naming, plan) => {
+    // A repurchase gives nothing back in readOcf; the history gives it back, as Quillfern's plan does (O28).
+    it.each<[string, Json[], ReturnType<typeof read>]>([
+      ["4,000 repurchased, a balance of 6,000", [done("REPURCHASE", { quantity: "4000", price: { amount: "0.0001", currency: "USD" }, balance_security_id: "cs-p2" }), certificate("tx-p3", "cs-p2", "6000", JUL, plan)], { events: 24, pool: 1944000, returned: true }],
+      ["4,000 cancelled, a balance of 6,000", [done("CANCELLATION", { quantity: "4000", reason_text: "Forfeited.", balance_security_id: "cs-p2" }), certificate("tx-p3", "cs-p2", "6000", JUL, plan)], { events: 24, pool: 1944000, returned: true }],
+      ["all of it transferred", [done("TRANSFER", { quantity: "10000", resulting_security_ids: ["cs-p2"] }), certificate("tx-p3", "cs-p2", "10000", JUL, plan, "fund_u")], { events: 24, pool: 1940000, returned: false }],
+      [
+        "4,000 transferred, a balance of 6,000",
+        [done("TRANSFER", { quantity: "4000", resulting_security_ids: ["cs-p2"], balance_security_id: "cs-p3" }), certificate("tx-p3", "cs-p2", "4000", JUL, plan, "fund_u"), certificate("tx-p4", "cs-p3", "6000", JUL, plan)],
+        { events: 24, pool: 1940000, returned: false },
+      ],
+      ["reissued as two", reissuance(plan), { events: 23, pool: 1940000, returned: false }],
+      [
+        "reissued as two, then consolidated into one",
+        [...reissuance(plan), { object_type: "TX_STOCK_CONSOLIDATION", id: "tx-p5", date: "2025-08-01", security_ids: ["cs-p2", "cs-p3"], resulting_security_id: "cs-p4" }, certificate("tx-p6", "cs-p4", "10000", "2025-08-01", plan)],
+        { events: 23, pool: 1940000, returned: false },
+      ],
+      [
+        "transferred, then transferred again",
+        [
+          done("TRANSFER", { quantity: "10000", resulting_security_ids: ["cs-p2"] }), certificate("tx-p3", "cs-p2", "10000", JUL, plan, "fund_u"),
+          { object_type: "TX_STOCK_TRANSFER", id: "tx-p4", date: "2025-08-01", security_id: "cs-p2", quantity: "10000", resulting_security_ids: ["cs-p3"] }, certificate("tx-p5", "cs-p3", "10000", "2025-08-01", plan, "trust_v"),
+        ],
+        { events: 25, pool: 1940000, returned: false },
+      ],
+    ])("%s: the pool is 1,940,000, and the history reads", (_what, steps, history) => {
+      expect(pool(then(ISSUED, ...steps))).toBe(1940000);
+      expect(read(then(ISSUED, ...steps))).toEqual(history);
+      // The same with each new certificate written before what makes it, which OCF allows on one date.
+      const certificates = steps.filter((o) => o.object_type === "TX_STOCK_ISSUANCE");
+      expect(pool(then(ISSUED, ...certificates, ...steps.filter((o) => !certificates.includes(o))))).toBe(1940000);
+    });
+
+    it("two issues of it consolidated into one: the pool is 1,940,000, and the history doesn't join two lots (O23)", () => {
+      const files = then(
+        certificate("tx-p1", "cs-p1", "6000", "2025-06-01", true), certificate("tx-p2", "cs-p2", "4000", "2025-06-01", true),
+        { object_type: "TX_STOCK_CONSOLIDATION", id: "tx-p3", date: JUL, security_ids: ["cs-p1", "cs-p2"], resulting_security_id: "cs-p3" }, certificate("tx-p4", "cs-p3", "10000", JUL, plan),
+      );
+      expect(pool(files)).toBe(1940000);
+      expect(refusal(() => readOcfLedger(files))).toMatchObject({ refusal: "history", term: "consolidation", on: "tx-p3" });
+    });
+
+    it("a series the plan issued, converted into common: the pool is 1,940,000", () => {
+      const seed = (QUILLFERN.flatMap((f) => (f.content as Json).items ?? []) as Json[]).find((o) => o.security_id === "ps-u1")!;
+      const files = then(
+        { ...ISSUED, stock_class_id: seed.stock_class_id, share_price: seed.share_price },
+        done("CONVERSION", { quantity_converted: "10000", resulting_security_ids: ["cs-p2"] }), certificate("tx-p3", "cs-p2", "10000", JUL, plan),
+      );
+      expect(pool(files)).toBe(1940000);
+      expect(refusal(() => readOcfLedger(files))).toMatchObject({ refusal: "history", term: "stock_conversion", on: "tx-p2" });
+    });
+
+    it("an exercise's stock, transferred: the exercise drew on the pool, so it stays 1,950,000", () => {
+      // tx-17 exercised 50,000 of Employee E's options into cs-e1.
+      const files = then({ ...done("TRANSFER", { quantity: "50000", resulting_security_ids: ["cs-p2"] }), security_id: "cs-e1" }, certificate("tx-p3", "cs-p2", "50000", JUL, plan, "fund_u"));
+      expect(pool(files)).toBe(1950000);
+      expect(read(files)).toEqual({ events: 23, pool: 1950000, returned: false });
+    });
+
+    it("a second issue under the plan still counts", () => {
+      const second = certificate("tx-p9", "cs-p9", "5000", "2025-08-01", true, "trust_v");
+      expect(pool(then(ISSUED, second))).toBe(1935000);
+      const files = then(ISSUED, done("TRANSFER", { quantity: "10000", resulting_security_ids: ["cs-p2"] }), certificate("tx-p3", "cs-p2", "10000", JUL, plan, "fund_u"), second);
+      expect(pool(files)).toBe(1935000);
+      expect(read(files)).toEqual({ events: 25, pool: 1935000, returned: false });
+    });
+  });
+
+  it("stock no plan issued, transferred onto a certificate naming the plan: nothing new is issued", () => {
+    const files = then({ ...ISSUED, stock_plan_id: undefined }, done("TRANSFER", { quantity: "10000", resulting_security_ids: ["cs-p2"] }), certificate("tx-p3", "cs-p2", "10000", JUL, true, "fund_u"));
+    expect(pool(files)).toBe(1950000);
+    expect(read(files)).toEqual({ events: 24, pool: 1950000, returned: false });
+  });
+
+  it("a warrant's exercise issues new stock, so one naming the plan still counts, and the history, whose warrants draw on no plan (L4), refuses it", () => {
+    const files = then(
+      warrant("tx-p1", "war-p1", "2025-06-01", "trust_v", "10000"),
+      { object_type: "TX_WARRANT_EXERCISE", id: "tx-p2", date: JUL, security_id: "war-p1", trigger_id: "at-will", resulting_security_ids: ["cs-p2"] }, certificate("tx-p3", "cs-p2", "10000", JUL, true, "trust_v"),
+    );
+    expect(pool(files)).toBe(1940000);
+    expect(refusal(() => readOcfLedger(files))).toMatchObject({ refusal: "history", term: "last_table_differs" });
+  });
+
+  it("still refuses a new certificate naming a plan the package doesn't have", () => {
+    const files = then(ISSUED, done("TRANSFER", { quantity: "10000", resulting_security_ids: ["cs-p2"] }), { ...certificate("tx-p3", "cs-p2", "10000", JUL, true, "fund_u"), stock_plan_id: "nowhere" });
+    expect(refusal(() => readOcf(files))).toMatchObject({ term: "unknown_stock_plan", on: "tx-p3" });
   });
 });
 

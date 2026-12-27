@@ -2,8 +2,35 @@
 
 Branch `12g-history-refuses-in-words`, from main at `86d5c69` (#189 merged, no PR open). A step before 12e, whose work so far waits on its own branch, `12e-release-1.2.0`, with no PR. **The page's part goes live at spillpoint.io when it merges.**
 - **The lock is on.** Nothing under `cases/` changes. No cases label.
-- **The last commit** is what your second review asked for, in the next section. The one before it is under "After your first review".
+- **The last commit** counts a plan's stock once against its pool, in the next section. What your two earlier reviews asked for is in the two after it.
 - **No change to `reference/`, `packages/fund`, `apps/fund`, `.github/workflows/` or `.claude/`.**
+
+## After your third review: the pool
+
+**A plan's stock draws on its pool once, when the plan first issues it** (O6, agreed). A certificate that another transaction makes from it isn't a new issue, whatever plan it names. That's a transfer's, reissuance's, consolidation's or conversion's result, and any balance. An exercise's and a release's stock stays out as before, and now so do the certificates later made from it.
+
+With 10,000 shares issued under Quillfern's plan, the pool is 1,940,000. Then, with the new certificates naming the plan:
+
+| What happens to the 10,000 | Pool before | Pool now | The history |
+|---|---|---|---|
+| 4,000 repurchased, or cancelled, with a balance | 1,934,000 | 1,940,000 | Reads, its pool 1,944,000 with `plan_stock_returned` |
+| All transferred | 1,930,000 | 1,940,000 | Reads |
+| 4,000 transferred, with a balance | 1,930,000 | 1,940,000 | Reads |
+| Reissued as two | 1,930,000 | 1,940,000 | Reads |
+| Reissued as two, then consolidated into one | 1,920,000 | 1,940,000 | Reads |
+| Transferred twice | 1,920,000 | 1,940,000 | Reads |
+| Issued as 6,000 and 4,000, then consolidated | 1,930,000 | 1,940,000 | Refused, `consolidation` |
+| Issued as Seed, then converted into common | 1,930,000 | 1,940,000 | Refused, `stock_conversion` |
+
+- **Naming no plan,** each gives the same pool and the same history as naming it.
+- **The two refusals aren't about the pool.** The ledger doesn't join two lots (O23), or convert stock outside a sale or a round (L19). Both were refused before, in the same words.
+- **An exercise's stock, transferred:** the pool stays 1,950,000, and the history reads. It was 1,900,000, since the 50,000 counted twice.
+- **A second issue under the plan still counts:** 5,000 more gives 1,935,000, before or after the first is transferred.
+- **Nothing else about the pool changes.** A repurchase still gives nothing back in `readOcf`.
+
+**Still refused as `last_table_differs`:** stock that names the plan but came from a warrant's exercise or a SAFE's or note's conversion, or that the plan issued as preferred. `readOcf` counts it against the pool, as it did, and the ledger doesn't draw on the plan for it.
+
+**Found on the way: three more wrong numbers in `readOcf`,** on main too. I haven't fixed them. See the open question.
 
 ## After your second review
 
@@ -20,13 +47,11 @@ Branch `12g-history-refuses-in-words`, from main at `86d5c69` (#189 merged, no P
 - "tx-w2, on Jul 1, 2025, transfers war-v1 to war-u1 at another exercise price, and spillpoint's ledger keeps a warrant's price when it moves (L9)." Those are your words, plus the date, which every refusal on a transaction gives.
 - **It also stops a wrong price.** If the warrant was cancelled before the package's date, the last tables agreed, so the history read. Its tables in between had the warrant at $1.00 where the package said $0.50.
 
-**4. Marked agreed:** O5's result named twice and warrant's class, with 1 and 2 above, and 3 in O23. Nothing is left as New (12g).
+**4. Marked agreed:** O5's result named twice and warrant's class, with 1 and 2 above, and 3 in O23.
 
 **Added to the Later list,** neither a crash nor a wrong number:
 - A warrant's balance priced "1.0" where the warrant says "1.00" is refused as not on the same terms, because `readOcf` compares the two as text. A transfer's result written that way reads.
 - `last_table_differs` says "its pool differ" where the pool is what differs.
-
-**Found, and not fixed: a wrong number in `readOcf`'s pool.** See the open question.
 
 ## After your first review
 
@@ -133,30 +158,37 @@ The last three, the duplicate ids, the prices below zero and the $0 purchase are
 4. `4-safe-that-became-nothing.zip`: opens as a cap table, with tx-13's sentence above.
 5. `5-series-a-with-no-conversion-right.zip`: opens with its history, 22 events, and asks Series A's conversion price. Type 0.90 and Use stops, saying why. Click "Its issue price, $1.00" and it opens, with Quillfern's usual two warnings.
 6. `6-seed-from-safes-with-no-price.zip`: opens with its history, 15 events, and asks the Seed from SAFEs' issue price.
-7. `7-options-transfer-1000-short.zip` (new): not opened. "tx-r1: it transfers 50,000 options of opt-d1, but its result, opt-v0, holds 49,000."
-8. `8-warrant-transferred-at-another-price.zip` (new): opens as a cap table, "tx-w2, on Jul 1, 2025, transfers war-v1 to war-u1 at another exercise price, and spillpoint's ledger keeps a warrant's price when it moves."
-9. `9-certificate-named-twice.zip` (new): not opened. "tx-y1: it reissues ps-u1, but names ps-u2 twice among the securities it became."
-10. `10-options-transferred-out-of-the-plan.zip` (new): not opened. "tx-r1: it transfers 50,000 options of opt-d1, under plan, but its result, opt-v0, is under no plan."
-11. `11-plan-stock-part-repurchased.zip` (new): the open question. Opens as a cap table with an unissued pool of 1,934,000, where it should be 1,940,000.
+7. `7-options-transfer-1000-short.zip`: not opened. "tx-r1: it transfers 50,000 options of opt-d1, but its result, opt-v0, holds 49,000."
+8. `8-warrant-transferred-at-another-price.zip`: opens as a cap table, "tx-w2, on Jul 1, 2025, transfers war-v1 to war-u1 at another exercise price, and spillpoint's ledger keeps a warrant's price when it moves."
+9. `9-certificate-named-twice.zip`: not opened. "tx-y1: it reissues ps-u1, but names ps-u2 twice among the securities it became."
+10. `10-options-transferred-out-of-the-plan.zip`: not opened. "tx-r1: it transfers 50,000 options of opt-d1, under plan, but its result, opt-v0, is under no plan."
+11. `11-plan-stock-part-repurchased.zip`: opens with its history, 24 events, or as a cap table with an unissued pool of 1,940,000. Until the last commit it opened only as a cap table, with 1,934,000. The report says the 4,000 repurchased go back to the plan in the history.
 
-I opened all eleven, number 5's question at 1280 px and 375 px. No console error.
+These three are the open question's, and open with the wrong number:
+
+12. `12-plan-stock-retracted.zip` (new): a pool of 1,940,000, where it should be 1,950,000.
+13. `13-plan-stock-before-a-split.zip` (new): a pool of 1,940,000, where it should be 1,930,000.
+14. `14-one-certificate-made-twice.zip` (new): Fund U has 150,000 Seed, where it had 300,000 and sold none.
+
+I opened 11 to 14 on the last commit, and used number 11 with its history. The other ten I opened on the earlier ones, number 5's question at 1280 px and 375 px. No console error.
 
 ## Tests
 
-Everything CI runs passes here: 5,057 tests in the engine (82 new), 2,115 in the fund, 1,225 on the page (8 new) and 838 on the fund page, and the reference's 283, with every locked case regenerating as it is.
+Everything CI runs passes here: 5,083 tests in the engine (108 new), 2,115 in the fund, 1,225 on the page (8 new) and 838 on the fund page, and the reference's 283, with every locked case regenerating as it is.
 
 The new sweep test timed out once, at the usual 5 seconds with the machine busy. It now has 60, as the round trip's test does. Nothing else timed out.
 
 **New:**
-- **`packages/engine/test/history-refuses.test.ts`:** each transfer refusal for stock, options, a warrant, a SAFE and a note; two results that add up; a warrant's result for another class; another exercise price, and what the history does with it; an option's result under another plan, under none, and into one; a reissuance and a consolidation that name a security twice; every field in the tables above, with its term and words; and your sweep, each field of each kind of object once in case 12's, case 11's and Larkspur's packages, 847 changes in about 5 seconds.
+- **`packages/engine/test/history-refuses.test.ts`:** each transfer refusal for stock, options, a warrant, a SAFE and a note; two results that add up; a warrant's result for another class; another exercise price, and what the history does with it; an option's result under another plan, under none, and into one; a reissuance and a consolidation that name a security twice; the pool after each row of the table above, naming the plan and naming none, 11 of which fail without the last commit; every field in the tables above, with its term and words; and your sweep, each field of each kind of object once in case 12's, case 11's and Larkspur's packages, 847 changes in about 5 seconds.
 - **`scripts/history-sweep.ts`:** the whole sweep, run locally, in parts if you like (`1/8`). On all 32 packages it tried 41,226 changes: `readOcf` refused 27,458, 11,753 gave a ledger, and 2,015 were refused by the history (1,327 as a `HistoryRefusal`, 688 as an `ImportRefusal`). None ended any other way, and no message had ", ,", "undefined" or "NaN" in it.
 - **`ocf-history.test.tsx`:** the page's line and summary for five of these, a real crash still saying it's spillpoint's, and the two questions.
 
 **What `readOcf` refuses that main read,** 13 of the sweep's 41,226 changes, with nothing newly read:
-- **1 from the last commit:** Larkspur's transferred options, tx-32, issued under no plan.
-- **12 from the one before:** Larkspur's two transfers, tx-31 of options and tx-51 of a warrant, six each: the list emptied, its one id removed, the list missing, its id blank or unknown, and the result itself issued under another id.
+- **None from the last commit,** which refuses nothing new.
+- **1 from the one before it:** Larkspur's transferred options, tx-32, issued under no plan.
+- **12 from the second commit:** Larkspur's two transfers, tx-31 of options and tx-51 of a warrant, six each: the list emptied, its one id removed, the list missing, its id blank or unknown, and the result itself issued under another id.
 - **None for a security named twice.** The sweep doesn't try that. The tests above do.
-- **A wider run,** 233,672 changes with wrong types, zeros, negatives and other objects' ids: 4 more from the last commit, all an option's result under no plan, and 175 from the one before, all on a transfer of options or a warrant.
+- **A wider run,** 233,672 changes with wrong types, zeros, negatives and other objects' ids: 4 more from your second review's commit, all an option's result under no plan, and 175 from your first's, all on a transfer of options or a warrant.
 
 **Against main:**
 - **Every locked case is unchanged,** and every case package gives the same table, report, history and refusal, words included. I compared both engines' whole results on every exit, round, OCF, OCX, ledger and history case, and on `writeOcf`'s 534 packages.
@@ -166,18 +198,21 @@ The new sweep test timed out once, at the usual 5 seconds with the machine busy.
 
 ## Assumptions added
 
-Nothing is left as New (12g). Everything it added, in O5, O15, O22, O23, O25, O27 and P20, is marked agreed or asked for.
+O6 has your rule as agreed. I added two sentences to it for what the rule doesn't settle, marked New (12g):
+- **Stock no plan issued, put on a certificate that names the plan by a transfer,** isn't a new issue either. No shares were issued. Until now it drew on the pool.
+- **New stock from a warrant's exercise, or from a SAFE's or note's conversion,** still counts when its certificate names the plan, as it did. These are new shares, and "an exercise's results" in your rule reads as an option's. The ledger's warrants draw on no plan (L4), so you may want it the other way.
+
+Everything else 12g added, in O5, O15, O22, O23, O25, O27 and P20, is marked agreed or asked for.
 
 ## Open question
 
-**Should `readOcf` stop counting plan stock twice against the pool?** It's a wrong number, on main today too:
-- **What happens:** stock issued directly under a plan draws on the pool. If that stock is later transferred, reissued or partly repurchased, and the new certificate also names the plan, `readOcf` counts the new certificate as another issue.
-- **An example:** 10,000 issued under Quillfern's plan leaves a pool of 1,940,000. 4,000 of them repurchased, with the other 6,000 on a new certificate, gives 1,934,000. A leaver's restricted stock could look like this.
-- **What the page does:** the history refuses it, `last_table_differs`, and the page opens the cap table with the pool too low.
-- **Who it reaches:** another tool's package. Our own export names the plan only on the first certificate, and no locked package has one.
-- **Why I left it:** it's outside your three, and O6 counts "the plan's own stock issuances that aren't the result of" an exercise or a release, so the fix changes a rule you confirmed.
+**Should these three be fixed before 12e?** Each is a wrong number in `readOcf`, on main too. The history refuses all three, so the page opens the cap table with the number wrong. No locked package has any of them.
 
-I'd fix it before 12e: a certificate that's another transaction's result or balance isn't a new issue.
+1. **Plan stock issued and then retracted still draws on the pool.** O5 says a retraction voids a certificate as if never issued. 10,000 issued under Quillfern's plan in error and retracted leaves 1,940,000, where it should be 1,950,000. If they're issued again on a right certificate, they count twice.
+2. **What left the plan before a split isn't split.** Take a plan of 100,000 with 10,000 issued, then a 2-for-1 split, with the plan's total adjusted to 200,000. `readOcf` gives 190,000, but 20,000 shares are out, so it should be 180,000. Options exercised before the split do the same, and so do options cancelled under a plan that retires them. If that stock is reissued for the split on a certificate naming the plan, main gives 170,000; with the last commit it's 190,000 too.
+3. **One certificate made twice loses shares.** If a transfer names one certificate as both its result and its balance, or two transfers name the same result, each adds up alone and the certificate is counted once. Fund U's 300,000 Seed becomes 150,000. Only a broken package does this.
+
+I'd fix all three before 12e. The first gives the draw back when the stock is retracted. The third is refused as `quantities_dont_reconcile`, as a certificate named twice in one list is. The second needs a rule from you: I'd multiply what left the plan before the split, as the split multiplies the stock, and keep the plan's total as the package gives it.
 
 ## Next
 
