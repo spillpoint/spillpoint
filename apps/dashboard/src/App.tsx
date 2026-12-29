@@ -582,9 +582,11 @@ export function App() {
     }
     if (session.trialsProblem) {
       const p = session.trialsProblem;
+      // 13a: a typed-in table's own problem, once a trial round is on it, is the cap table's (11l3, item 4).
+      const [isnt, has] = p.onTable && !session.record ? ["the cap table isn't", "the cap table has"] : ["Modeling's trial events aren't", "Modeling's trial events have"];
       setFileStatus({
         kind: "problem",
-        text: onlyBlanks(p) ? `Not saved: Modeling's trial events aren't finished. Left to fill in: ${blanksText(p)}.` : `Not saved: Modeling's trial events have a problem to fix first. ${p.message}`,
+        text: onlyBlanks(p) ? `Not saved: ${isnt} finished. Left to fill in: ${blanksText(p)}.` : `Not saved: ${has} a problem to fix first. ${p.message}`,
       });
       return;
     }
@@ -1303,6 +1305,10 @@ function Workspace(props: WorkspaceProps) {
         onFix,
       };
     }
+    // 13a: a table typed in or imported is the record with a trial round on it too, so the Table and the export say its
+    // problem, as they do without the round: until then they gave the table from before the change, and didn't say so.
+    const onTable = !record && trials.problem?.onTable ? trials.problem : null;
+    if (onTable) return { message: onTable.message, finish: onlyBlanks(onTable) ? blanksText(onTable) : null, event: null, onFix };
     return !record && draftError
       ? { message: draftError.message, finish: draftError.blank ? finishList((draftError.blanks ?? []).map((b) => b.name)) : null, event: null, onFix: fixIt }
       : null;
@@ -1641,11 +1647,11 @@ function Workspace(props: WorkspaceProps) {
             <>
             {roundsProblem && (
               <div className={`notice notice--problem${onlyBlanks(roundsProblem) ? " notice--finish" : ""}`} role="status">
-                {/* From the 11j2b2 review: the part the change was in, the record on the Ledger or Modeling's trial events. */}
+                {/* From the 11j2b2 review: the part the change was in, the record on the Ledger or Modeling's trial events; or the typed-in table a trial round is on (13a). */}
                 <strong>
                   {onlyBlanks(roundsProblem)
-                    ? `${record?.problem ? "The record, on the Ledger, isn't" : "Modeling's trial events aren't"} finished, so these payouts are from before your last change.`
-                    : `Your last change to ${record?.problem ? "the record, on the Ledger," : "Modeling's trial events"} has a problem, so these payouts are from before it.`}
+                    ? `${record?.problem ? "The record, on the Ledger, isn't" : roundsProblem.onTable && !record ? "The cap table isn't" : "Modeling's trial events aren't"} finished, so these payouts are from before your last change.`
+                    : `Your last change to ${record?.problem ? "the record, on the Ledger," : roundsProblem.onTable && !record ? "the cap table" : "Modeling's trial events"} has a problem, so these payouts are from before it.`}
                 </strong>{" "}
                 {onlyBlanks(roundsProblem) ? `Left to fill in: ${blanksText(roundsProblem)}.` : roundsProblem.message}{" "}
                 <button type="button" className="link-button" onClick={fixRounds}>

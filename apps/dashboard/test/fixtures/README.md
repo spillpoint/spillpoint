@@ -77,3 +77,12 @@ the blank company the page had until 12f". Fictional names only.
   it: a 10% option pool and a $1,000,000 SAFE capped at $10,000,000 on the record, and a trial Series A of $5,000,000 at a
   $20,000,000 pre-money that converts it. Saved on Payouts.
 - `results-12d4.json`: what that page showed and paid on each, as `results-12d3.json` gives it.
+
+# A file saved by the page at 12e
+
+Saved with the page as main had it at `c549430` (12e, #191), the last to fill in a new class's price, by a scratch test,
+deleted once run, for `test/blank-prices.test.tsx`'s "a file saved before 13a". Fictional names only.
+
+- `typed-in-saved-12e.json`: "Type in a cap table", with Founder's 8,000,000 common, Employees' 1,500,000 options,
+  Lender L's 500,000 warrants for common and Investor X's 2,500,000 preferred, each class's price left as the page filled
+  it in: strikes of 0 and an original issue price of 1. Saved on Payouts, at $50M.

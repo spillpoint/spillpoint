@@ -33,7 +33,7 @@ import type { CapTable } from "spillpoint";
 
 import { blankMessage, eventFieldName, exitFieldName, finishList } from "./blankNames.ts";
 import { documentsOf } from "./papers.ts";
-import { assignIds, buildExit, draftFromExit, fieldForPath, moneyText, multipleText, percentText, percentToFraction, shareText } from "./draft.ts";
+import { assignIds, buildExit, draftFromExit, fieldForPath, isBlankDetail, moneyText, multipleText, percentText, percentToFraction, shareText } from "./draft.ts";
 import type { Draft, DraftHolder } from "./draft.ts";
 import type { Paper } from "./papers.ts";
 import { lastOnOrBefore, ledgerInput } from "./rounds.ts";
@@ -1004,7 +1004,9 @@ export function locate(d: RoundsDraft, path: string, message: string): RoundsPro
   const detail = namingEvents(d, message.startsWith(`${path}: `) ? message.slice(path.length + 2) : message);
   // A field left blank reaches the engine as nothing at all; say so plainly.
   // A ledger event's blank field is left out (11j2b1), so the engine finds it undefined rather than null (11j2c1).
-  const blank = /^expected an exact number as a string, got (null|undefined)$|^expected a non-empty string$/.test(detail);
+  // The starting table's reaches it as "", as the cap table editor builds it (13a): a class's price on a typed-in table
+  // with a trial round on it, or a SAFE's amount there, is a blank as it is without one.
+  const blank = /^expected an exact number as a string, got (null|undefined)$/.test(detail) || isBlankDetail(detail);
   // A blank field is named, wherever the message shows (05e), and its name kept for the list of what's left (11l3).
   const said = (name: () => string | null): Pick<RoundsProblem, "message" | "blank" | "name"> => {
     if (!blank) return { message: detail.charAt(0).toUpperCase() + detail.slice(1) };

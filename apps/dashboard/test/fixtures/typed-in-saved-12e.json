@@ -1,0 +1,125 @@
+{
+  "format": "spillpoint",
+  "version": 8,
+  "name": "My cap table",
+  "holders": [
+    {
+      "id": "founder",
+      "name": "Founder"
+    },
+    {
+      "id": "employees",
+      "name": "Employees"
+    },
+    {
+      "id": "lender_l",
+      "name": "Lender L"
+    },
+    {
+      "id": "investor_x",
+      "name": "Investor X"
+    }
+  ],
+  "events": [
+    {
+      "id": "start",
+      "date": null,
+      "type": "start",
+      "cap_table": {
+        "holders": [
+          {
+            "id": "founder",
+            "name": "Founder"
+          },
+          {
+            "id": "employees",
+            "name": "Employees"
+          },
+          {
+            "id": "lender_l",
+            "name": "Lender L"
+          },
+          {
+            "id": "investor_x",
+            "name": "Investor X"
+          }
+        ],
+        "securities": [
+          {
+            "id": "common_stock",
+            "name": "Common Stock",
+            "kind": "common"
+          },
+          {
+            "id": "new_option_class",
+            "name": "New option class",
+            "kind": "option",
+            "strike": "0"
+          },
+          {
+            "id": "new_warrant_class",
+            "name": "New warrant class",
+            "kind": "warrant",
+            "strike": "0",
+            "underlying": "common"
+          },
+          {
+            "id": "new_preferred_series",
+            "name": "New preferred series",
+            "kind": "preferred",
+            "original_issue_price": "1",
+            "preference_multiple": "1",
+            "participation": "non_participating",
+            "cap_multiple": null,
+            "anti_dilution": "none"
+          }
+        ],
+        "seniority": [
+          [
+            "new_preferred_series"
+          ]
+        ],
+        "conversion_groups": [],
+        "positions": [
+          {
+            "holder": "founder",
+            "security": "common_stock",
+            "shares": "8000000"
+          },
+          {
+            "holder": "employees",
+            "security": "new_option_class",
+            "shares": "1500000"
+          },
+          {
+            "holder": "lender_l",
+            "security": "new_warrant_class",
+            "shares": "500000"
+          },
+          {
+            "holder": "investor_x",
+            "security": "new_preferred_series",
+            "shares": "2500000"
+          }
+        ]
+      }
+    }
+  ],
+  "modeling": {
+    "from": {
+      "after_event": "start"
+    },
+    "holders": [],
+    "rounds": [],
+    "range": [
+      "0",
+      "100000000"
+    ]
+  },
+  "view": {
+    "part": "modeling",
+    "tab": "payouts",
+    "exit_value": "50000000",
+    "you": "founder"
+  }
+}

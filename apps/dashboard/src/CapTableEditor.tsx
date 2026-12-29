@@ -292,7 +292,7 @@ function ClassesCard({ draft, onDraft, errorFor }: CardProps) {
       {options.length > 0 && (
         <ul className="edit-rows">
           {options.map((s) => (
-            <li key={s.key} className="edit-row">
+            <li key={s.key} className="edit-row edit-row--top">
               <Field id={fieldId.securityName(s.key)} label="Class name" value={s.name} onChange={(v) => update(s.key, { name: v })} error={errorFor(fieldId.securityName(s.key))} />
               <Field
                 id={fieldId.strike(s.key)}
@@ -300,7 +300,8 @@ function ClassesCard({ draft, onDraft, errorFor }: CardProps) {
                 numeric
                 value={s.strike}
                 onChange={(v) => onDraft(setPrice(draft, s.key, "strike", v))}
-                hint={priceHint(s.strike)}
+                // RSUs are entered as options with a strike of 0 (13a).
+                hint={priceHint(s.strike) ?? "0 for RSUs."}
                 error={errorFor(fieldId.strike(s.key))}
               />
               <RemoveButton draft={draft} onDraft={onDraft} rowKey={s.key} name={s.name} />
