@@ -500,14 +500,19 @@ export function addHolder(d: Draft): Draft {
   return { ...d, holders: [...d.holders, { key, fileId: null, name: "New holder" }], nextKey: d.nextKey + 1 };
 }
 
+/**
+ * A new class. Its price starts blank for someone to type (13a): an option's or warrant's strike, and a series'
+ * original issue price, which its preference is a multiple of. Filled in, a strike of 0 paid options as if they were
+ * stock, and nothing said it was never entered. A series' preference of 1x, non-participating, is the standard term.
+ */
 export function addSecurity(d: Draft, kind: DraftSecurity["kind"]): Draft {
   const key = `k${d.nextKey}`;
   const base = { key, fileId: null };
   let added: DraftSecurity;
   let securities = d.securities;
   if (kind === "common") added = { ...base, kind, name: "Common Stock" };
-  else if (kind === "option") added = { ...base, kind, name: "New option class", strike: "0", exact: {} };
-  else if (kind === "warrant") added = { ...base, kind, name: "New warrant class", strike: "0", underlying: "", exact: {} };
+  else if (kind === "option") added = { ...base, kind, name: "New option class", strike: "", exact: {} };
+  else if (kind === "warrant") added = { ...base, kind, name: "New warrant class", strike: "", underlying: "", exact: {} };
   else {
     // A new series gets a tier of its own, paid first, as later rounds usually are; change it under "Who is paid first".
     securities = securities.map((s) => (s.kind === "preferred" ? { ...s, rank: s.rank + 1 } : s));
@@ -516,7 +521,7 @@ export function addSecurity(d: Draft, kind: DraftSecurity["kind"]): Draft {
       kind,
       name: "New preferred series",
       exact: {},
-      originalIssuePrice: "1",
+      originalIssuePrice: "",
       conversionPrice: "",
       preferenceMultiple: "1",
       participation: "non_participating",
@@ -1080,8 +1085,8 @@ function setPath(json: Json, path: string, value: unknown): Json {
   return set(json, 0) as Json;
 }
 
-/** Whether the engine's words are a blank field's. */
-const isBlankDetail = (detail: string) => /^"" is not an exact number|^expected a non-empty string$/.test(detail);
+/** Whether the engine's words are a blank field's: a cap table's blank reaches it as "". */
+export const isBlankDetail = (detail: string) => /^"" is not an exact number|^expected a non-empty string$/.test(detail);
 
 /**
  * 11l3, item 2: every other field the engine needs filled, after the first blank at `path`: each filled with a stand-in
